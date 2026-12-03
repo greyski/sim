@@ -1,0 +1,203 @@
+import Darwin
+import Foundation
+
+/// A running `claude -p` process in stream-json mode, one per IM window.
+///
+/// The process stays alive between messages, so a conversation keeps one
+/// process; stopping it is safe because the session is saved and the next
+/// `start` resumes it. Messages and control requests are written to stdin as
+/// JSON lines; stdout lines are decoded into `Event`s (helper-agent output is
+/// dropped). Every PID it starts is tracked in `ownPids` so the app can tell
+/// its own chats from sessions running elsewhere and stop them all at quit.
+///
+/// Main-actor isolated; pipe and termination callbacks hop to the main actor.
+@MainActor
+final class AgentLink {
+    /// PIDs of agent processes SIM itself runs, so the live-session check
+    /// can tell SIM's chats from terminal sessions.
+    static var ownPids: Set<Int32> = []
+
+    /// Stops every agent process this app started. Call at quit, where
+    /// `onDisappear` and `deinit` don't run.
+    static func stopAll() {
+        for pid in ownPids { kill(pid, SIGTERM) }
+        ownPids.removeAll()
+    }
+
+    /// Start of SIM's appended system prompt: marks a process as a SIM chat.
+    private nonisolated static let marker = Data(Choices.systemPrompt.prefix(40).utf8)
+
+    /// True for a SIM chat process whose SIM is gone: reparented to launchd
+    /// (ppid 1) and started with SIM's system prompt. Terminal sessions and
+    /// other `claude -p` jobs don't match.
+    nonisolated static func isLeftoverSIMChat(_ pid: Int32) -> Bool {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_ppid == 1 else { return false }
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var len = 0
+        guard sysctl(&mib, 3, nil, &len, nil, 0) == 0, len > 0 else { return false }
+        var buf = [UInt8](repeating: 0, count: len)
+        guard sysctl(&mib, 3, &buf, &len, nil, 0) == 0 else { return false }
+        return Data(buf[..<len]).range(of: marker) != nil
+    }
+
+    /// Session id known, an assistant message, end of a turn, or process exit.
+    enum Event {
+        case started(sessionId: String)
+        case assistant([String: Any])
+        case finished(isError: Bool, text: String?)
+        case exited(status: Int32, stderr: String)
+        /// Background tasks now running: helper agents by description, plus
+        /// a count of all tasks (background shells included).
+        case backgroundTasks(agents: [String], total: Int)
+        /// A background task ended; the agent follows up with a new turn.
+        case taskFinished
+    }
+
+    private var process: Process?
+    private var stdin: FileHandle?
+    private var buffer = Data()
+    private var stderrTail = ""
+    /// Helper agents by task id, and which task started each task, from
+    /// `task_started`. A helper whose own turn has ended still counts as
+    /// running while background work it started does.
+    private var agentNames: [String: String] = [:]
+    private var parentTask: [String: String] = [:]
+    private let onEvent: (Event) -> Void
+
+    init(onEvent: @escaping (Event) -> Void) { self.onEvent = onEvent }
+
+    var isRunning: Bool { process?.isRunning == true }
+
+    /// Starts the agent in `cwd`, resuming `sessionId` when given.
+    func start(cwd: URL, resume sessionId: String?) throws {
+        stop()
+        var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
+                    "--verbose", "--dangerously-skip-permissions",
+                    "--disallowed-tools", "AskUserQuestion",
+                    "--append-system-prompt", Choices.systemPrompt]
+        if let sessionId { args += ["--resume", sessionId] }
+        let p = AgentCLI.process(AgentCLI.quote(args))
+        p.currentDirectoryURL = cwd
+
+        let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
+        p.standardInput = inPipe
+        p.standardOutput = outPipe
+        p.standardError = errPipe
+
+        outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            guard !d.isEmpty else { return }
+            Task { @MainActor in self?.consume(d) }
+        }
+        errPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            guard !d.isEmpty else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.stderrTail = String((self.stderrTail + String(decoding: d, as: UTF8.self)).suffix(2000))
+            }
+        }
+        p.terminationHandler = { [weak self] proc in
+            outPipe.fileHandleForReading.readabilityHandler = nil
+            errPipe.fileHandleForReading.readabilityHandler = nil
+            let pid = proc.processIdentifier, status = proc.terminationStatus
+            Task { @MainActor in
+                AgentLink.ownPids.remove(pid)
+                guard let self, self.process?.processIdentifier == pid else { return }
+                self.process = nil
+                self.stdin = nil
+                self.onEvent(.exited(status: status, stderr: self.stderrTail))
+            }
+        }
+        try p.run()
+        AgentLink.ownPids.insert(p.processIdentifier)   // zsh execs claude: same pid
+        process = p
+        stdin = inPipe.fileHandleForWriting
+    }
+
+    /// Sends a user message: plain text, or content blocks (text + images).
+    func send(_ content: Any) {
+        let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
+        guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return }
+        stdin?.write(data + Data("\n".utf8))
+    }
+
+    /// Ends the current turn via the CLI's interrupt control request, keeping
+    /// the process running so the next message is answered right away.
+    func interrupt() {
+        let req: [String: Any] = ["type": "control_request", "request_id": UUID().uuidString,
+                                  "request": ["subtype": "interrupt"]]
+        guard let data = try? JSONSerialization.data(withJSONObject: req) else { return }
+        stdin?.write(data + Data("\n".utf8))
+    }
+
+    /// Ends the process. The conversation is saved, so the next message
+    /// resumes it.
+    func stop() {
+        guard let p = process else { return }
+        process = nil
+        stdin = nil
+        if p.isRunning { p.terminate() }
+    }
+
+    /// Helpers that are running or have running descendants, in start order.
+    private func liveAgents(_ running: [String]) -> [String] {
+        var live: [String] = []
+        for id in running {
+            var cur: String? = id
+            var seen: Set<String> = []
+            while let c = cur, seen.insert(c).inserted {
+                if agentNames[c] != nil, !live.contains(c) { live.append(c) }
+                cur = parentTask[c]
+            }
+        }
+        return live.compactMap { agentNames[$0] }
+    }
+
+    /// Splits buffered stdout into JSON lines and emits events.
+    func consume(_ d: Data) {
+        buffer.append(d)
+        while let nl = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+            let line = buffer[buffer.startIndex..<nl]
+            buffer.removeSubrange(buffer.startIndex...nl)
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
+            switch obj["type"] as? String {
+            case "system":
+                switch obj["subtype"] as? String {
+                case "init":
+                    if let sid = obj["session_id"] as? String { onEvent(.started(sessionId: sid)) }
+                case "task_started":
+                    guard let id = obj["task_id"] as? String else { break }
+                    if let parent = obj["parent_task_id"] as? String { parentTask[id] = parent }
+                    if obj["task_type"] as? String == "local_agent" {
+                        agentNames[id] = obj["description"] as? String ?? "Working"
+                    }
+                case "background_tasks_changed":
+                    let tasks = obj["tasks"] as? [[String: Any]] ?? []
+                    for t in tasks where t["task_type"] as? String == "local_agent" {
+                        if let id = t["task_id"] as? String, agentNames[id] == nil {
+                            agentNames[id] = t["description"] as? String ?? "Working"
+                        }
+                    }
+                    onEvent(.backgroundTasks(agents: liveAgents(tasks.compactMap { $0["task_id"] as? String }),
+                                             total: tasks.count))
+                case "task_notification" where obj["owned_by_subagent"] as? Bool != true:
+                    onEvent(.taskFinished)
+                default: break
+                }
+            case "assistant":
+                if obj["parent_tool_use_id"] is String { continue } // subagent output
+                onEvent(.assistant(obj))
+            case "result":
+                onEvent(.finished(isError: obj["is_error"] as? Bool == true, text: obj["result"] as? String))
+            default: break
+            }
+        }
+    }
+
+    /// Stops the process if the link is released without an explicit `stop()`.
+    isolated deinit { stop() }
+}

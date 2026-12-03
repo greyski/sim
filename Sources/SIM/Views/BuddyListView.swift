@@ -1,0 +1,355 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Transient UI state for the Buddy List: which dialog is open, its text
+/// field, and the set of collapsed groups (persisted in `UserDefaults`).
+///
+/// Rows and headers hold a reference but only write to it from actions,
+/// never read it in `body`, so dialog changes don't redraw them. Deletion is
+/// refused up front for chats running in another process; `AppState` checks
+/// again before deleting.
+@MainActor
+@Observable
+final class BuddyListUI {
+    var renaming: Buddy?
+    var renamingGroup: String?
+    /// `.some(nil)` adds an empty group; `.some(buddy)` also moves the buddy into it.
+    var addingGroupFor: Buddy??
+    var nameField = ""
+    var deleting: Buddy?
+    var deletePermanently = false
+    var summarizing: Buddy?
+    var problem: String?
+
+    private(set) var collapsed: Set<String> =
+        Set((UserDefaults.standard.string(forKey: "collapsedGroups") ?? "")
+            .split(separator: "\n").map(String.init))
+
+    func toggle(_ g: String) {
+        if collapsed.contains(g) { collapsed.remove(g) } else { collapsed.insert(g) }
+        UserDefaults.standard.set(collapsed.sorted().joined(separator: "\n"), forKey: "collapsedGroups")
+    }
+
+    func rename(_ b: Buddy) { nameField = ScreenNameBook.shared.names[b.id] ?? ""; renaming = b }
+    func renameGroup(_ g: String) { nameField = g; renamingGroup = g }
+    func newGroup(for b: Buddy? = nil) { nameField = ""; addingGroupFor = .some(b) }
+
+    /// Opens the delete confirmation, or reports why the chat can't be deleted.
+    func askDelete(_ b: Buddy, permanently: Bool) {
+        if AppState.shared.liveElsewhere.contains(b.id) {
+            problem = "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
+            return
+        }
+        deletePermanently = permanently
+        deleting = b
+    }
+
+    /// Skips the (recoverable) Delete confirmation; Delete Permanently always asks.
+    static let skipDeleteKey = "skipDeleteConfirm"
+
+    /// Starts Delete with Summary, confirming first unless the user opted out.
+    func askSummaryDelete(_ b: Buddy) {
+        if AppState.shared.liveElsewhere.contains(b.id) {
+            problem = "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
+            return
+        }
+        if UserDefaults.standard.bool(forKey: Self.skipDeleteKey) { summaryDelete(b) } else { summarizing = b }
+    }
+
+    func summaryDelete(_ b: Buddy) {
+        Task { if let p = await AppState.shared.deleteWithSummary(b) { problem = p } }
+    }
+}
+
+/// The Buddy List window: every saved agent session as a buddy, in
+/// collapsible groups that the agent sorts automatically and the user can
+/// rename, reorder, and drag buddies between.
+///
+/// Headers and rows are separate views so a buddy changing presence redraws
+/// only its own row. Buddies are listed by screen name (the title until one
+/// is generated), and missing names are backfilled. The window title carries the
+/// user's first name; signing off swaps this window for Sign On. The fallback
+/// group is shown only while it has members.
+struct BuddyListView: View {
+    private var state = AppState.shared
+    private var auth = Auth.shared
+    @State private var ui = BuddyListUI()
+    @AppStorage(BuddyListUI.skipDeleteKey) private var skipDeleteConfirm = false
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    private static let screenName: String = {
+        let full = NSFullUserName()
+        return full.split(separator: " ").first.map(String.init) ?? NSUserName()
+    }()
+
+    var body: some View {
+        @Bindable var ui = ui
+        VStack(spacing: 0) {
+            LogoBanner(status: state.sorting ? "Sorting your buddies…"
+                       : !state.summarizing.isEmpty ? "Writing a summary…" : nil)
+            list
+            bottomBar
+        }
+        .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
+        .background(Theme.body)
+        .tint(Theme.select)
+        .navigationTitle("\(Self.screenName)'s Buddy List")
+        .background(WindowChrome(kind: .buddyList, classic: Classic.shared.on) { w in
+            AppState.shared.buddyWindow = w
+            w.setFrameAutosaveName("BuddyList")
+        })
+        .task(id: state.buddies.count) {
+            ScreenNames.backfill(state.buddies.map { ($0.id, $0.title) })
+        }
+        .onChange(of: auth.state) {
+            if auth.state == .signedOut {
+                openWindow(id: "signon")
+                dismissWindow(id: "buddies")
+            }
+        }
+        .alert("Rename Buddy", isPresented: isSet($ui.renaming)) {
+            TextField("Screen name", text: $ui.nameField)
+            Button("Rename") {
+                if let b = ui.renaming, !ScreenNames.rename(b.id, to: ui.nameField) {
+                    ui.problem = "Screen names are 3 to 16 letters, numbers or underscores, starting with a letter."
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("3 to 16 letters, numbers or underscores.") }
+        .alert("Rename Group", isPresented: isSet($ui.renamingGroup)) {
+            TextField("Group name", text: $ui.nameField)
+            Button("Rename") { if let g = ui.renamingGroup { state.renameGroup(g, to: ui.nameField) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("New Group", isPresented: isSet($ui.addingGroupFor)) {
+            TextField("Group name", text: $ui.nameField)
+            Button("Add") {
+                if case .some(.some(let b)) = ui.addingGroupFor { state.move(b.id, to: ui.nameField) }
+                else { state.addGroup(ui.nameField) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(ui.deletePermanently ? "Permanently delete \"\(ui.deleting?.title ?? "")\"?"
+                                                 : "Delete \"\(ui.deleting?.title ?? "")\"?",
+                            isPresented: isSet($ui.deleting)) {
+            Button(ui.deletePermanently ? "Delete Permanently" : "Move to Trash", role: .destructive) {
+                if let b = ui.deleting { ui.problem = state.delete(b, permanently: ui.deletePermanently) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(ui.deletePermanently
+                 ? "The conversation is erased right away. This can't be undone."
+                 : "The conversation moves to the Trash. You can put it back from there until you empty the Trash.")
+        }
+        .confirmationDialog("Delete \"\(ui.summarizing?.title ?? "")\"?",
+                            isPresented: isSet($ui.summarizing)) {
+            Button("Move to Trash", role: .destructive) {
+                if let b = ui.summarizing { ui.summaryDelete(b) }
+            }
+            Button("Cancel", role: .cancel) {}
+                .dialogSuppressionToggle("Don't ask again", isSuppressed: $skipDeleteConfirm)
+        } message: {
+            Text("Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
+        }
+        .alert("Can't Delete", isPresented: isSet($ui.problem)) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(ui.problem ?? "") }
+    }
+
+    private func isSet<T>(_ b: Binding<T?>) -> Binding<Bool> {
+        Binding(get: { b.wrappedValue != nil }, set: { if !$0 { b.wrappedValue = nil } })
+    }
+
+    // MARK: List
+
+    /// All groups, minus the fallback group when it's empty.
+    private var shownGroups: [String] {
+        state.groups.groups.filter { $0 != GroupStore.fallback || !(state.members[$0] ?? []).isEmpty }
+    }
+
+    private var list: some View {
+        let groups = shownGroups
+        let collapsed = ui.collapsed
+        let classic = Classic.shared.on
+        return FadingScrollView(fade: classic ? nil : Theme.body) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(groups, id: \.self) { g in
+                    let m = state.members[g] ?? []
+                    GroupHeader(name: g, members: m, collapsed: collapsed.contains(g), ui: ui)
+                    if !collapsed.contains(g) {
+                        ForEach(m) { b in BuddyRow(buddy: b, group: g, groups: groups, ui: ui) }
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .background(classic ? Theme.surface : .clear)
+        .overlay { if classic { Rectangle().strokeBorder(Theme.border, lineWidth: 1) } }
+        .padding(.horizontal, classic ? 6 : 0)
+        .padding(.top, classic ? 6 : 0)
+    }
+
+    // MARK: Bottom bar
+
+    private var bottomBar: some View {
+        HStack(spacing: 6) {
+            Button { IMWindows.show(IMRef.fresh()) } label: {
+                BarLabel(title: "IM", icon: "im", fallback: "square.and.pencil")
+            }
+            .buttonStyle(.plain)
+            Button { ui.newGroup() } label: {
+                BarLabel(title: "Group", icon: "group", fallback: "folder.badge.plus")
+            }
+            .buttonStyle(.plain)
+            Menu {
+                Button("Re-sort Buddies") { state.resortAll() }
+                Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },
+                                                            set: { skipDeleteConfirm = !$0 }))
+                Divider()
+                if let a = auth.account { Text("Signed on as \(a)") }
+                Button("Sign Off") { auth.signOff() }
+            } label: {
+                BarLabel(title: "Setup", icon: "setup", fallback: "wrench.adjustable.fill")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            Spacer()
+        }
+        .foregroundStyle(Theme.barIcon)
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Moves dropped buddy ids into a group, ignoring any text that isn't a known
+/// session id. Returns whether anything moved.
+@MainActor
+private func dropBuddies(_ ids: [String], into group: String) -> Bool {
+    let real = ids.filter { AppState.shared.buddy($0) != nil }
+    real.forEach { AppState.shared.move($0, to: group) }
+    return !real.isEmpty
+}
+
+/// A collapsible group header with an online/total count; accepts dropped
+/// buddies and offers group management in its context menu.
+private struct GroupHeader: View {
+    let name: String
+    let members: [Buddy]
+    let collapsed: Bool
+    let ui: BuddyListUI
+    @State private var targeted = false
+
+    var body: some View {
+        let state = AppState.shared
+        let open = members.filter { state.isOnline($0.id) }.count
+        Button { ui.toggle(name) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: collapsed ? "arrowtriangle.right.fill" : "arrowtriangle.down.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(Classic.shared.on ? Color.black : Theme.orange)
+                Text("\(name) (\(open)/\(members.count))")
+                    .font(.system(size: 13, weight: .bold))
+                Spacer()
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(targeted ? Theme.band : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .dropDestination(for: String.self) { ids, _ in
+            dropBuddies(ids, into: name)
+        } isTargeted: { targeted = $0 }
+        .contextMenu {
+            Button("New Group…") { ui.newGroup() }
+            if name != GroupStore.fallback {
+                Button("Rename Group…") { ui.renameGroup(name) }
+            }
+            Button("Move Up") { state.moveGroup(name, by: -1) }
+            Button("Move Down") { state.moveGroup(name, by: 1) }
+            if name != GroupStore.fallback {
+                Divider()
+                Button("Delete Group", role: .destructive) { state.deleteGroup(name) }
+            }
+        }
+    }
+}
+
+/// One buddy: a presence icon (busy, running elsewhere, or idle; colored by
+/// the chat's tint when online), its name, and a context menu for renaming,
+/// moving, and deleting. Opens the chat's IM window when clicked.
+private struct BuddyRow: View {
+    let buddy: Buddy
+    let group: String
+    let groups: [String]
+    let ui: BuddyListUI
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let b = buddy
+        let p = AppState.shared.presence(b.id)
+        Button {
+            IMWindows.show(IMRef(key: b.id))
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: p.busy ? "ellipsis.bubble.fill" : (p.elsewhere ? "terminal.fill" : "person.fill"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(p.isOn || p.busy
+                                     ? (Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent))
+                                     : Color.gray.opacity(0.5))
+                    .frame(width: 14)
+                Text(ScreenNameBook.shared.names[b.id] ?? b.title)
+                    .font(.system(size: 13, weight: p.isOn ? .semibold : .regular))
+                    .foregroundStyle(p.isOn ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 22)
+            .padding(.trailing, 8)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .draggable(b.id)
+        .dropDestination(for: String.self) { ids, _ in
+            dropBuddies(ids, into: group)
+        }
+        .contextMenu {
+            Button("Rename…") { ui.rename(b) }
+            Menu("Move to") {
+                ForEach(groups, id: \.self) { g in
+                    Button(g) { AppState.shared.move(b.id, to: g) }.disabled(g == group)
+                }
+                Divider()
+                Button("New Group…") { ui.newGroup(for: b) }
+            }
+            Divider()
+            Button("Delete", role: .destructive) { ui.askSummaryDelete(b) }
+                .disabled(AppState.shared.summarizing.contains(b.id))
+            Button("Delete Permanently", role: .destructive) { ui.askDelete(b, permanently: true) }
+        }
+        .help(b.title + "\n" + b.info + (p.elsewhere ? "\nRunning in another window (read-only here)" : ""))
+    }
+}
+
+/// An icon over a caption in a fixed-width box, so icons of different shapes
+/// share a center line and captions share a baseline.
+private struct BarLabel: View {
+    let title: String
+    let icon: String
+    let fallback: String
+    var body: some View {
+        VStack(spacing: 2) {
+            ActionIcon(name: icon, fallback: fallback, size: 34)
+            Text(title).font(.caption)
+        }
+        .frame(width: 52)
+        .contentShape(Rectangle())
+    }
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs the test suite (logic + snapshot tests) before every commit and blocks
+# the commit if anything fails. Enabled per clone with:
+#   git config core.hooksPath scripts/hooks
+# After an intended visual change, re-record the reference images with:
+#   SNAPSHOT_RECORD=1 swift test --filter SnapshotTests
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! out=$(swift test 2>&1); then
+  echo "$out" | grep -E "✘|error:" | head -40
+  echo "pre-commit: tests failed; commit blocked. Snapshot diffs are listed above."
+  exit 1
+fi
+echo "pre-commit: all tests passed."

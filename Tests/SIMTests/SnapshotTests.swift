@@ -1,0 +1,87 @@
+import AppKit
+import SnapshotTesting
+import SwiftUI
+import Testing
+@testable import SIM
+
+/// Reference images of the main windows in each look. A test fails when a
+/// view draws differently from its saved PNG in `__Snapshots__/`; after an
+/// intended change, rerun with `SNAPSHOT_RECORD=1` and commit the new images.
+@Suite(.serialized) @MainActor struct SnapshotTests {
+    enum Look: String, CaseIterable { case light, dark, classic }
+
+    init() {
+        Sandbox.prepare()
+        _ = NSApplication.shared
+    }
+
+    // MARK: Buddy List
+
+    @Test(arguments: Look.allCases)
+    func buddyList(_ look: Look) async throws {
+        try await waitForBuddies()
+        try snap(BuddyListView(), size: CGSize(width: 260, height: 420), look: look, name: "buddyList")
+    }
+
+    // MARK: IM window
+
+    @Test(arguments: Look.allCases)
+    func imWindow(_ look: Look) throws {
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[0].id), lines: [
+            ChatLine(kind: .me, text: "Can you help me tidy up the Buddy List code?"),
+            ChatLine(kind: .system, text: "Read BuddyListView.swift"),
+            ChatLine(kind: .agent, text: "Sure. I'll **split the rows** into their own view and add a `FadingScrollView`. Docs: https://example.com/docs"),
+            ChatLine(kind: .me, text: "Sounds good"),
+            ChatLine(kind: .agent, text: "Done.\n\n```choices\nWhat next?\n- Add tests (Recommended)\n- Ship it\n```"),
+        ], screenName: Sandbox.buddies[0].name, busy: true, verb: "Befuddling", helpers: ["Check A", "Check B"])
+        try snap(IMView(chat: chat), size: CGSize(width: 520, height: 560), look: look, name: "imWindow")
+    }
+
+    /// A long chat scrolled to the end: the default looks fade the top edge.
+    @Test(arguments: Look.allCases)
+    func imWindowScrolled(_ look: Look) throws {
+        let lines = (1...12).flatMap { i in [
+            ChatLine(kind: .me, text: "Question number \(i)?"),
+            ChatLine(kind: .agent, text: "Answer number \(i), with enough words to wrap onto a second line in a narrow window."),
+        ] }
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[2].id), lines: lines, screenName: Sandbox.buddies[2].name)
+        try snap(IMView(chat: chat), size: CGSize(width: 420, height: 420), look: look, name: "imWindowScrolled")
+    }
+
+    // MARK: Helpers
+
+    /// Renders `view` in an off-screen window in the given look and compares it with its reference.
+    private func snap<V: View>(_ view: V, size: CGSize, look: Look, name: String,
+                               fileID: StaticString = #fileID, file: StaticString = #filePath,
+                               line: UInt = #line, column: UInt = #column) throws {
+        Classic.shared.on = look == .classic
+        NSApp.appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
+        defer { Classic.shared.on = false; NSApp.appearance = nil }
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
+        window.contentView = host
+        host.frame = CGRect(origin: .zero, size: size)
+        settle()
+        let record: SnapshotTestingConfiguration.Record = ProcessInfo.processInfo.environment["SNAPSHOT_RECORD"] == "1" ? .all : .missing
+        withSnapshotTesting(record: record) {
+            assertSnapshot(of: host, as: .image(precision: 0.995, perceptualPrecision: 0.98), named: look.rawValue,
+                           fileID: fileID, file: file, testName: name, line: line, column: column)
+        }
+        window.close()
+    }
+
+    /// Lets layout, `.task`s and scroll-to-end requests finish.
+    private func settle() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    }
+
+    private func waitForBuddies() async throws {
+        for _ in 0..<50 where AppState.shared.members.values.joined().count < Sandbox.buddies.count {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(AppState.shared.members.values.joined().count == Sandbox.buddies.count)
+    }
+}

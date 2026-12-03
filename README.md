@@ -1,0 +1,57 @@
+# SIM (Slop Instant Messenger)
+
+A Mac chat app for Claude Code, laid out like an old-school instant messenger:
+one **Buddy List** window holds every Claude conversation you've had, and each
+conversation opens in its own **IM window**.
+
+- **Buddy List.** Every saved Claude Code session is a "buddy". Claude sorts
+  them into themed groups for you; drag a buddy to another group (or
+  right-click > Move to) and it stays where you put it. Buddies in an open
+  chat show as "online".
+- **IM windows.** Open as many as you like. Each chat gets its own color and a
+  screen name Claude picks from the topic. Return sends; Shift-Return adds a
+  line; the paperclip attaches files and images. The stop button interrupts
+  Claude, and your next message picks the chat back up.
+- **Questions as buttons.** When Claude needs you to choose, the options show
+  up as buttons you can click.
+- **Right-click a buddy** to rename it or delete it. Delete saves a short
+  summary of the chat to that project's Claude memory, then moves the
+  transcript to the Trash. Delete Permanently skips both.
+- **Classic Mode** (View > Classic Mode, Shift-Cmd-K) switches to a
+  turn-of-the-millennium look with a formatting toolbar.
+- **Sign On.** If Claude Code isn't signed in, SIM shows a Sign On window
+  that signs in through the browser.
+
+SIM runs the `claude` CLI you already have installed (`claude -p` in
+stream-json mode, with permissions bypassed, like `claude
+--dangerously-skip-permissions`). It uses your own Claude plan, and its chats
+are the same transcripts `claude --resume` sees.
+
+## Install
+
+macOS 14 or later with Claude Code installed. In Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/greyski/sim/main/install.sh | bash
+```
+
+Run the same line to update. Details, uninstalling and building from source
+are in [INSTALL.md](INSTALL.md).
+
+## Build
+
+Needs macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+scripts/build-app.sh      # -> build/SIM.app (ad-hoc signed; universal with full Xcode)
+scripts/package.sh        # -> build/SIM.zip, the file attached to each release
+swift test                # logic and snapshot tests
+```
+
+Run `git config core.hooksPath scripts/hooks` once so every commit runs the
+tests. After an intended visual change, re-record the reference images with
+`SNAPSHOT_RECORD=1 swift test --filter SnapshotTests`.
+
+Debug log: `~/Library/Logs/SIM.log`. SIM's own data (titles, groups, screen
+names, colors) lives in `~/Library/Application Support/SIM/`; it never
+writes into Claude's transcripts.

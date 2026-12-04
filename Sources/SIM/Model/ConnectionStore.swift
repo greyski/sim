@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The app-wide MCP connections every chat shares: the servers configured
-/// for all folders, claude.ai connectors and Claude in Chrome.
+/// for all folders, account connectors and the browser connection.
 ///
 /// - Status comes from a private agent process (no message is ever sent, so
 ///   no transcript is made) that runs while the Connections window is open.

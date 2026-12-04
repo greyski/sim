@@ -97,6 +97,7 @@ struct BuddyListView: View {
         .navigationTitle("\(Self.screenName)'s Buddy List")
         .background(WindowChrome(kind: .buddyList, classic: Classic.shared.on) { w in
             AppState.shared.buddyWindow = w
+            AppState.shared.openConnections = { openWindow(id: "connections") }
             w.setFrameAutosaveName("BuddyList")
         })
         .task(id: state.buddies.count) {
@@ -203,6 +204,7 @@ struct BuddyListView: View {
             }
             .buttonStyle(.plain)
             Menu {
+                Button("Connections…") { openWindow(id: "connections") }
                 Button("Re-sort Buddies") { state.resortAll() }
                 Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },
                                                             set: { skipDeleteConfirm = !$0 }))

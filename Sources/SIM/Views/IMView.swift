@@ -186,8 +186,8 @@ private struct ActivityText: View {
 /// While the agent is replying the send button becomes Stop, unless there is a
 /// draft: sending it interrupts the reply so the agent answers it first, or,
 /// while background helpers run, joins the reply without stopping them. When the
-/// session is open elsewhere the composer is read-only. The Connections
-/// button, or sending `/mcp`, shows the chat's MCP connections. In Classic Mode a
+/// session is open elsewhere the composer is read-only. Sending `/mcp`
+/// opens the Connections window. In Classic Mode a
 /// formatted message is sent as simple HTML; otherwise the plain draft is
 /// sent.
 private struct ComposerView: View {
@@ -196,7 +196,6 @@ private struct ComposerView: View {
     @State private var textHeight: CGFloat = 17
     @State private var files: [URL] = []
     @State private var fmt = FormatController()
-    @State private var showConnections = false
 
     /// The session is active in another process, so this window is read-only.
     /// Reads only this chat's presence, not the app-wide set.
@@ -235,15 +234,6 @@ private struct ComposerView: View {
                         .fill(Classic.shared.on ? Classic.white : chat.tint.surface))
                     .overlay(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 18)
                         .strokeBorder(Classic.shared.on ? Classic.boxBorder : chat.tint.border))
-
-                Button { showConnections = true } label: {
-                    ActionIcon(name: "connect", fallback: "powerplug", size: 36)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(live ? Color.secondary.opacity(0.4) : chat.tint.color)
-                .disabled(live)
-                .help("Connections")
-                .popover(isPresented: $showConnections, arrowEdge: .top) { ConnectionsView(chat: chat) }
 
                 Button(action: pick) {
                     ActionIcon(name: "attach", fallback: "paperclip", size: 36)
@@ -329,7 +319,7 @@ private struct ComposerView: View {
         guard canSend else { return }
         if files.isEmpty, draft.trimmingCharacters(in: .whitespacesAndNewlines) == "/mcp" {
             draft = ""
-            showConnections = true
+            AppState.shared.openConnections?()
             return
         }
         let text = (Classic.shared.on ? fmt.html() : nil) ?? draft, sending = files

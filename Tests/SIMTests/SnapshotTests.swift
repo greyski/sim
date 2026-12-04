@@ -48,6 +48,20 @@ import Testing
         try snap(IMView(chat: chat), size: CGSize(width: 420, height: 420), look: look, name: "imWindowScrolled")
     }
 
+    // MARK: Connections window
+
+    @Test(arguments: Look.allCases)
+    func connections(_ look: Look) throws {
+        ConnectionStore.shared.stage([
+            MCPServer(name: "browser", status: "connected", scope: "dynamic"),
+            MCPServer(name: "docs", status: "connected", scope: "claudeai"),
+            MCPServer(name: "issues", status: "failed", error: "Server not reachable", scope: "user"),
+            MCPServer(name: "notes", status: "needs-auth", scope: "user"),
+            MCPServer(name: "weather", status: "disabled", scope: "user"),
+        ], disabled: ["weather"])
+        try snap(ConnectionsView(), size: CGSize(width: 420, height: 440), look: look, name: "connections")
+    }
+
     // MARK: Helpers
 
     /// Renders `view` in an off-screen window in the given look and compares it with its reference.

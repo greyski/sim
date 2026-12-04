@@ -1,103 +1,161 @@
 import SwiftUI
 
-/// The chat's MCP connections (Chrome, connectors, local servers): each
-/// one's state, with Reconnect for those that dropped and a switch to turn
-/// one off or back on.
+/// The Connections window: the MCP connections every chat shares, each with
+/// its state, an on/off switch, and Reconnect, Sign In or Remove where they
+/// apply, plus Add… for a new server.
 ///
-/// Shown in a popover from the composer's Connections button, or when the
-/// person sends `/mcp`. Reading the list starts the agent if it isn't
-/// running. While any server is still connecting, the list refreshes every
-/// second for up to ten seconds.
+/// Opened from Setup > Connections… in the Buddy List, or by sending `/mcp`
+/// in a chat. All state and actions live in `ConnectionStore`; the window
+/// starts its status process on appear and stops it on close.
 struct ConnectionsView: View {
-    let chat: Chat
-    @State private var servers: [MCPServer]?
-    @State private var problem: String?
-    /// Servers with an action in flight.
-    @State private var working: Set<String> = []
+    private var store = ConnectionStore.shared
+    @State private var adding = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Connections").font(.headline)
-            if let problem {
-                Text(problem).foregroundStyle(.secondary)
-            } else if let servers {
-                if servers.isEmpty {
-                    Text("No connections are set up for this chat.").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ActionIcon(name: "connect", fallback: "powerplug", size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connections").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Shared by every chat.").font(.callout).foregroundStyle(.secondary)
                 }
-                ForEach(servers) { row($0) }
-            } else {
-                Text("Checking…").foregroundStyle(.secondary)
+            }
+            .padding([.horizontal, .top], 16)
+            .padding(.bottom, 10)
+
+            FadingScrollView(fade: Classic.shared.on ? nil : Theme.body) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if store.servers.isEmpty {
+                        Text(store.loading ? "Checking…" : "No connections yet.").foregroundStyle(.secondary)
+                    }
+                    ForEach(store.servers) { ConnectionRow(server: $0, store: store) }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let problem = store.problem {
+                Text(problem)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .padding(.horizontal, 16)
             }
             HStack {
+                Button("Add…") { adding = true }
                 Spacer()
-                Button("Refresh") { Task { await load() } }
+                Button("Refresh") { Task { await store.refresh() } }
+                    .disabled(store.loading)
             }
+            .padding(16)
         }
-        .padding(14)
-        .frame(width: 340)
-        .task { await load(poll: true) }
+        .frame(minWidth: 380, idealWidth: 420, minHeight: 320, idealHeight: 440)
+        .background(Theme.body)
+        .tint(Theme.select)
+        .navigationTitle("Connections")
+        .background(WindowChrome(kind: .signOn, classic: Classic.shared.on))
+        .sheet(isPresented: $adding) { AddConnectionSheet(store: store) }
+        .task { await store.refresh() }
+        .onDisappear { store.stop() }
     }
+}
 
-    private func row(_ s: MCPServer) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle().fill(color(s)).frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(s.name).lineLimit(1)
-                Text(working.contains(s.name) ? "Working…" : (s.error.map { "\(s.label): \($0)" } ?? s.label))
+/// One connection: status dot, name, state, and the actions that apply.
+private struct ConnectionRow: View {
+    let server: MCPServer
+    let store: ConnectionStore
+
+    var body: some View {
+        let busy = store.working.contains(server.name)
+        let on = !store.disabled.contains(server.name)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle().fill(dot(on: on)).frame(width: 9, height: 9)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(server.name).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(busy ? "Working…" : detail(on: on))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                if on, !busy {
+                    HStack(spacing: 10) {
+                        if server.status == "needs-auth" {
+                            Button("Sign In") { store.signIn(server.name) }
+                        } else if server.canReconnect {
+                            Button("Reconnect") { store.reconnect(server.name) }
+                        }
+                        if server.canRemove {
+                            Button("Remove", role: .destructive) { store.remove(server.name) }
+                        }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
             }
             Spacer(minLength: 8)
-            if s.canReconnect {
-                Button("Reconnect") { act(s.name) { await chat.reconnect(s.name) } }
-                    .controlSize(.small)
-                    .disabled(working.contains(s.name))
+            Toggle("", isOn: Binding(get: { on }, set: { store.setEnabled(server.name, $0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
+                .disabled(busy)
+                .help(on ? "Turn off for all chats" : "Turn on for all chats")
+        }
+    }
+
+    private func dot(on: Bool) -> Color {
+        guard on else { return .gray }
+        switch server.status {
+        case "connected": return .green
+        case "pending": return .yellow
+        default: return .red
+        }
+    }
+
+    private func detail(on: Bool) -> String {
+        var parts = [on ? server.label : "Off"]
+        if on, let e = server.error { parts.append(e) }
+        if let note = server.origin { parts.append(note) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Adds a server for every chat: a name plus a web address or a command.
+private struct AddConnectionSheet: View {
+    let store: ConnectionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var target = ""
+    @State private var problem: String?
+    @State private var saving = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add Connection").font(.headline)
+            TextField("Name", text: $name)
+            TextField("Web address or command", text: $target)
+            Text("A web address like https://example.com/mcp, or the command that starts a local server. Chats already open get it the next time they start.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let problem {
+                Text(problem).font(.caption).foregroundStyle(.red)
             }
-            Toggle("", isOn: Binding(get: { s.isEnabled }, set: { on in
-                act(s.name) { await chat.setEnabled(s.name, on) }
-            }))
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .labelsHidden()
-            .disabled(working.contains(s.name))
-            .help(s.isEnabled ? "Turn Off" : "Turn On")
-        }
-    }
-
-    private func color(_ s: MCPServer) -> Color {
-        switch s.status {
-        case "connected": .green
-        case "pending": .yellow
-        case "disabled": .gray
-        default: .red
-        }
-    }
-
-    /// Runs an action on one server, then rereads the list.
-    private func act(_ name: String, _ action: @escaping () async -> String?) {
-        working.insert(name)
-        Task {
-            let error = await action()
-            working.remove(name)
-            await load(poll: true)
-            if let error { problem = error }
-        }
-    }
-
-    /// Reads the list; with `poll`, keeps rereading while a server is still connecting.
-    private func load(poll: Bool = false) async {
-        for attempt in 0..<(poll ? 10 : 1) {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
-            switch await chat.connections() {
-            case .success(let list):
-                servers = list
-                problem = nil
-                if !list.contains(where: { $0.status == "pending" }) { return }
-            case .failure(let e):
-                problem = e.message
-                return
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Add") {
+                    saving = true
+                    Task {
+                        problem = await store.add(name: name, target: target)
+                        saving = false
+                        if problem == nil { dismiss() }
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(saving || name.isEmpty || target.isEmpty)
             }
         }
+        .textFieldStyle(.roundedBorder)
+        .padding(18)
+        .frame(width: 360)
     }
 }

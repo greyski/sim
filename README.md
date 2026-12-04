@@ -20,9 +20,10 @@ conversation opens in its own **IM window**.
 - **Buddies can talk to each other.** Each chat's session is named after its
   screen name, so you can tell one buddy to send something to another by
   name ("hand this bug to ChatWizard_Ghost") while both chats are open.
-- **Connections.** The plug button in a chat (or sending `/mcp`) lists its
-  MCP connections, such as Claude in Chrome, with Reconnect for any that
-  dropped and a switch to turn each on or off. Chats start with Claude in
+- **Connections** (Setup > Connections…, or send `/mcp` in a chat) shows the
+  MCP connections every chat shares, such as Claude in Chrome and your
+  claude.ai connectors. Turn one off or on for all chats, reconnect one that
+  dropped, sign in, or add and remove servers. Chats start with Claude in
   Chrome turned on.
 - **Classic Mode** (View > Classic Mode, Shift-Cmd-K) switches to a
   turn-of-the-millennium look with a formatting toolbar.

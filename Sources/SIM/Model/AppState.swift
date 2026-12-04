@@ -41,6 +41,8 @@ final class AppState {
     @ObservationIgnored private var windows: [String: WeakWindow] = [:]
     @ObservationIgnored private var titles = Titles.load()
     @ObservationIgnored weak var buddyWindow: NSWindow?
+    /// Opens the Connections window; set by the Buddy List, which can open scenes.
+    @ObservationIgnored var openConnections: (() -> Void)?
     @ObservationIgnored private var sortAttempted: Set<String> = []
     /// New chats still waiting for a generated title; skipped by auto-sort.
     @ObservationIgnored var pendingTitle: Set<String> = []

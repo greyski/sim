@@ -149,6 +149,9 @@ final class AgentLink {
         write(control: ["subtype": "rename_session", "title": name, "source": "host"], id: UUID().uuidString)
     }
 
+    /// Sends a control request without waiting for its reply.
+    func request(_ request: [String: Any]) { write(control: request, id: UUID().uuidString) }
+
     /// Sends a control request and waits for its reply. Fails at once when
     /// the process isn't running, and when it exits before replying.
     func control(_ request: [String: Any]) async -> ControlReply {

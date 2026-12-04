@@ -11,8 +11,22 @@ struct MCPServer: Identifiable, Equatable, Decodable {
     let scope: String?
 
     var id: String { name }
+
+    init(name: String, status: String, error: String? = nil, scope: String? = nil) {
+        self.name = name; self.status = status; self.error = error; self.scope = scope
+    }
     var isConnected: Bool { status == "connected" }
     var isEnabled: Bool { status != "disabled" }
+    /// Configured for all folders, so it can be removed here.
+    var canRemove: Bool { scope == "user" }
+    /// Where it comes from, when that's worth saying.
+    var origin: String? {
+        switch scope {
+        case "claudeai": "Account connector, managed online"
+        case "project", "local": "Set up for one folder"
+        default: nil
+        }
+    }
     /// Whether a reconnect could help.
     var canReconnect: Bool { ["failed", "pending", "needs-auth"].contains(status) }
 

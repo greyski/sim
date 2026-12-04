@@ -92,7 +92,17 @@ final class Chat {
         tint = Tints.tint(for: ref.sessionId)
         screenName = ScreenNames.name(for: ref.sessionId) ?? Chat.defaultScreenName
         link = AgentLink { [weak self] in self?.handle($0) }
+        Chat.all.add(self)
     }
+
+    /// Every chat, weakly held, so app-wide connection changes reach them.
+    @ObservationIgnored private static let all = NSHashTable<Chat>.weakObjects()
+
+    /// Chats whose agent is running.
+    static var running: [Chat] { all.allObjects.filter { $0.link.isRunning } }
+
+    /// Sends a control request to this chat's agent, if it's running.
+    func request(_ request: [String: Any]) { if link.isRunning { link.request(request) } }
 
     #if DEBUG
     /// A chat frozen mid-conversation, for tests and previews. Starts no
@@ -198,39 +208,13 @@ final class Chat {
         do {
             try link.start(cwd: cwd, resume: sessionId,
                            name: screenName == Chat.defaultScreenName ? nil : screenName)
+            for name in ConnectionStore.shared.disabled {
+                link.request(["subtype": "mcp_toggle", "serverName": name, "enabled": false])
+            }
             return nil
         } catch {
             return "Couldn't start the agent: \(error.localizedDescription)"
         }
-    }
-
-    // MARK: Connections
-
-    /// The agent's MCP servers, starting the agent if needed.
-    func connections() async -> Result<[MCPServer], ConnectionError> {
-        if let sid = sessionId, !link.isRunning, AppState.shared.runningElsewhere(sid) {
-            return .failure(ConnectionError("This chat is running in another window."))
-        }
-        if let problem = startIfNeeded() { return .failure(ConnectionError(problem)) }
-        switch await link.control(["subtype": "mcp_status"]) {
-        case .ok(let json):
-            guard let list = MCPServer.list(from: json) else { return .failure(ConnectionError("Unexpected reply.")) }
-            return .success(list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
-        case .failed(let message):
-            return .failure(ConnectionError(message))
-        }
-    }
-
-    /// Reconnects a server; returns an error message on failure.
-    func reconnect(_ server: String) async -> String? {
-        if case .failed(let m) = await link.control(["subtype": "mcp_reconnect", "serverName": server]) { return m }
-        return nil
-    }
-
-    /// Turns a server on or off; returns an error message on failure.
-    func setEnabled(_ server: String, _ on: Bool) async -> String? {
-        if case .failed(let m) = await link.control(["subtype": "mcp_toggle", "serverName": server, "enabled": on]) { return m }
-        return nil
     }
 
     /// The message for the agent: plain text, plus image blocks for attached
@@ -367,8 +351,3 @@ final class Chat {
     }
 }
 
-/// Why the connection list couldn't be read.
-struct ConnectionError: Error, Equatable {
-    let message: String
-    init(_ message: String) { self.message = message }
-}

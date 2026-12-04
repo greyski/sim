@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The app's entry point and scenes: a single Buddy List window (the
-/// primary scene) and a Sign On window. IM windows are not scenes; `IMWindows`
+/// primary scene), a Sign On window and a Connections window. IM windows are not scenes; `IMWindows`
 /// opens them directly, so they are never restored at launch.
 @main
 struct SIMApp: App {
@@ -20,6 +20,11 @@ struct SIMApp: App {
             SignOnView()
         }
         .windowResizability(.contentSize)
+
+        Window("Connections", id: "connections") {
+            ConnectionsView()
+        }
+        .windowResizability(.contentMinSize)
     }
 }
 

@@ -95,6 +95,17 @@ def stop_sign(cx, cy, r, post=260):
             f'<polygon points="{pts}" fill="{WHITE}"/>'
             f'<polygon points="{inner}" fill="#D7263D"/>' + bar)
 
+def plug(cx, cy, ang, cord):
+    """A power plug held prongs-up, its cord trailing off to the given end point."""
+    body = '<rect x="-105" y="-120" width="210" height="250" rx="44"/>'
+    prongs = '<rect x="-66" y="-250" width="38" height="150" rx="12"/><rect x="28" y="-250" width="38" height="150" rx="12"/>'
+    t = f'translate({cx},{cy}) rotate({ang})'
+    d = f"M {cx},{cy+130} C {cx},{cy+260} {cord[0]-120},{cord[1]-20} {cord[0]},{cord[1]}"
+    return (f'<path d="{d}" fill="none" stroke="{BLACK}" stroke-width="70" stroke-linecap="round"/>'
+            f'<path d="{d}" fill="none" stroke="{WHITE}" stroke-width="28" stroke-linecap="round"/>'
+            f'<g transform="{t}" fill="{BLACK}" stroke="{BLACK}" stroke-width="44" stroke-linejoin="round">{body}{prongs}</g>'
+            f'<g transform="{t}" fill="#BFBFBF">{prongs}</g><g transform="{t}" fill="{WHITE}">{body}</g>')
+
 def speed_lines(x, y, n=3, ln=170, gap=78):
     seg = lambda i, c, w: f'<path d="M {x+(i%2)*40},{y+i*gap} L {x+ln},{y+i*gap}" stroke="{c}" stroke-width="{w}" stroke-linecap="round"/>'
     return "".join(seg(i, BLACK, 62) for i in range(n)) + "".join(seg(i, WHITE, 26) for i in range(n))
@@ -133,6 +144,10 @@ icons["send"] = svg(speed_lines(20, 560) + c + envelope(hand[0] + 90, hand[1] - 
 c, hand = critter(40, 560, 1.15, lean=-4, arm_angle=-75,
                   legs=[(45, 8, 105), (140, -4, 100), (260, 4, 100), (355, -8, 105)])
 icons["stop"] = svg(stop_sign(hand[0] + 40, hand[1] - 330, 190) + c)
+
+# Connections: critter holding up a power plug, cord trailing behind.
+c, hand = critter(60, 520, 1.15, lean=4, arm_angle=-60)
+icons["connect"] = svg(plug(hand[0] + 50, hand[1] - 175, 15, (860, 840)) + c)
 
 # Sign On: critter running into an open doorway.
 c, _ = critter(170, 560, 1.0, lean=12, arm_angle=-20)

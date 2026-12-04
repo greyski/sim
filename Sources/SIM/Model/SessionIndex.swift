@@ -70,18 +70,22 @@ enum SessionIndex {
     private enum Marker {
         static let customTitle = Data("\"custom-title\"".utf8)
         static let aiTitle = Data("\"ai-title\"".utf8)
+        static let agentName = Data("\"agent-name\"".utf8)
         static let user = Data("\"type\":\"user\"".utf8)
         static let cwd = Data("\"cwd\"".utf8)
     }
 
     /// Title (custom > AI title > first prompt) and working folder. Nil if the
-    /// file has no real user message (empty or helper-only sessions).
-    private static func readHeader(_ url: URL, modified: Date) -> Buddy? {
+    /// file has no real user message (empty or helper-only sessions). A
+    /// custom title equal to the session's name is that name (SIM names
+    /// sessions after their screen names), not a title, so it's skipped.
+    static func readHeader(_ url: URL, modified: Date) -> Buddy? {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
-        var custom: String?, ai: String?, firstPrompt: String?, cwd: String?
+        var custom: String?, ai: String?, agent: String?, firstPrompt: String?, cwd: String?
         for line in data.split(separator: UInt8(ascii: "\n")) {
             let interesting = line.range(of: Marker.customTitle) != nil
                 || line.range(of: Marker.aiTitle) != nil
+                || line.range(of: Marker.agentName) != nil
                 || (firstPrompt == nil && line.range(of: Marker.user) != nil)
                 || (cwd == nil && line.range(of: Marker.cwd) != nil)
             if !interesting { continue }
@@ -90,12 +94,14 @@ enum SessionIndex {
             switch obj["type"] as? String {
             case "custom-title": custom = obj["customTitle"] as? String ?? custom
             case "ai-title": ai = obj["aiTitle"] as? String ?? ai
+            case "agent-name": agent = obj["agentName"] as? String ?? agent
             case "user" where firstPrompt == nil:
                 if let t = Transcript.userText(obj) { firstPrompt = MessageHTML.plain(t) }
             default: break
             }
         }
         guard let first = firstPrompt else { return nil }
+        if custom != nil, custom == agent { custom = nil }
         let title = custom ?? ai ?? String(first.prefix(60))
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return Buddy(id: url.deletingPathExtension().lastPathComponent, path: url,

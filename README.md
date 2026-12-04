@@ -17,6 +17,13 @@ conversation opens in its own **IM window**.
 - **Right-click a buddy** to rename it or delete it. Delete saves a short
   summary of the chat to that project's Claude memory, then moves the
   transcript to the Trash. Delete Permanently skips both.
+- **Buddies can talk to each other.** Each chat's session is named after its
+  screen name, so you can tell one buddy to send something to another by
+  name ("hand this bug to ChatWizard_Ghost") while both chats are open.
+- **Connections.** The plug button in a chat (or sending `/mcp`) lists its
+  MCP connections, such as Claude in Chrome, with Reconnect for any that
+  dropped and a switch to turn each on or off. Chats start with Claude in
+  Chrome turned on.
 - **Classic Mode** (View > Classic Mode, Shift-Cmd-K) switches to a
   turn-of-the-millennium look with a formatting toolbar.
 - **Sign On.** If Claude Code isn't signed in, SIM shows a Sign On window
@@ -53,5 +60,6 @@ tests. After an intended visual change, re-record the reference images with
 `SNAPSHOT_RECORD=1 swift test --filter SnapshotTests`.
 
 Debug log: `~/Library/Logs/SIM.log`. SIM's own data (titles, groups, screen
-names, colors) lives in `~/Library/Application Support/SIM/`; it never
-writes into Claude's transcripts.
+names, colors) lives in `~/Library/Application Support/SIM/`. SIM never
+edits Claude's transcripts; the CLI itself records each chat's screen name
+as its session name.

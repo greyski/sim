@@ -32,7 +32,11 @@ struct Choices: Equatable {
     you to stop or change course. When that interrupt cuts off a tool call, the tool result \
     may say the call was rejected and to stop and wait: in SIM that only means a message \
     arrived. Check what the interrupted command already did, since it may have partly run, \
-    then carry on. Background helpers you started keep running through \
+    then carry on. \
+    In SIM every chat is a buddy with a screen name, and each chat's session is named after \
+    its screen name. When the person mentions another buddy by screen name, that's the session \
+    name to use with ListAgents and SendMessage. Only chats open in SIM are running; if a \
+    buddy isn't listed, ask the person to open it from the Buddy List. Background helpers you started keep running through \
     that; stop one (TaskStop) only when the person asks you to cancel it.
     """
 

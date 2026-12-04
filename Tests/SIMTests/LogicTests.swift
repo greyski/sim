@@ -96,3 +96,49 @@ import Testing
         #expect(seen == [["Wait 30s"]])
     }
 }
+
+@Suite struct SessionTitleTests {
+    private func header(_ records: [String]) throws -> Buddy {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let lines = [#"{"type":"user","cwd":"/tmp","message":{"role":"user","content":"Hello"}}"#] + records
+        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        return try #require(SessionIndex.readHeader(url, modified: .now))
+    }
+
+    /// SIM names sessions after screen names; that name must not replace the buddy's title.
+    @Test func sessionNameIsNotATitle() throws {
+        let b = try header([
+            #"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
+            #"{"type":"custom-title","customTitle":"ScriptGoblin"}"#,
+            #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
+        ])
+        #expect(b.title == "Fix the build script")
+    }
+
+    @Test func personsOwnRenameStillWins() throws {
+        let b = try header([
+            #"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
+            #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
+            #"{"type":"custom-title","customTitle":"Build fixes"}"#,
+        ])
+        #expect(b.title == "Build fixes")
+    }
+}
+
+@Suite struct ConnectionTests {
+    @Test func decodesStatusReply() throws {
+        let json = Data(#"{"mcpServers":[{"name":"claude-in-chrome","status":"failed","error":"Extension not reachable","scope":"dynamic"},{"name":"docs","status":"connected","config":{"type":"x"}}]}"#.utf8)
+        let list = try #require(MCPServer.list(from: json))
+        #expect(list.map(\.name) == ["claude-in-chrome", "docs"])
+        #expect(list[0].canReconnect && !list[0].isConnected && list[0].label == "Not connected")
+        #expect(list[1].isConnected && !list[1].canReconnect)
+    }
+
+    @Test @MainActor func controlFailsWhenNotRunning() async {
+        let link = AgentLink { _ in }
+        guard case .failed = await link.control(["subtype": "mcp_status"]) else {
+            Issue.record("expected a failure"); return
+        }
+    }
+}

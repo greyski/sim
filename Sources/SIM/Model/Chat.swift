@@ -53,7 +53,11 @@ final class Chat {
     /// The agent's screen name in this chat; a default until one is made.
     /// The name shown until a screen name is made.
     static let defaultScreenName = "Buddy"
-    var screenName: String = Chat.defaultScreenName
+    var screenName: String = Chat.defaultScreenName {
+        didSet {
+            if screenName != oldValue, screenName != Chat.defaultScreenName, link?.isRunning == true { link.rename(screenName) }
+        }
+    }
     /// True while a new chat's screen name is being generated; the reply is
     /// held (a few seconds at most) so it never appears under the default name first.
     private(set) var naming = false
@@ -175,12 +179,9 @@ final class Chat {
             title = Chat.provisionalTitle(MessageHTML.plain(text))
             if screenName == Chat.defaultScreenName { nameFromFirstMessage(MessageHTML.plain(text)) }
         }
-        if !link.isRunning {
-            do { try link.start(cwd: cwd, resume: sessionId) }
-            catch {
-                lines.append(ChatLine(kind: .error, text: "Couldn't start the agent: \(error.localizedDescription)"))
-                return
-            }
+        if let problem = startIfNeeded() {
+            lines.append(ChatLine(kind: .error, text: problem))
+            return
         }
         if busy && link.isRunning && backgroundTasks == 0 {
             interrupting += 1
@@ -189,6 +190,47 @@ final class Chat {
         link.send(Chat.content(text, files: files))
         Log.info("sent \(text.count) chars to \(sessionId ?? "new")")
         setBusy(true)
+    }
+
+    /// Starts or resumes the agent if it isn't running; returns why it couldn't.
+    private func startIfNeeded() -> String? {
+        guard !link.isRunning else { return nil }
+        do {
+            try link.start(cwd: cwd, resume: sessionId,
+                           name: screenName == Chat.defaultScreenName ? nil : screenName)
+            return nil
+        } catch {
+            return "Couldn't start the agent: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Connections
+
+    /// The agent's MCP servers, starting the agent if needed.
+    func connections() async -> Result<[MCPServer], ConnectionError> {
+        if let sid = sessionId, !link.isRunning, AppState.shared.runningElsewhere(sid) {
+            return .failure(ConnectionError("This chat is running in another window."))
+        }
+        if let problem = startIfNeeded() { return .failure(ConnectionError(problem)) }
+        switch await link.control(["subtype": "mcp_status"]) {
+        case .ok(let json):
+            guard let list = MCPServer.list(from: json) else { return .failure(ConnectionError("Unexpected reply.")) }
+            return .success(list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+        case .failed(let message):
+            return .failure(ConnectionError(message))
+        }
+    }
+
+    /// Reconnects a server; returns an error message on failure.
+    func reconnect(_ server: String) async -> String? {
+        if case .failed(let m) = await link.control(["subtype": "mcp_reconnect", "serverName": server]) { return m }
+        return nil
+    }
+
+    /// Turns a server on or off; returns an error message on failure.
+    func setEnabled(_ server: String, _ on: Bool) async -> String? {
+        if case .failed(let m) = await link.control(["subtype": "mcp_toggle", "serverName": server, "enabled": on]) { return m }
+        return nil
     }
 
     /// The message for the agent: plain text, plus image blocks for attached
@@ -323,4 +365,10 @@ final class Chat {
             setBusy(false)
         }
     }
+}
+
+/// Why the connection list couldn't be read.
+struct ConnectionError: Error, Equatable {
+    let message: String
+    init(_ message: String) { self.message = message }
 }

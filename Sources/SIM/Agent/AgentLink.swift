@@ -7,7 +7,11 @@ import Foundation
 /// process; stopping it is safe because the session is saved and the next
 /// `start` resumes it. Messages and control requests are written to stdin as
 /// JSON lines; stdout lines are decoded into `Event`s (helper-agent output is
-/// dropped). Every PID it starts is tracked in `ownPids` so the app can tell
+/// dropped), and control replies resume the matching `control` call.
+///
+/// Each process is started with Chrome turned on and, once known, the chat's
+/// screen name as its session name, which is the name other sessions see and
+/// message it by. Every PID it starts is tracked in `ownPids` so the app can tell
 /// its own chats from sessions running elsewhere and stop them all at quit.
 ///
 /// Main-actor isolated; pipe and termination callbacks hop to the main actor.
@@ -66,19 +70,29 @@ final class AgentLink {
     private var agentNames: [String: String] = [:]
     private var parentTask: [String: String] = [:]
     private let onEvent: (Event) -> Void
+    /// Control requests waiting for their reply, by request id.
+    private var pending: [String: CheckedContinuation<ControlReply, Never>] = [:]
+
+    /// The outcome of a control request: its response payload as JSON, or an error message.
+    enum ControlReply: Sendable {
+        case ok(Data)
+        case failed(String)
+    }
 
     init(onEvent: @escaping (Event) -> Void) { self.onEvent = onEvent }
 
     var isRunning: Bool { process?.isRunning == true }
 
-    /// Starts the agent in `cwd`, resuming `sessionId` when given.
-    func start(cwd: URL, resume sessionId: String?) throws {
+    /// Starts the agent in `cwd`, resuming `sessionId` when given, under
+    /// session name `name` when given.
+    func start(cwd: URL, resume sessionId: String?, name: String? = nil) throws {
         stop()
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                    "--verbose", "--dangerously-skip-permissions",
+                    "--verbose", "--dangerously-skip-permissions", "--chrome",
                     "--disallowed-tools", "AskUserQuestion",
                     "--append-system-prompt", Choices.systemPrompt]
         if let sessionId { args += ["--resume", sessionId] }
+        if let name { args += ["--name", name] }
         let p = AgentCLI.process(AgentCLI.quote(args))
         p.currentDirectoryURL = cwd
 
@@ -109,6 +123,7 @@ final class AgentLink {
                 guard let self, self.process?.processIdentifier == pid else { return }
                 self.process = nil
                 self.stdin = nil
+                self.failPending("The agent stopped.")
                 self.onEvent(.exited(status: status, stderr: self.stderrTail))
             }
         }
@@ -127,11 +142,34 @@ final class AgentLink {
 
     /// Ends the current turn via the CLI's interrupt control request, keeping
     /// the process running so the next message is answered right away.
-    func interrupt() {
-        let req: [String: Any] = ["type": "control_request", "request_id": UUID().uuidString,
-                                  "request": ["subtype": "interrupt"]]
+    func interrupt() { write(control: ["subtype": "interrupt"], id: UUID().uuidString) }
+
+    /// Sets the running session's name, the name other sessions see.
+    func rename(_ name: String) {
+        write(control: ["subtype": "rename_session", "title": name, "source": "host"], id: UUID().uuidString)
+    }
+
+    /// Sends a control request and waits for its reply. Fails at once when
+    /// the process isn't running, and when it exits before replying.
+    func control(_ request: [String: Any]) async -> ControlReply {
+        guard stdin != nil else { return .failed("The agent isn't running.") }
+        let id = UUID().uuidString
+        return await withCheckedContinuation { cont in
+            pending[id] = cont
+            write(control: request, id: id)
+        }
+    }
+
+    private func write(control request: [String: Any], id: String) {
+        let req: [String: Any] = ["type": "control_request", "request_id": id, "request": request]
         guard let data = try? JSONSerialization.data(withJSONObject: req) else { return }
         stdin?.write(data + Data("\n".utf8))
+    }
+
+    private func failPending(_ message: String) {
+        let waiting = pending
+        pending = [:]
+        for cont in waiting.values { cont.resume(returning: .failed(message)) }
     }
 
     /// Ends the process. The conversation is saved, so the next message
@@ -140,6 +178,7 @@ final class AgentLink {
         guard let p = process else { return }
         process = nil
         stdin = nil
+        failPending("The agent stopped.")
         if p.isRunning { p.terminate() }
     }
 
@@ -193,6 +232,12 @@ final class AgentLink {
                 onEvent(.assistant(obj))
             case "result":
                 onEvent(.finished(isError: obj["is_error"] as? Bool == true, text: obj["result"] as? String))
+            case "control_response":
+                guard let r = obj["response"] as? [String: Any], let id = r["request_id"] as? String,
+                      let cont = pending.removeValue(forKey: id) else { break }
+                cont.resume(returning: r["subtype"] as? String == "success"
+                            ? .ok((try? JSONSerialization.data(withJSONObject: r["response"] as? [String: Any] ?? [:])) ?? Data())
+                            : .failed(r["error"] as? String ?? "The request failed."))
             default: break
             }
         }

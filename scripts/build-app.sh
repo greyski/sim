@@ -26,7 +26,7 @@ done
 # made from critter-clear.png when the mascot changes).
 cp assets/mascot/banner.png "$APP/Contents/Resources/Mascot.png"
 # Toolbar icons: the critter doing each action (assets/icons/make_icons.py).
-for i in im group setup attach send stop signon; do cp "assets/icons/$i.png" "$APP/Contents/Resources/Icon-$i.png"; done
+for i in im group setup attach send stop signon connect; do cp "assets/icons/$i.png" "$APP/Contents/Resources/Icon-$i.png"; done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST

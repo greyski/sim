@@ -394,6 +394,7 @@ private struct ChoiceCard: View {
 
     var body: some View {
         let enabled = !answered && !chat.busy
+        let accent = Classic.shared.on ? Classic.selection : chat.tint.color
         VStack(alignment: .leading, spacing: 6) {
             if !choices.question.isEmpty {
                 Text(choices.question).font(.body.weight(.semibold))
@@ -401,11 +402,11 @@ private struct ChoiceCard: View {
             ForEach(choices.options, id: \.self) { option in
                 if choices.multiple {
                     let on = picks.contains(option)
-                    ChoiceOption(title: option, checked: on, enabled: enabled) {
+                    ChoiceOption(title: option, checked: on, enabled: enabled, accent: accent) {
                         if on { picks.remove(option) } else { picks.insert(option) }
                     }
                 } else {
-                    ChoiceOption(title: option, checked: nil, enabled: enabled) {
+                    ChoiceOption(title: option, checked: nil, enabled: enabled, accent: accent) {
                         chat.send(Choices.answer(option))
                     }
                 }
@@ -420,7 +421,7 @@ private struct ChoiceCard: View {
                     Spacer()
                     Button("Send") { chat.send(choices.answer(picks: picks)) }
                         .buttonStyle(.borderedProminent)
-                        .tint(Theme.select)
+                        .tint(accent)
                         .disabled(!enabled || picks.isEmpty)
                 }
             } else if !answered {
@@ -437,11 +438,12 @@ private struct ChoiceCard: View {
 
 /// One answer in a `ChoiceCard`: a full-width row that highlights and shows
 /// the pointing hand under the mouse. `checked` is nil for single choice,
-/// otherwise the row leads with a checkbox.
+/// otherwise the row leads with a checkbox. `accent` is the chat's tint.
 private struct ChoiceOption: View {
     let title: String
     let checked: Bool?
     let enabled: Bool
+    let accent: Color
     let action: () -> Void
     @State private var hovering = false
 
@@ -450,12 +452,12 @@ private struct ChoiceOption: View {
             HStack(spacing: 8) {
                 if let checked {
                     Image(systemName: checked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(checked ? Theme.select : .secondary)
+                        .foregroundStyle(checked ? accent : .secondary)
                 }
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .buttonStyle(OptionStyle(hovering: hovering && enabled, checked: checked == true))
+        .buttonStyle(OptionStyle(hovering: hovering && enabled, checked: checked == true, accent: accent))
         .disabled(!enabled)
         .onContinuousHover { phase in
             switch phase {
@@ -475,10 +477,11 @@ private struct ChoiceOption: View {
 private struct OptionStyle: ButtonStyle {
     let hovering: Bool
     let checked: Bool
+    let accent: Color
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill: Color = checked ? Theme.select.opacity(configuration.isPressed ? 0.32 : hovering ? 0.26 : 0.18)
+        let fill: Color = checked ? accent.opacity(configuration.isPressed ? 0.32 : hovering ? 0.26 : 0.18)
             : Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.11 : 0.06)
         configuration.label
             .foregroundStyle(Theme.ink.opacity(isEnabled ? 1 : 0.45))

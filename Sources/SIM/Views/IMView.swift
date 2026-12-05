@@ -386,11 +386,19 @@ private struct LineView: View, Equatable {
 /// ticks options instead and sends them together with Send. Options are
 /// disabled once answered or while a reply is in progress. Reads `chat.busy`
 /// itself so the enclosing `LineView` doesn't have to.
-private struct ChoiceCard: View {
+struct ChoiceCard: View {
     let choices: Choices
     let answered: Bool
     let chat: Chat
-    @State private var picks: Set<String> = []
+    @State private var picks: Set<String>
+
+    /// `picks` pre-ticks options; tests use it to draw a ticked card.
+    init(choices: Choices, answered: Bool, chat: Chat, picks: Set<String> = []) {
+        self.choices = choices
+        self.answered = answered
+        self.chat = chat
+        _picks = State(initialValue: picks)
+    }
 
     var body: some View {
         let enabled = !answered && !chat.busy
@@ -439,13 +447,24 @@ private struct ChoiceCard: View {
 /// One answer in a `ChoiceCard`: a full-width row that highlights and shows
 /// the pointing hand under the mouse. `checked` is nil for single choice,
 /// otherwise the row leads with a checkbox. `accent` is the chat's tint.
-private struct ChoiceOption: View {
+struct ChoiceOption: View {
     let title: String
     let checked: Bool?
     let enabled: Bool
     let accent: Color
     let action: () -> Void
-    @State private var hovering = false
+    @State private var hovering: Bool
+
+    /// `hovering` starts the row highlighted; tests use it to draw the hover look.
+    init(title: String, checked: Bool?, enabled: Bool, accent: Color,
+         hovering: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.checked = checked
+        self.enabled = enabled
+        self.accent = accent
+        self.action = action
+        _hovering = State(initialValue: hovering)
+    }
 
     var body: some View {
         Button(action: action) {

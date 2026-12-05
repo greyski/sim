@@ -49,6 +49,24 @@ import Testing
         try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
     }
 
+    /// Ticked rows, the checkboxes and Send take the chat's tint (Classic:
+    /// its blue), and a hovered row darkens.
+    @Test(arguments: Look.allCases)
+    func choiceStates(_ look: Look) throws {
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [], screenName: Sandbox.buddies[1].name)
+        let accent = look == .classic ? Classic.selection : chat.tint.color
+        let card = Choices(question: "Which toppings?", options: ["Cheese (Recommended)", "Olives", "Basil"], multiple: true)
+        let view = VStack(alignment: .leading, spacing: 12) {
+            ChoiceCard(choices: card, answered: false, chat: chat, picks: ["Cheese (Recommended)", "Basil"])
+            ChoiceOption(title: "Plain", checked: nil, enabled: true, accent: accent) {}
+            ChoiceOption(title: "Hovered", checked: nil, enabled: true, accent: accent, hovering: true) {}
+        }
+        .padding(16)
+        .frame(width: 460, alignment: .topLeading)
+        .background(look == .classic ? Classic.beige : chat.tint.body)
+        try snap(view, size: CGSize(width: 460, height: 380), look: look, name: "choiceStates")
+    }
+
     /// A long chat scrolled to the end: the default looks fade the top edge.
     @Test(arguments: Look.allCases)
     func imWindowScrolled(_ look: Look) throws {

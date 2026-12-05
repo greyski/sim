@@ -380,29 +380,50 @@ private struct LineView: View, Equatable {
     }
 }
 
-/// A multiple-choice question from the agent, with each option as a button.
+/// A question from the agent, with each option as a button.
 ///
-/// Options are disabled once answered or while a reply is in progress. Reads
-/// `chat.busy` itself so the enclosing `LineView` doesn't have to.
+/// A single-choice card sends the clicked option. A multiple-choice card
+/// ticks options instead and sends them together with Send. Options are
+/// disabled once answered or while a reply is in progress. Reads `chat.busy`
+/// itself so the enclosing `LineView` doesn't have to.
 private struct ChoiceCard: View {
     let choices: Choices
     let answered: Bool
     let chat: Chat
+    @State private var picks: Set<String> = []
 
     var body: some View {
+        let enabled = !answered && !chat.busy
         VStack(alignment: .leading, spacing: 6) {
             if !choices.question.isEmpty {
                 Text(choices.question).font(.body.weight(.semibold))
             }
             ForEach(choices.options, id: \.self) { option in
-                Button { chat.send(Choices.answer(option)) } label: {
-                    Text(option).frame(maxWidth: .infinity, alignment: .leading)
+                if choices.multiple {
+                    let on = picks.contains(option)
+                    ChoiceOption(title: option, checked: on, enabled: enabled) {
+                        if on { picks.remove(option) } else { picks.insert(option) }
+                    }
+                } else {
+                    ChoiceOption(title: option, checked: nil, enabled: enabled) {
+                        chat.send(Choices.answer(option))
+                    }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(answered || chat.busy)
             }
-            if !answered {
+            if choices.multiple {
+                HStack {
+                    if !answered {
+                        Text("Pick any, or type your own answer.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Send") { chat.send(choices.answer(picks: picks)) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.select)
+                        .disabled(!enabled || picks.isEmpty)
+                }
+            } else if !answered {
                 Text("Or type your own answer.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -411,5 +432,59 @@ private struct ChoiceCard: View {
         .padding(10)
         .frame(maxWidth: 420, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.band.opacity(0.6)))
+    }
+}
+
+/// One answer in a `ChoiceCard`: a full-width row that highlights and shows
+/// the pointing hand under the mouse. `checked` is nil for single choice,
+/// otherwise the row leads with a checkbox.
+private struct ChoiceOption: View {
+    let title: String
+    let checked: Bool?
+    let enabled: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let checked {
+                    Image(systemName: checked ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(checked ? Theme.select : .secondary)
+                }
+                Text(title).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .buttonStyle(OptionStyle(hovering: hovering && enabled, checked: checked == true))
+        .disabled(!enabled)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                if enabled { NSCursor.pointingHand.set() }
+            case .ended:
+                hovering = false
+                NSCursor.arrow.set()
+            }
+        }
+    }
+}
+
+/// The rounded fill behind a `ChoiceOption`: darker on hover and press, and
+/// tinted when ticked.
+private struct OptionStyle: ButtonStyle {
+    let hovering: Bool
+    let checked: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fill: Color = checked ? Theme.select.opacity(configuration.isPressed ? 0.32 : hovering ? 0.26 : 0.18)
+            : Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.11 : 0.06)
+        configuration.label
+            .foregroundStyle(Theme.ink.opacity(isEnabled ? 1 : 0.45))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(fill))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }

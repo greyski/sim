@@ -38,6 +38,17 @@ import Testing
         try snap(IMView(chat: chat), size: CGSize(width: 520, height: 560), look: look, name: "imWindow")
     }
 
+    /// An answered single-choice card above an open multiple-choice card.
+    @Test(arguments: Look.allCases)
+    func choiceCards(_ look: Look) throws {
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [
+            ChatLine(kind: .agent, text: "```choices\nWhich icon snack?\n- A slice of pizza (Recommended)\n- A cup of coffee\n```"),
+            ChatLine(kind: .me, text: "A slice of pizza"),
+            ChatLine(kind: .agent, text: "```choices multiple\nWhich toppings?\n- Cheese (Recommended)\n- Olives\n- Basil\n```"),
+        ], screenName: Sandbox.buddies[1].name)
+        try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
+    }
+
     /// A long chat scrolled to the end: the default looks fade the top edge.
     @Test(arguments: Look.allCases)
     func imWindowScrolled(_ look: Look) throws {

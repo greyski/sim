@@ -2,6 +2,8 @@ import Foundation
 
 /// A multiple-choice question the agent ends a message with, encoded as a
 /// fenced `choices` block: question lines, then `- ` or `* ` option lines.
+/// A block opened with ```` ```choices multiple ```` lets the person tick any
+/// number of options and send them together.
 ///
 /// `systemPrompt` teaches the agent the format; `split` extracts the block
 /// from a reply for display as clickable options; `answer` is the text sent
@@ -9,6 +11,7 @@ import Foundation
 struct Choices: Equatable {
     var question: String
     var options: [String]
+    var multiple = false
 
     /// Instructions appended to the agent's system prompt.
     static let systemPrompt = """
@@ -22,7 +25,8 @@ struct Choices: Equatable {
     ```
     Use 2 to 4 short options (under 8 words each), put your recommendation first with \
     " (Recommended)" after it, and give one block per message. The person can also type \
-    their own answer. \
+    their own answer. When more than one option can apply, open the block with ```choices multiple \
+    instead: the person ticks any number of options and sends them together. \
     The person's messages may be wrapped in simple HTML (<HTML><BODY>, <B>, <I>, <U>, \
     <FONT COLOR/BACK/SIZE>, <A HREF>, <BR>): that's text styling from SIM's Classic Mode. \
     Read through it, and don't answer in HTML. \
@@ -43,7 +47,10 @@ struct Choices: Equatable {
     /// Splits a message into its text and a trailing choices block, if any.
     static func split(_ text: String) -> (body: String, choices: Choices?) {
         guard let start = text.range(of: "```choices") else { return (text, nil) }
-        let after = text[start.upperBound...]
+        var after = text[start.upperBound...]
+        let header = after.prefix { $0 != "\n" }
+        let multiple = header.trimmingCharacters(in: .whitespaces).lowercased() == "multiple"
+        if multiple { after = after[header.endIndex...] }
         let end = after.range(of: "```")
         let block = end.map { after[..<$0.lowerBound] } ?? after
         var question = ""
@@ -59,11 +66,16 @@ struct Choices: Equatable {
         guard !options.isEmpty else { return (text, nil) }
         var body = String(text[..<start.lowerBound])
         if let end { body += after[end.upperBound...] }
-        return (body.trimmingCharacters(in: .whitespacesAndNewlines), Choices(question: question, options: options))
+        return (body.trimmingCharacters(in: .whitespacesAndNewlines), Choices(question: question, options: options, multiple: multiple))
     }
 
     /// The text sent back when an option is clicked.
     static func answer(_ option: String) -> String {
         option.replacingOccurrences(of: " (Recommended)", with: "")
+    }
+
+    /// The text sent back for ticked options, in the order they're listed.
+    func answer(picks: Set<String>) -> String {
+        options.filter(picks.contains).map(Choices.answer).joined(separator: ", ")
     }
 }

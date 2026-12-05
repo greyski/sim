@@ -60,6 +60,16 @@ import Testing
         #expect(Choices.answer(choices.options[0]) == "Red")
     }
 
+    @Test func multipleBlockTicksAndJoins() throws {
+        let text = "Which apply?\n\n```choices multiple\nPick toppings\n- Cheese (Recommended)\n- Olives\n- Basil\n```"
+        let c = try #require(Choices.split(text).choices)
+        #expect(c.multiple)
+        #expect(c.question == "Pick toppings")
+        #expect(c.options.count == 3)
+        #expect(c.answer(picks: ["Basil", "Cheese (Recommended)"]) == "Cheese, Basil")
+        #expect(Choices.split("```choices\nOne?\n- A\n- B\n```").choices?.multiple == false)
+    }
+
     @Test func noBlockMeansNoChoices() {
         #expect(Choices.split("Plain reply").choices == nil)
         #expect(Choices.split("```choices\nNo options here\n```").choices == nil)

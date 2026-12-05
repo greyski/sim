@@ -60,6 +60,10 @@ enum RichText {
                     t.numberOfColumns = cell.columns
                     t.collapsesBorders = true
                     t.hidesEmptyCells = false
+                    // Keep the outer border inside the view; at full width the
+                    // right edge's line is clipped off.
+                    t.setWidth(1, type: .absoluteValueType, for: .margin, edge: .maxX)
+                    t.setWidth(1, type: .absoluteValueType, for: .margin, edge: .maxY)
                     tables[cell.table] = t
                     return t
                 }()

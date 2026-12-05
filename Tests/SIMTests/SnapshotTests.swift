@@ -31,6 +31,7 @@ import Testing
             ChatLine(kind: .me, text: "Can you help me tidy up the Buddy List code?"),
             ChatLine(kind: .system, text: "Read BuddyListView.swift"),
             ChatLine(kind: .agent, text: "Sure. I'll **split the rows** into their own view and add a `FadingScrollView`. Docs: https://example.com/docs"),
+            ChatLine(kind: .agent, text: "Here's the plan:\n\n| # | File | Change |\n|---|---|---|\n| 1 | `BuddyRow.swift` | **New** row view |\n| 2 | Components.swift | Fades |\n\nAll set."),
             ChatLine(kind: .me, text: "Sounds good"),
             ChatLine(kind: .agent, text: "Done.\n\n```choices\nWhat next?\n- Add tests (Recommended)\n- Ship it\n```"),
         ], screenName: Sandbox.buddies[0].name, busy: true, verb: "Befuddling", helpers: ["Check A", "Check B"])

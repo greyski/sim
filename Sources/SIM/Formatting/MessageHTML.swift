@@ -109,6 +109,7 @@ enum MessageHTML {
                 if b > 0 { f = f.bold() }
                 if i > 0 { f = f.italic() }
                 a.font = f
+                a[FontSizeAttribute.self] = sizes[max(0, min(6, size - 1))]
             } else {
                 var intent: InlinePresentationIntent = []
                 if b > 0 { intent.insert(.stronglyEmphasized) }

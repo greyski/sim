@@ -106,7 +106,6 @@ private struct TranscriptView: View {
                 }
                 .padding([.horizontal, .top], 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
                 .environment(\.openURL, OpenURLAction { LinkOpener.open($0) })
             }
             .onAppear { TranscriptView.scrollToEnd(proxy) }
@@ -349,16 +348,12 @@ private struct LineView: View, Equatable {
         switch line.kind {
         case .me:
             if let r = line.rendered {
-                Text(ChatLine.head(ChatLine.myName, color: Theme.me) + r)
-                    .font(Theme.chatFont)
-                    .fixedSize(horizontal: false, vertical: true)
+                message(ChatLine.head(ChatLine.myName, color: Theme.me) + r)
             }
         case .agent:
             VStack(alignment: .leading, spacing: 8) {
                 if let r = line.rendered {
-                    Text(ChatLine.head(chat.screenName, color: Classic.shared.on ? Classic.buddyBlue : chat.tint.color) + r)
-                        .font(Theme.chatFont)
-                        .fixedSize(horizontal: false, vertical: true)
+                    message(ChatLine.head(chat.screenName, color: Classic.shared.on ? Classic.buddyBlue : chat.tint.color) + r)
                 }
                 if let c = line.choices { ChoiceCard(choices: c, answered: answered, chat: chat) }
             }
@@ -367,11 +362,21 @@ private struct LineView: View, Equatable {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .textSelection(.enabled)
         case .error:
             Label(line.text, systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(.primary)
+                .textSelection(.enabled)
         }
+    }
+
+    private func message(_ s: AttributedString) -> some View {
+        let classic = Classic.shared.on
+        let base = classic ? NSFont(name: "Times New Roman", size: 15) ?? .systemFont(ofSize: 15)
+                           : NSFont.preferredFont(forTextStyle: .body)
+        return MessageText(text: RichText.ns(s, base: base),
+                           linkColor: NSColor(classic ? Classic.buddyBlue : chat.tint.color))
     }
 }
 

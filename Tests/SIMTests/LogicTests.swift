@@ -142,3 +142,24 @@ import Testing
         }
     }
 }
+
+@Suite struct TableTests {
+    private func cells(_ text: String) -> [TableCell: String] {
+        let a = ChatLine.markdown(text)
+        var out: [TableCell: String] = [:]
+        for run in a.runs { if let c = run[TableCellAttribute.self] { out[c, default: ""] += String(a[run.range].characters) } }
+        return out
+    }
+
+    @Test func pipeTableBecomesCells() {
+        let c = cells("Intro\n\n| # | File |\n|---|:---:|\n| 1 | **a.swift** |\n| 2 | b \\| c |\n\nAfter")
+        #expect(c.count == 6)
+        #expect(c[TableCell(table: 0, row: 0, column: 1, columns: 2, header: true)] == "File\n")
+        #expect(c[TableCell(table: 0, row: 1, column: 1, columns: 2, header: false)] == "a.swift\n")
+        #expect(c[TableCell(table: 0, row: 2, column: 1, columns: 2, header: false)] == "b | c\n")
+    }
+
+    @Test func pipesWithoutSeparatorStayText() {
+        #expect(cells("| not | a table |\njust text").isEmpty)
+    }
+}

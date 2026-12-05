@@ -40,12 +40,94 @@ struct ChatLine: Identifiable, Equatable {
 
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
 
-    private static func markdown(_ body: String) -> AttributedString {
-        var rest = (try? AttributedString(
-            markdown: body,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(body)
-        ChatLine.autolink(&rest)
-        return rest   // font is applied by the view
+    /// Inline Markdown plus pipe tables; fonts are applied by the view.
+    static func markdown(_ body: String) -> AttributedString {
+        var out = AttributedString()
+        var table = 0
+        for block in blocks(body) {
+            switch block {
+            case .text(let t):
+                out += inline(t)
+            case .table(let rows):
+                let columns = rows.map(\.count).max() ?? 0
+                for (r, row) in rows.enumerated() {
+                    for c in 0..<columns {
+                        var cell = inline(c < row.count ? row[c] : "")
+                        cell += AttributedString("\n")
+                        cell[TableCellAttribute.self] = TableCell(table: table, row: r, column: c,
+                                                                  columns: columns, header: r == 0)
+                        out += cell
+                    }
+                }
+                table += 1
+            }
+        }
+        return out
+    }
+
+    private static func inline(_ text: String) -> AttributedString {
+        var a = (try? AttributedString(
+            markdown: text,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        ChatLine.autolink(&a)
+        return a
+    }
+
+    private enum Block { case text(String), table([[String]]) }
+
+    /// Splits a message into plain text and pipe tables (a header row, a
+    /// `|---|` separator row, then body rows, each line starting with `|`).
+    private static func blocks(_ body: String) -> [Block] {
+        let lines = body.components(separatedBy: "\n")
+        var out: [Block] = []
+        var text: [String] = []
+        var i = 0
+        func flush(trailingNewline: Bool) {
+            guard !text.isEmpty else { return }
+            out.append(.text(text.joined(separator: "\n") + (trailingNewline ? "\n" : "")))
+            text = []
+        }
+        while i < lines.count {
+            if i + 1 < lines.count, isRow(lines[i]), isSeparator(lines[i + 1]) {
+                flush(trailingNewline: true)
+                var rows = [cells(lines[i])]
+                i += 2
+                while i < lines.count, isRow(lines[i]) { rows.append(cells(lines[i])); i += 1 }
+                out.append(.table(rows))
+                continue
+            }
+            text.append(lines[i])
+            i += 1
+        }
+        flush(trailingNewline: false)
+        return out
+    }
+
+    private static func isRow(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        return t.hasPrefix("|") && t.count > 1
+    }
+
+    private static func isSeparator(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        guard t.hasPrefix("|"), t.contains("-") else { return false }
+        return t.allSatisfy { "|-: ".contains($0) }
+    }
+
+    /// The cells of a `| a | b |` row, with escaped pipes kept as text.
+    private static func cells(_ line: String) -> [String] {
+        var t = line.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("|") { t.removeFirst() }
+        if t.hasSuffix("|"), !t.hasSuffix("\\|") { t.removeLast() }
+        var out: [String] = [], cur = "", escaped = false
+        for ch in t {
+            if escaped { cur.append(ch); escaped = false }
+            else if ch == "\\" { escaped = true }
+            else if ch == "|" { out.append(cur.trimmingCharacters(in: .whitespaces)); cur = "" }
+            else { cur.append(ch) }
+        }
+        out.append(cur.trimmingCharacters(in: .whitespaces))
+        return out
     }
 
     private static let urlDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)

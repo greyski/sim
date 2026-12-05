@@ -47,8 +47,15 @@ struct MessageText: NSViewRepresentable {
     }
 
     /// Keeps the text container exactly as wide as the view, so text is
-    /// laid out at the width it was measured at.
+    /// laid out at the width it was measured at, and drops its selection
+    /// when focus moves on, so the transcript shows one selection at a time.
     final class FittingTextView: NSTextView {
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            if resigned { setSelectedRange(NSRange(location: selectedRange().location, length: 0)) }
+            return resigned
+        }
+
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
             if textContainer?.containerSize.width != newSize.width {

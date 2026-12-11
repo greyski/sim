@@ -199,3 +199,22 @@ import Testing
         #expect(a.selectedRange().length == 0)
     }
 }
+
+/// Every user message is replayed by the CLI. SIM's own echoes are dropped;
+/// a message typed in the Claude app on the phone becomes `remoteMessage`.
+/// Shapes are from a live Remote Control session.
+@Suite @MainActor struct RemoteMessageTests {
+    @Test func dropsOwnEchoesAndPassesPhoneMessages() {
+        var seen: [String] = []
+        let link = AgentLink { if case .remoteMessage(let t) = $0 { seen.append(t) } }
+        let mine = link.send("Hello from SIM")
+        link.consume(Data(([
+            #"{"type":"user","message":{"role":"user","content":"Hello from SIM"},"parent_tool_use_id":null,"uuid":"\#(mine)","isReplay":true}"#,
+            #"{"type":"user","message":{"role":"user","content":[{"text":"Hello","type":"text"}]},"parent_tool_use_id":null,"uuid":"fceccfb2-9cfe-8b34-921d-8f9fe35fbaa9","isReplay":true,"origin":{"kind":"human"}}"#,
+            #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]},"parent_tool_use_id":null,"uuid":"u3"}"#,
+            #"{"type":"user","message":{"role":"user","content":"note"},"parent_tool_use_id":null,"uuid":"u4","isReplay":true,"isSynthetic":true,"origin":{"kind":"human"}}"#,
+            #"{"type":"user","message":{"role":"user","content":"helper"},"parent_tool_use_id":"t9","uuid":"u5","isReplay":true,"origin":{"kind":"human"}}"#,
+        ].joined(separator: "\n") + "\n").utf8))
+        #expect(seen == ["Hello"])
+    }
+}

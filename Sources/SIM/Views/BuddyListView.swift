@@ -89,6 +89,7 @@ struct BuddyListView: View {
             LogoBanner(status: state.sorting ? "Sorting your buddies…"
                        : !state.summarizing.isEmpty ? "Writing a summary…" : nil)
             list
+            if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
@@ -353,5 +354,43 @@ private struct BarLabel: View {
         }
         .frame(width: 52)
         .contentShape(Rectangle())
+    }
+}
+
+/// Shown when chats can't reach the Claude app on the phone: why, plus Set
+/// Up… (the one-time Remote Control OK in Terminal), Try Again and a close
+/// button. Driven by `PhoneAccess`.
+struct PhoneNote: View {
+    let problem: String
+
+    var body: some View {
+        let phone = PhoneAccess.shared
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("Chats aren't reaching your phone", systemImage: "iphone.slash")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 4)
+                Button { phone.dismiss() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Hide until SIM is next opened")
+            }
+            Text(problem)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Button("Set Up…") { phone.setUp() }
+                Button("Try Again") { phone.retry() }
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 6)
     }
 }

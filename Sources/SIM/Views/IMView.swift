@@ -32,7 +32,10 @@ struct IMView: View {
             if let n { chat.screenName = n }
         }
         .background(WindowChrome(kind: .im(chat.tint), classic: classic) { chat.attach($0) })
-        .task { await chat.load() }
+        .task {
+            await chat.load()
+            chat.connect()
+        }
         .onDisappear { chat.close() }
     }
 }

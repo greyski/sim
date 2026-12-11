@@ -23,6 +23,16 @@ import Testing
         try snap(BuddyListView(), size: CGSize(width: 260, height: 420), look: look, name: "buddyList")
     }
 
+    /// The Buddy List note shown when chats can't reach the phone.
+    @Test(arguments: Look.allCases)
+    func phoneNote(_ look: Look) throws {
+        let view = PhoneNote(problem: "Remote Control asks for a one-time confirmation before it's first enabled, and this session can't show it.")
+            .padding(.vertical, 8)
+            .frame(width: 270)
+            .background(Theme.body)
+        try snap(view, size: CGSize(width: 270, height: 150), look: look, name: "phoneNote")
+    }
+
     // MARK: IM window
 
     @Test(arguments: Look.allCases)

@@ -11,7 +11,9 @@ import Foundation
 ///
 /// Each process is started with Chrome turned on and, once known, the chat's
 /// screen name as its session name, which is the name other sessions see and
-/// message it by. Every PID it starts is tracked in `ownPids` so the app can tell
+/// message it by. Messages carry an id so their echoes (the CLI replays every
+/// user message) can be told from messages typed elsewhere, such as in the
+/// Claude app over Remote Control; those arrive as `remoteMessage`. Every PID it starts is tracked in `ownPids` so the app can tell
 /// its own chats from sessions running elsewhere and stop them all at quit.
 ///
 /// Main-actor isolated; pipe and termination callbacks hop to the main actor.
@@ -58,6 +60,9 @@ final class AgentLink {
         case backgroundTasks(agents: [String], total: Int)
         /// A background task ended; the agent follows up with a new turn.
         case taskFinished
+        /// A message the person typed somewhere else (the Claude app over
+        /// Remote Control); the agent is now answering it.
+        case remoteMessage(String)
     }
 
     private var process: Process?
@@ -70,6 +75,8 @@ final class AgentLink {
     private var agentNames: [String: String] = [:]
     private var parentTask: [String: String] = [:]
     private let onEvent: (Event) -> Void
+    /// Ids of messages sent from SIM whose echo hasn't arrived yet.
+    private var sentIds: Set<String> = []
     /// Control requests waiting for their reply, by request id.
     private var pending: [String: CheckedContinuation<ControlReply, Never>] = [:]
 
@@ -87,8 +94,9 @@ final class AgentLink {
     /// session name `name` when given.
     func start(cwd: URL, resume sessionId: String?, name: String? = nil) throws {
         stop()
+        sentIds = []
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                    "--verbose", "--dangerously-skip-permissions", "--chrome",
+                    "--verbose", "--replay-user-messages", "--dangerously-skip-permissions", "--chrome",
                     "--disallowed-tools", "AskUserQuestion",
                     "--append-system-prompt", Choices.systemPrompt]
         if let sessionId { args += ["--resume", sessionId] }
@@ -134,10 +142,22 @@ final class AgentLink {
     }
 
     /// Sends a user message: plain text, or content blocks (text + images).
-    func send(_ content: Any) {
-        let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
-        guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return }
+    /// Returns the message's id, which its echo carries.
+    @discardableResult
+    func send(_ content: Any) -> String {
+        let id = UUID().uuidString.lowercased()
+        sentIds.insert(id)
+        let msg: [String: Any] = ["type": "user", "uuid": id, "message": ["role": "user", "content": content]]
+        guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return id }
         stdin?.write(data + Data("\n".utf8))
+        return id
+    }
+
+    /// Puts this session on Remote Control, so it shows in the Claude app
+    /// under its session name. Returns the CLI's reason when it can't.
+    func enableRemoteControl() async -> String? {
+        if case .failed(let why) = await control(["subtype": "remote_control", "enabled": true]) { return why }
+        return nil
     }
 
     /// Ends the current turn via the CLI's interrupt control request, keeping
@@ -233,6 +253,8 @@ final class AgentLink {
             case "assistant":
                 if obj["parent_tool_use_id"] is String { continue } // subagent output
                 onEvent(.assistant(obj))
+            case "user":
+                if let text = remoteText(obj) { onEvent(.remoteMessage(text)) }
             case "result":
                 onEvent(.finished(isError: obj["is_error"] as? Bool == true, text: obj["result"] as? String))
             case "control_response":
@@ -244,6 +266,26 @@ final class AgentLink {
             default: break
             }
         }
+    }
+
+    /// The text of a replayed message the person typed somewhere else; nil
+    /// for SIM's own echoes, tool results, helper and system messages.
+    private func remoteText(_ obj: [String: Any]) -> String? {
+        guard obj["isReplay"] as? Bool == true, obj["isSynthetic"] as? Bool != true,
+              !(obj["parent_tool_use_id"] is String) else { return nil }
+        if let id = obj["uuid"] as? String, sentIds.remove(id) != nil { return nil }
+        guard (obj["origin"] as? [String: Any])?["kind"] as? String == "human",
+              let message = obj["message"] as? [String: Any] else { return nil }
+        let text: String
+        if let s = message["content"] as? String {
+            text = s
+        } else {
+            let blocks = message["content"] as? [[String: Any]] ?? []
+            text = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+                .joined(separator: "\n")
+        }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
     }
 
     /// Stops the process if the link is released without an explicit `stop()`.

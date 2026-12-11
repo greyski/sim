@@ -202,6 +202,22 @@ final class Chat {
         setBusy(true)
     }
 
+    /// Starts the agent when the window opens, so every open chat is live
+    /// and reachable from the Claude app on the phone. Skipped when the chat
+    /// is running in another window, and in the test sandbox.
+    func connect() {
+        guard Paths.sandbox == nil, !link.isRunning else { return }
+        if let sid = sessionId, AppState.shared.runningElsewhere(sid) { return }
+        if let problem = startIfNeeded() { Log.info("connect: \(problem)") }
+    }
+
+    /// Turns on Remote Control for this chat's session; a failure goes to `PhoneAccess`.
+    func enableRemoteControl() {
+        Task {
+            if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why) }
+        }
+    }
+
     /// Starts or resumes the agent if it isn't running; returns why it couldn't.
     private func startIfNeeded() -> String? {
         guard !link.isRunning else { return nil }
@@ -211,6 +227,7 @@ final class Chat {
             for name in ConnectionStore.shared.disabled {
                 link.request(["subtype": "mcp_toggle", "serverName": name, "enabled": false])
             }
+            enableRemoteControl()
             return nil
         } catch {
             return "Couldn't start the agent: \(error.localizedDescription)"
@@ -239,6 +256,7 @@ final class Chat {
         link.stop()
         setBusy(false)
         lines.append(ChatLine(kind: .system, text: "stopped. Send a message to carry on."))
+        connect()   // stay reachable from the phone
     }
 
     func close() {
@@ -337,6 +355,11 @@ final class Chat {
             backgroundTasks = total
             if agents != helpers { helpers = agents }
         case .taskFinished:
+            setBusy(true)
+        case .remoteMessage(let text):
+            lines.append(ChatLine(kind: .me, text: text))
+            sent += 1
+            if sessionId == nil && firstPrompt == nil { firstPrompt = text }
             setBusy(true)
         case .exited(let status, let stderr):
             helpers = []

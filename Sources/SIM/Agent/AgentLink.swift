@@ -207,16 +207,15 @@ final class AgentLink {
         if p.isRunning { p.terminate() }
     }
 
-    /// Names of helpers that are running or have running descendants.
+    /// Names of top-level background work (helpers and shell commands) that is still running,
+    /// counting work a helper started as part of that helper.
     private func liveAgents(_ running: [String]) -> [String] {
         var live: [String] = []
         for id in running {
-            var cur: String? = id
-            var seen: Set<String> = []
-            while let c = cur, seen.insert(c).inserted {
-                if agentNames[c] != nil, !live.contains(c) { live.append(c) }
-                cur = parentTask[c]
-            }
+            var top = id
+            var seen: Set<String> = [id]
+            while let p = parentTask[top], seen.insert(p).inserted { top = p }
+            if agentNames[top] != nil, !live.contains(top) { live.append(top) }
         }
         return live.compactMap { agentNames[$0] }
     }
@@ -235,12 +234,10 @@ final class AgentLink {
                 case "task_started":
                     guard let id = obj["task_id"] as? String else { break }
                     if let parent = obj["parent_task_id"] as? String { parentTask[id] = parent }
-                    if obj["task_type"] as? String == "local_agent" {
-                        agentNames[id] = obj["description"] as? String ?? "Working"
-                    }
+                    if agentNames[id] == nil { agentNames[id] = obj["description"] as? String ?? "Working" }
                 case "background_tasks_changed":
                     let tasks = obj["tasks"] as? [[String: Any]] ?? []
-                    for t in tasks where t["task_type"] as? String == "local_agent" {
+                    for t in tasks {
                         if let id = t["task_id"] as? String, agentNames[id] == nil {
                             agentNames[id] = t["description"] as? String ?? "Working"
                         }

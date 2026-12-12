@@ -105,6 +105,17 @@ import Testing
         ])
         #expect(seen == [["Wait 30s"]])
     }
+
+    /// A command the main reply backgrounds shows up until it finishes (event order as the CLI sends it).
+    @Test func showsBackgroundCommands() {
+        let seen = replay([
+            #"{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"x","task_type":"local_bash","description":"Run scan"}]}"#,
+            #"{"type":"system","subtype":"task_started","task_id":"x","task_type":"local_bash","description":"Run scan","is_backgrounded":true}"#,
+            #"{"type":"system","subtype":"task_notification","task_id":"x","status":"completed"}"#,
+            #"{"type":"system","subtype":"background_tasks_changed","tasks":[]}"#,
+        ])
+        #expect(seen == [["Run scan"], []])
+    }
 }
 
 @Suite struct SessionTitleTests {

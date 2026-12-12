@@ -167,8 +167,8 @@ private struct TypingRow: View {
     }
 }
 
-/// "ChatWizard_Ghost has 2 helpers running" while background helpers work;
-/// hovering lists what each is doing.
+/// "ChatWizard_Ghost has 2 background tasks running" while helpers or background
+/// commands work; hovering lists what each is doing.
 private struct HelpersRow: View {
     let chat: Chat
     let scroll: () -> Void
@@ -176,7 +176,7 @@ private struct HelpersRow: View {
     var body: some View {
         let n = chat.helpers.count
         if n > 0 {
-            ActivityText("\(chat.screenName) has \(n) helper\(n == 1 ? "" : "s") running")
+            ActivityText("\(chat.screenName) has \(n) background task\(n == 1 ? "" : "s") running")
                 .help(chat.helpers.joined(separator: "\n"))
                 .onAppear(perform: scroll)
                 .onDisappear(perform: scroll)

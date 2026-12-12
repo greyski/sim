@@ -1,17 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The message box, backed by an `NSTextView` in a scroll view.
-///
-/// Return submits; Shift- or Option-Return inserts a line break at the cursor.
-/// Pasted text keeps its line breaks but takes on the current formatting.
-/// Dropped files are handed to `onFiles` as attachments rather than inserted
-/// as paths. The view reports its content height through `height`, growing
-/// with its text up to `maxLines` and scrolling beyond that.
-///
-/// In rich mode the text view is driven by a `FormatController`; switching
-/// rich mode off discards any formatting. Clearing the text (after a send)
-/// reapplies the conversation's sticky style.
+/// The message box, an `NSTextView` in a scroll view that grows up to `maxLines`.
+/// Return sends; Shift- or Option-Return inserts a line break. Dropped files become
+/// attachments. Clearing the text reapplies the conversation's sticky style.
 struct ComposerText: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
@@ -87,8 +79,7 @@ struct ComposerText: NSViewRepresentable {
         rich ? FormatController.baseFont : .preferredFont(forTextStyle: .body)
     }
 
-    /// Text view delegate: syncs text back to the binding, measures height,
-    /// refreshes toolbar state on selection changes, and maps Return keys.
+    /// Syncs text to the binding, measures height, and maps Return keys.
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerText
@@ -105,7 +96,7 @@ struct ComposerText: NSViewRepresentable {
             measure()
         }
 
-        /// Height of the text, clamped to 1...maxLines lines. Written only on change.
+        /// Text height clamped to 1...maxLines lines; written only on change.
         func measure() {
             guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
             lm.ensureLayout(for: tc)
@@ -137,9 +128,7 @@ struct ComposerText: NSViewRepresentable {
     }
 }
 
-/// The text view behind `ComposerText`. Draws its own placeholder at the
-/// insertion point's origin, pastes as plain text, and turns dropped file URLs
-/// into attachments via the coordinator.
+/// Draws its own placeholder, pastes plain text, and turns dropped file URLs into attachments.
 final class ComposerTextView: NSTextView {
     var placeholder = ""
     weak var coordinator: ComposerText.Coordinator?

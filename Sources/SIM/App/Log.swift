@@ -1,8 +1,6 @@
 import Foundation
 
-/// A minimal debug log appended to ~/Library/Logs/SIM.log with ISO 8601
-/// timestamps. Writes are serialized on a background queue, so calls are
-/// safe from any thread, keep their order, and never block the caller.
+/// Debug log at `Paths.log`. Safe from any thread; writes are queued in order.
 enum Log {
     private static let url = Paths.log
     private static let queue = DispatchQueue(label: "sim.log", qos: .utility)

@@ -1,8 +1,7 @@
 import Foundation
 
-/// The app's own buddy titles (renames and generated titles), keyed by
-/// session id and stored in ~/Library/Application Support/SIM/titles.json so
-/// the agent's transcripts are never modified. Writes are atomic.
+/// The app's own buddy titles by session id, kept separately so the agent's
+/// transcripts are never modified.
 enum Titles {
     private static let url = Paths.appSupport.appendingPathComponent("titles.json")
 
@@ -16,8 +15,7 @@ enum Titles {
         if let d = try? JSONEncoder().encode(m) { try? d.write(to: url, options: .atomic) }
     }
 
-    /// A short title from the opening exchange, made by a quick one-shot call
-    /// that saves no session and can't use tools. Nil on any failure.
+    /// A short title from the opening exchange.
     static func generate(prompt: String, reply: String) async -> String? {
         let input = "User: \(prompt.prefix(1500))\n\nAssistant: \(reply.prefix(1500))"
         let system = "Write a title of 2 to 6 words for this chat, like a buddy name in a messenger. "

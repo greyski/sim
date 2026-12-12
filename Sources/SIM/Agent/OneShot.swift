@@ -1,8 +1,7 @@
 import Foundation
 
-/// One-shot prompts through the `claude` CLI with no tools and no saved
-/// session. The system prompt is passed via environment to avoid shell
-/// quoting; input is written to stdin. Returns nil on failure or empty output.
+/// A single tool-less, unsaved prompt to the agent CLI. The system prompt
+/// goes through the environment to avoid shell quoting.
 enum OneShot {
     static func ask(system: String, model: String = "haiku", input: String) async -> String? {
         if Paths.sandbox != nil { return nil }

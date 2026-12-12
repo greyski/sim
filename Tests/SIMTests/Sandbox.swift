@@ -2,9 +2,8 @@ import AppKit
 import Foundation
 @testable import SIM
 
-/// Points the app at a throwaway folder of fixture chats before anything
-/// reads `Paths`, so tests never touch the person's real data or start the
-/// agent. Every suite calls `Sandbox.prepare()` first.
+/// Points the app at a throwaway folder of fixture chats so tests never touch real data.
+/// Every suite calls `Sandbox.prepare()` first.
 enum Sandbox {
     /// Fixture buddies: session id, group, screen name, tint, title.
     static let buddies: [(id: String, group: String, name: String, tint: String, title: String)] = [

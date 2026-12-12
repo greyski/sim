@@ -1,10 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Routes links clicked in a transcript.
-///
-/// File URLs are revealed in Finder. Web URLs open in Google Chrome when it is
-/// installed; otherwise the system's default handler takes them.
+/// Routes transcript links: files are revealed in Finder, web links open in Chrome if installed.
 enum LinkOpener {
     @MainActor static func open(_ url: URL) -> OpenURLAction.Result {
         handle(url) ? .handled : .systemAction

@@ -1,24 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Encodes and decodes Classic Mode formatting as simple HTML.
-///
-/// A formatted message is sent (and stored in history) wrapped in
-/// `<HTML><BODY>…</BODY></HTML>` using a small tag subset: `B`, `I`, `U`,
-/// `BR`, `A HREF`, and `FONT` with `COLOR`, `BACK`, and `SIZE` (1–7). Plain
-/// messages stay plain; the wrapper is what marks a line as formatted when the
-/// transcript renders it. Text after the closing wrapper (such as an
-/// attachment list) is appended unformatted. System (catalog) colors are never
-/// encoded, since they resolve per appearance rather than being a chosen
-/// color. White text with no background is rendered in the default color so it
-/// stays readable on the white transcript.
+/// Classic Mode formatting as a small HTML subset. The `<HTML><BODY>` wrapper
+/// is what marks a stored message as formatted; plain messages stay plain.
 enum MessageHTML {
     static let open = "<HTML><BODY>", close = "</BODY></HTML>"
 
     /// The seven classic font sizes, in points; SIZE=2 is the normal size.
     static let sizes: [CGFloat] = [11, 15, 18, 21, 26, 32, 42]
     static let normal = 2
-    /// The 1-based size index closest to a point size.
+    /// 1-based, like HTML's SIZE.
     static func sizeIndex(_ pt: CGFloat) -> Int {
         (sizes.enumerated().min { abs($0.element - pt) < abs($1.element - pt) }?.offset ?? 1) + 1
     }
@@ -50,7 +41,7 @@ enum MessageHTML {
         return styled ? open + out + close : nil
     }
 
-    /// `#RRGGBB` for a chosen color; nil for system colors.
+    /// Nil for system colors, which resolve per appearance rather than being chosen.
     private static func hex(_ v: Any?) -> String? {
         guard let raw = v as? NSColor, raw.type != .catalog,
               let c = raw.usingColorSpace(.sRGB) else { return nil }
@@ -81,7 +72,7 @@ enum MessageHTML {
         return String(d.characters)
     }
 
-    /// The formatted message, or nil if it isn't one of ours.
+    /// Nil if the text isn't wrapped as ours.
     static func decode(_ text: String) -> AttributedString? {
         guard text.hasPrefix(open), let end = text.range(of: close) else { return nil }
         var out = parse(String(text[text.index(text.startIndex, offsetBy: open.count)..<end.lowerBound]))
@@ -117,6 +108,7 @@ enum MessageHTML {
                 if !intent.isEmpty { a.inlinePresentationIntent = intent }
             }
             if u > 0 { a.underlineStyle = .single }
+            // White on no background would vanish on the white transcript.
             if let color, !(back == nil && color == Color(hex: 0xFFFFFF)) { a.foregroundColor = color }
             if let back { a.backgroundColor = back }
             if let link = links.last(where: { $0 != nil }) ?? nil { a.link = link }
@@ -154,7 +146,7 @@ enum MessageHTML {
         return out
     }
 
-    /// `NAME="value"` or `NAME=value` inside a tag.
+    /// Accepts quoted and bare values.
     private static func attr(_ tag: String, _ name: String) -> String? {
         guard let r = tag.range(of: name + "=", options: .caseInsensitive) else { return nil }
         var v = tag[r.upperBound...]

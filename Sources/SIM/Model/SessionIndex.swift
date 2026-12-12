@@ -1,22 +1,18 @@
 import Foundation
 import os
 
-/// One saved agent conversation, shown as a buddy in the Buddy List.
-/// A value snapshot of a transcript's header; `title` is the only mutable
-/// field, overlaid with the app's own rename when there is one.
+/// One saved conversation, shown as a buddy in the Buddy List.
 struct Buddy: Identifiable, Hashable {
     /// The session id.
     let id: String
-    /// The transcript .jsonl file.
     let path: URL
-    /// Shown title: the app's rename if any, else `baseTitle`.
+    /// The app's own title if any, else `baseTitle`.
     var title: String
     /// The agent's own title, or the first prompt.
     let baseTitle: String
     let cwd: String?
     let modified: Date
-    /// Tooltip lines after the title ("Last active …", "In ~/…"), formatted
-    /// once at creation.
+    /// Tooltip text, formatted once.
     let info: String
 
     init(id: String, path: URL, title: String, cwd: String?, modified: Date) {
@@ -32,12 +28,9 @@ struct Buddy: Identifiable, Hashable {
     }
 }
 
-/// Builds the buddy list from the agent CLI's transcripts in
-/// ~/.claude/projects/<dir>/<session>.jsonl. Only headers are read (title,
-/// first prompt, working folder), using a byte search to skip lines before
-/// any JSON decoding. Results are cached by modification date behind a lock,
-/// so repeated scans re-read only changed files and are safe off the main
-/// thread.
+/// Builds the buddy list from the CLI's transcripts. A byte search skips
+/// uninteresting lines before any JSON decoding, and results are cached by
+/// modification date so rescans read only changed files.
 enum SessionIndex {
     static var projectsDir: URL {
         Paths.agentHome.appendingPathComponent("projects", isDirectory: true)
@@ -45,7 +38,7 @@ enum SessionIndex {
 
     private static let cache = OSAllocatedUnfairLock<[URL: (Date, Buddy?)]>(initialState: [:])
 
-    /// Every session with a real user message, most recent first.
+    /// Sessions with a real user message, most recent first.
     static func scan() -> [Buddy] {
         let fm = FileManager.default
         guard let dirs = try? fm.contentsOfDirectory(at: projectsDir, includingPropertiesForKeys: nil) else { return [] }
@@ -75,10 +68,8 @@ enum SessionIndex {
         static let cwd = Data("\"cwd\"".utf8)
     }
 
-    /// Title (custom > AI title > first prompt) and working folder. Nil if the
-    /// file has no real user message (empty or helper-only sessions). A
-    /// custom title equal to the session's name is that name (SIM names
-    /// sessions after their screen names), not a title, so it's skipped.
+    /// Title is custom, then AI title, then first prompt. A custom title equal
+    /// to the agent name is skipped: SIM names sessions after screen names.
     static func readHeader(_ url: URL, modified: Date) -> Buddy? {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         var custom: String?, ai: String?, agent: String?, firstPrompt: String?, cwd: String?

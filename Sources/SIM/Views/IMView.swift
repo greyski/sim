@@ -1,13 +1,7 @@
 import SwiftUI
 
-/// The content of one IM window: a conversation with the agent.
-///
-/// Owns the window's `Chat` and splits it into a transcript and a composer so
-/// each re-renders only for the state it reads: typing touches the composer,
-/// new lines touch the transcript. The whole window is tinted with the buddy's
-/// color, or drawn in the beige/white Classic palette when Classic Mode is on.
-/// The chat loads its history when the view appears and closes when it
-/// disappears.
+/// One IM window: a conversation with the agent.
+/// Split into transcript and composer so typing and new lines each redraw only their half.
 struct IMView: View {
     @State private var chat: Chat
 
@@ -40,11 +34,8 @@ struct IMView: View {
     }
 }
 
-/// Sets the IM window's title in the classic form, "you : buddy - Instant Message".
-///
-/// IM windows are plain `NSWindow`s that `navigationTitle` doesn't reach, so
-/// the title is written to the window directly. Kept separate from the
-/// transcript so a screen name change re-renders only this modifier.
+/// Sets the IM window title, "you : buddy - Instant Message".
+/// Written to the `NSWindow` directly; `navigationTitle` doesn't reach plain windows.
 struct IMTitle: ViewModifier {
     let chat: Chat
     func body(content: Content) -> some View {
@@ -56,19 +47,11 @@ struct IMTitle: ViewModifier {
     }
 }
 
-/// The scrolling transcript of a chat.
+/// The scrolling transcript. It doesn't read `busy`, so a reply starting or ending
+/// doesn't rebuild every line.
 ///
-/// Reads `lines` and `answered` only; `busy` is read by `TypingRow` and
-/// `ChoiceCard`, so a reply starting or ending doesn't rebuild every line.
-/// Long histories open on their newest page and reveal earlier lines on
-/// request. While a new chat's buddy is being named, only the user's own
-/// lines are shown.
-///
-/// The stack is deliberately not lazy and there is no
-/// `defaultScrollAnchor(.bottom)`: estimated row heights and bottom anchoring
-/// both misplace the scroll position on resize. Instead the view scrolls to
-/// the end explicitly on appear, on resize (attachments or a taller composer),
-/// on new lines, and on every send.
+/// Deliberately not lazy and no `defaultScrollAnchor(.bottom)`: both misplace the scroll
+/// position on resize, so the view scrolls to the end explicitly instead.
 private struct TranscriptView: View {
     let chat: Chat
     /// How many of the newest lines are on screen.
@@ -103,8 +86,7 @@ private struct TranscriptView: View {
                     }
                     TypingRow(chat: chat) { TranscriptView.scrollToEnd(proxy) }
                     HelpersRow(chat: chat) { TranscriptView.scrollToEnd(proxy) }
-                    // Bottom margin inside the stack so scrolling to it shows
-                    // the last row in full; 8 + 8 spacing = 16pt.
+                    // Bottom margin so scrolling to it shows the last row in full (8 + 8 spacing).
                     Color.clear.frame(height: 8).id(TranscriptView.end)
                 }
                 .padding([.horizontal, .top], 16)
@@ -128,12 +110,8 @@ private struct TranscriptView: View {
     }
 }
 
-/// The "<buddy> is <verb>..." status line shown while a reply is in progress.
-///
-/// The ellipsis cycles through one to three dots; unfilled dots are drawn
-/// clear so the line keeps a constant width. This is the transcript's main
-/// reader of `busy`, so a reply starting or ending redraws just this row. It
-/// requests a scroll to the bottom when it appears or disappears.
+/// The "<buddy> is <verb>..." line shown while a reply is in progress. As the main
+/// reader of `busy`, it's the only row that redraws when a reply starts or ends.
 private struct TypingRow: View {
     let chat: Chat
     let scroll: () -> Void
@@ -164,8 +142,7 @@ private struct HelpersRow: View {
     }
 }
 
-/// A bold status line for work in progress, ending in dots that fill in and
-/// start over (. .. ...). Unfilled dots are drawn clear so the width holds.
+/// A bold status line ending in cycling dots; unfilled dots are drawn clear so the width holds.
 private struct ActivityText: View {
     let base: String
     init(_ base: String) { self.base = base }
@@ -182,16 +159,9 @@ private struct ActivityText: View {
     }
 }
 
-/// The bottom of an IM window: pending attachments, the Classic formatting
-/// bar, the message box, and the attach and send/stop buttons.
-///
-/// While the agent is replying the send button becomes Stop, unless there is a
-/// draft: sending it interrupts the reply so the agent answers it first, or,
-/// while background helpers run, joins the reply without stopping them. When the
-/// session is open elsewhere the composer is read-only. Sending `/mcp`
-/// opens the Connections window. In Classic Mode a
-/// formatted message is sent as simple HTML; otherwise the plain draft is
-/// sent.
+/// The bottom of an IM window: attachments, formatting bar, message box, and buttons.
+/// While a reply runs, Send becomes Stop unless there's a draft, which interrupts the reply
+/// (or joins it while background helpers run).
 private struct ComposerView: View {
     let chat: Chat
     @State private var draft = ""
@@ -199,7 +169,7 @@ private struct ComposerView: View {
     @State private var files: [URL] = []
     @State private var fmt = FormatController()
 
-    /// The session is active in another process, so this window is read-only.
+    /// The session is active in another process, so the window is read-only.
     /// Reads only this chat's presence, not the app-wide set.
     private var live: Bool {
         guard let sid = chat.sessionId else { return false }
@@ -269,7 +239,7 @@ private struct ComposerView: View {
         .padding(.vertical, 4)
     }
 
-    /// Chips for the files waiting to go with the next message.
+    /// Chips for files waiting to go with the next message.
     private var attachments: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -331,13 +301,8 @@ private struct ComposerView: View {
     }
 }
 
-/// One transcript line.
-///
-/// Messages render as "screenname: message" in two colors: the user in
-/// one, the buddy in Classic blue or the chat's tint. Message text is
-/// pre-rendered by `ChatLine`, so this view only lays it out. System lines
-/// are plain secondary text; errors carry a warning icon. Equatable on line
-/// id, answered state, and chat identity so SwiftUI skips unchanged lines.
+/// One transcript line, "screenname: message".
+/// Equatable on id, answered state and chat so SwiftUI skips unchanged lines.
 private struct LineView: View, Equatable {
     let line: ChatLine
     let answered: Bool
@@ -383,12 +348,8 @@ private struct LineView: View, Equatable {
     }
 }
 
-/// A question from the agent, with each option as a button.
-///
-/// A single-choice card sends the clicked option. A multiple-choice card
-/// ticks options instead and sends them together with Send. Options are
-/// disabled once answered or while a reply is in progress. Reads `chat.busy`
-/// itself so the enclosing `LineView` doesn't have to.
+/// A question from the agent: one button per option, or checkboxes plus Send.
+/// Reads `chat.busy` itself so the enclosing `LineView` doesn't have to.
 struct ChoiceCard: View {
     let choices: Choices
     let answered: Bool
@@ -447,9 +408,7 @@ struct ChoiceCard: View {
     }
 }
 
-/// One answer in a `ChoiceCard`: a full-width row that highlights and shows
-/// the pointing hand under the mouse. `checked` is nil for single choice,
-/// otherwise the row leads with a checkbox. `accent` is the chat's tint.
+/// One answer row in a `ChoiceCard`. `checked` is nil for single choice.
 struct ChoiceOption: View {
     let title: String
     let checked: Bool?
@@ -494,8 +453,7 @@ struct ChoiceOption: View {
     }
 }
 
-/// The rounded fill behind a `ChoiceOption`: darker on hover and press, and
-/// tinted when ticked.
+/// The fill behind a `ChoiceOption`: darker on hover and press, tinted when ticked.
 private struct OptionStyle: ButtonStyle {
     let hovering: Bool
     let checked: Bool

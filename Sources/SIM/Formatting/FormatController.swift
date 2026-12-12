@@ -1,27 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// Applies Classic formatting toolbar actions to the composer's text view and
-/// publishes bold/italic/underline at the cursor so toolbar buttons show their
-/// pressed state.
-///
-/// An action with a selection restyles the selected text (undoably); with no
-/// selection it changes the typing attributes. As in classic messengers, typing-attribute
-/// changes are sticky per conversation: they become that chat's style for every
-/// message until changed. The sticky style is held in memory until the chat has
-/// a session id, then persisted in `UserDefaults` under that id as plain values
-/// (size, traits, hex colors), and reapplied whenever the text view is attached
-/// or the composer is cleared after a send. Main-actor only; holds the text
-/// view weakly.
+/// Applies formatting toolbar actions to the composer and publishes the
+/// trait state at the cursor. Typing-style changes are sticky per chat, saved
+/// under the chat's session id once it has one.
 @MainActor
 @Observable
 final class FormatController {
     @ObservationIgnored weak var textView: NSTextView? {
         didSet { if textView !== oldValue { restoreStyle() } }
     }
-    /// The chat's session id, once it has one.
     @ObservationIgnored var chatKey: () -> String? = { nil }
-    /// This chat's sticky typing attributes.
     @ObservationIgnored private var sticky: [NSAttributedString.Key: Any]?
     private(set) var bold = false
     private(set) var italic = false
@@ -42,7 +31,7 @@ final class FormatController {
         return tv.typingAttributes
     }
 
-    /// Re-reads the trait state at the cursor, publishing only changes.
+    /// Publishes only changes, to avoid needless view updates.
     func refresh() {
         let a = current
         let traits = (a[.font] as? NSFont).map { NSFontManager.shared.traits(of: $0) } ?? []
@@ -99,7 +88,7 @@ final class FormatController {
     func textColor(_ c: NSColor?) { edit { $0[.foregroundColor] = c } }
     func backColor(_ c: NSColor?) { edit { $0[.backgroundColor] = c } }
 
-    /// Moves one size step smaller (-1) or larger (+1); nil resets to normal.
+    /// -1 smaller, +1 larger, nil resets to normal.
     func size(step: Int?) {
         edit { a in
             let f = Self.font(a)
@@ -114,7 +103,7 @@ final class FormatController {
         tv.insertText(s, replacementRange: tv.selectedRange())
     }
 
-    /// Asks for a URL; links the selection, or inserts the URL as its own text.
+    /// Links the selection, or inserts the URL when nothing is selected.
     func link() {
         guard let tv = textView, tv.isEditable, let w = tv.window else { return }
         let r = tv.selectedRange()
@@ -151,7 +140,6 @@ final class FormatController {
 
     private static func defaultsKey(_ id: String) -> String { "classicStyle." + id }
 
-    /// Stores the sticky style as plain values: sizes, traits, hex colors.
     func saveStyle() {
         guard let a = sticky, let id = chatKey() else { return }
         let f = a[.font] as? NSFont ?? Self.baseFont
@@ -173,7 +161,6 @@ final class FormatController {
         UserDefaults.standard.set(d, forKey: Self.defaultsKey(id))
     }
 
-    /// Loads the saved sticky style if needed and applies it as the typing attributes.
     func restoreStyle() {
         guard let tv = textView, tv.isRichText else { return }
         if sticky == nil, let id = chatKey(),
@@ -197,8 +184,8 @@ final class FormatController {
         refresh()
     }
 
-    /// The trimmed message as message HTML, or nil if nothing in it is formatted.
-    /// Also persists the sticky style, since the chat may have gained a session id.
+    /// Nil if nothing is formatted. Saves the sticky style first, since the
+    /// chat may have gained a session id since it was set.
     func html() -> String? {
         saveStyle()
         guard let tv = textView else { return nil }

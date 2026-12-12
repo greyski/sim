@@ -3,15 +3,9 @@ import SwiftUI
 
 /// Opens and tracks IM windows.
 ///
-/// IM windows are plain `NSWindow`s hosting an `IMView`, not a SwiftUI
-/// `WindowGroup`: a `WindowGroup` restores its windows on relaunch and macOS 14
-/// offers no way to opt out. These windows are non-restorable, so a relaunch
-/// opens the Buddy List alone.
-///
-/// Showing a chat that is already open focuses its existing window. New
-/// windows are positioned by `AppState.place(_:)` before they first appear.
-/// The set of open windows keeps them alive until they close; on close the
-/// hosting controller is released first so the view's `onDisappear` runs.
+/// Plain `NSWindow`s rather than a `WindowGroup`, which restores its windows on relaunch
+/// with no opt-out on macOS 14. On close the hosting controller is released first so the
+/// view's `onDisappear` runs.
 @MainActor
 enum IMWindows {
     private static var open: Set<NSWindow> = []
@@ -36,8 +30,8 @@ enum IMWindows {
         host.sizingOptions = [.minSize]
         host.sceneBridgingOptions = [.title]
         let w = NSWindow(contentViewController: host)
-        // A window made this way ties its title to the controller's, which is
-        // nil ("Untitled"); SIM sets the title itself (IMTitle, Chat.attach).
+        // Windows made this way take the controller's nil title ("Untitled"); we set it
+        // ourselves (IMTitle, Chat.attach).
         w.unbind(.title)
         w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         w.setContentSize(NSSize(width: 560, height: 560))

@@ -2,19 +2,11 @@ import AppKit
 import Observation
 import Foundation
 
-/// App-wide state behind the Buddy List: every saved session (buddy), its
-/// group, its title, and whether it is open, busy, or live in another process.
+/// App-wide state behind the Buddy List: saved sessions, their groups and
+/// titles, and which are open, busy, or running elsewhere.
 ///
-/// - Buddies come from `SessionIndex.scan()` on a background task, rerun every
-///   5 seconds and on demand. Liveness comes from the agent CLI's session
-///   registry (~/.claude/sessions), which is also watched for immediate updates.
-/// - Observed properties notify on every write, so each is assigned only when
-///   its value actually changes; derived state (`members`, `titleById`, the
-///   per-row `Presence` objects) is recomputed in `didSet`, never in view bodies.
-/// - Ungrouped buddies are sorted into groups by the agent in batches; buddies the
-///   person moves by hand are recorded as manual and never re-sorted.
-/// - Main-actor only. Owns weak references to open IM windows for focusing,
-///   placing and closing them.
+/// Observed properties notify on every write, so each is assigned only when
+/// its value changes; derived state is rebuilt in `didSet`, not in view bodies.
 @MainActor
 @Observable
 final class AppState {
@@ -31,8 +23,7 @@ final class AppState {
     private(set) var liveElsewhere: Set<String> = [] { didSet { regroup(); syncPresence() } }
     /// Buddies per group, online ones first, then most recent.
     private(set) var members: [String: [Buddy]] = [:]
-    /// Shown title per session. Observed (unlike `byId`) so IM window titles
-    /// follow renames.
+    /// Observed (unlike `byId`) so IM window titles follow renames.
     private(set) var titleById: [String: String] = [:]
 
     @ObservationIgnored private var byId: [String: Buddy] = [:]
@@ -40,7 +31,7 @@ final class AppState {
     @ObservationIgnored private var windows: [String: WeakWindow] = [:]
     @ObservationIgnored private var titles = Titles.load()
     @ObservationIgnored weak var buddyWindow: NSWindow?
-    /// Opens the Connections window; set by the Buddy List, which can open scenes.
+    /// Set by the Buddy List, which can open scenes.
     @ObservationIgnored var openConnections: (() -> Void)?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var scanning = false
@@ -56,8 +47,7 @@ final class AppState {
         watchRegistry()
     }
 
-    /// Watches ~/.claude/sessions (one <pid>.json per running session) so
-    /// liveness updates between full scans.
+    /// Watches the CLI's session registry so liveness updates between scans.
     private func watchRegistry() {
         let path = Paths.agentHome.appendingPathComponent("sessions").path
         let fd = open(path, O_EVTONLY)
@@ -69,7 +59,7 @@ final class AppState {
         registryWatch = src
     }
 
-    /// Re-reads only the live-session registry (cheap), not the transcripts.
+    /// Cheap: re-reads the live registry only, not the transcripts.
     func refreshLive() {
         let elsewhere = Set(AppState.readLiveRegistry().filter { !AgentLink.ownPids.contains($0.pid) }.map(\.sessionId))
         if elsewhere != liveElsewhere {
@@ -98,7 +88,7 @@ final class AppState {
 
     func buddy(_ id: String) -> Buddy? { byId[id] }
 
-    /// Online = open in SIM or running elsewhere (a terminal, another app).
+    /// Open in SIM or running elsewhere.
     func isOnline(_ id: String) -> Bool { online.contains(id) || liveElsewhere.contains(id) }
 
     private func indexBuddies() {
@@ -107,8 +97,7 @@ final class AppState {
         if t != titleById { titleById = t }
     }
 
-    /// One row's status object, so a row redraws only when its own buddy
-    /// goes online, offline or busy.
+    /// Per-row status object, so a row redraws only when its own buddy changes.
     func presence(_ id: String) -> Presence {
         if let p = presences[id] { return p }
         let p = Presence()
@@ -152,7 +141,6 @@ final class AppState {
 
     func hasTitle(_ sessionId: String) -> Bool { titles[sessionId] != nil }
 
-    /// Stores a buddy's generated title.
     func setTitle(_ sessionId: String, to title: String) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         titles[sessionId] = t.isEmpty ? nil : String(t.prefix(80))
@@ -163,13 +151,12 @@ final class AppState {
 
     // MARK: Groups
 
-    /// Publishes a changed group store once and saves it.
     private func commit(_ gs: GroupStore) {
         groups = gs
         gs.save()
     }
 
-    /// Moves a buddy into a group by hand.
+    /// A manual move; the buddy is never auto-sorted again.
     func move(_ id: String, to group: String) {
         guard byId[id] != nil else { return }   // drops may carry arbitrary text
         var gs = groups
@@ -219,10 +206,8 @@ final class AppState {
         commit(gs)
     }
 
-    /// Live agent sessions from the CLI's registry ~/.claude/sessions/<pid>.json,
-    /// keeping only entries whose process is still alive. Orphaned chat
-    /// processes from a previous SIM run are terminated and omitted, since a
-    /// session counted as running elsewhere is read-only here.
+    /// Live sessions from the CLI's registry. Leftover chat processes from a
+    /// previous SIM run are killed, or their sessions would be read-only here.
     nonisolated static func readLiveRegistry() -> [(sessionId: String, pid: Int32)] {
         let dir = Paths.agentHome.appendingPathComponent("sessions")
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
@@ -243,7 +228,7 @@ final class AppState {
         return out
     }
 
-    /// True when the session is running outside SIM right now (fresh check).
+    /// Reads the registry fresh rather than trusting `liveElsewhere`.
     func runningElsewhere(_ sessionId: String) -> Bool {
         AppState.readLiveRegistry().contains { $0.sessionId == sessionId && !AgentLink.ownPids.contains($0.pid) }
     }
@@ -251,8 +236,8 @@ final class AppState {
     /// Chats being summarized before they're deleted.
     private(set) var summarizing: Set<String> = []
 
-    /// Saves a summary of the chat to its project's memory, then moves it to
-    /// the Trash. Nothing is deleted if the summary fails.
+    /// Saves a summary to the project's memory, then trashes the chat.
+    /// Nothing is deleted if the summary fails.
     func deleteWithSummary(_ b: Buddy) async -> String? {
         if runningElsewhere(b.id) {
             return "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
@@ -264,9 +249,8 @@ final class AppState {
         return delete(b, permanently: false)
     }
 
-    /// Deletes a session's transcript and its side folder (tool outputs,
-    /// helper-agent transcripts), closing its IM window first. Goes to the
-    /// Trash unless `permanently`. Returns an error message, or nil.
+    /// Deletes the transcript and its side folder of tool outputs and helper
+    /// transcripts. Returns an error message, or nil.
     @discardableResult
     func delete(_ b: Buddy, permanently: Bool = false) -> String? {
         if runningElsewhere(b.id) {
@@ -331,7 +315,7 @@ final class AppState {
         if on { busy.insert(sessionId) } else { busy.remove(sessionId) }
     }
 
-    /// Brings an open IM window forward; false if the buddy isn't open.
+    /// False if the buddy isn't open.
     func focus(_ sessionId: String) -> Bool {
         guard let w = windows[sessionId]?.window else { return false }
         w.makeKeyAndOrderFront(nil)

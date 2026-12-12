@@ -1,18 +1,14 @@
 import Foundation
 
-/// The Buddy List's named groups and which group each chat belongs to,
-/// persisted as `groups.json` in Application Support/SIM.
-///
-/// `groups` is the display order. Chats are only grouped by hand; a new
-/// chat, or one whose group was deleted, shows in `fallback`. `manual` lists
-/// chats the user placed (kept from when SIM also sorted automatically).
+/// The Buddy List's groups and each chat's group, saved as `groups.json`.
 struct GroupStore: Codable {
     static let fallback = "Buddies"
 
+    /// In display order.
     var groups: [String] = [GroupStore.fallback]
     /// Session id to group name.
     var assign: [String: String] = [:]
-    /// Session ids placed by the user.
+    /// Left over from when SIM also sorted chats automatically.
     var manual: Set<String> = []
 
     private static let url = Paths.appSupport.appendingPathComponent("groups.json")
@@ -29,13 +25,12 @@ struct GroupStore: Codable {
         if let d = try? enc.encode(self) { try? d.write(to: GroupStore.url, options: .atomic) }
     }
 
-    /// The chat's group, or `fallback` if unassigned or the group is gone.
+    /// `fallback` if unassigned or the group is gone.
     func group(of id: String) -> String {
         if let g = assign[id], groups.contains(g) { return g }
         return GroupStore.fallback
     }
 
-    /// Appends the group if it doesn't exist yet.
     mutating func ensure(_ name: String) {
         if !groups.contains(name) { groups.append(name) }
     }

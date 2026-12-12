@@ -1,8 +1,7 @@
 #!/bin/bash
 # Installs or updates SIM from the latest GitHub release:
 #   curl -fsSL https://raw.githubusercontent.com/greyski/sim/main/install.sh | bash
-# Downloads SIM.zip, replaces SIM.app in /Applications (or ~/Applications if
-# that isn't writable), and opens it. Chats, groups and names are kept.
+# Replaces SIM.app in /Applications (or ~/Applications); chats, groups and names are kept.
 set -euo pipefail
 
 URL="https://github.com/greyski/sim/releases/latest/download/SIM.zip"

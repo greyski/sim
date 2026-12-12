@@ -10,7 +10,7 @@ import Testing
         #expect(MessageHTML.encode(s) == nil)
     }
 
-    /// System colors resolve per appearance (labelColor is white in dark mode), so they're never sent.
+    /// System colors resolve per appearance, so they're never sent.
     @Test func systemColorsAreNeverEncoded() {
         let font = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 15), toHaveTrait: .boldFontMask)
         let s = NSAttributedString(string: "hi", attributes: [.font: font, .foregroundColor: NSColor.labelColor])
@@ -174,8 +174,7 @@ import Testing
     }
 }
 
-/// A message's text view drops its selection when focus moves elsewhere, so
-/// no stale gray highlight is left behind.
+/// A message's text view drops its selection when focus moves elsewhere.
 @Suite @MainActor struct MessageSelectionTests {
     @Test func selectionClearsWhenFocusMoves() {
         _ = NSApplication.shared
@@ -200,9 +199,7 @@ import Testing
     }
 }
 
-/// Every user message is replayed by the CLI. SIM's own echoes are dropped;
-/// a message typed in the Claude app on the phone becomes `remoteMessage`.
-/// Shapes are from a live Remote Control session.
+/// Replayed user messages: our own are dropped, one typed on the phone becomes `remoteMessage`.
 @Suite @MainActor struct RemoteMessageTests {
     @Test func dropsOwnEchoesAndPassesPhoneMessages() {
         var seen: [String] = []

@@ -1,18 +1,10 @@
 import Foundation
 import Observation
 
-/// The app-wide MCP connections every chat shares: the servers configured
-/// for all folders, account connectors and the browser connection.
+/// The MCP connections shared by every chat.
 ///
-/// - Status comes from a private agent process (no message is ever sent, so
-///   no transcript is made) that runs while the Connections window is open.
-/// - Turning a server off is remembered in `disabled` and applied to every
-///   open chat at once and to each chat as it starts (all chats start with
-///   Chrome turned on, so Chrome is switched off the same way).
-/// - Reconnect runs in every open chat. Adding and removing go through
-///   `claude mcp add/remove` at user scope; chats already open pick up an
-///   added server the next time they start.
-/// - Main-actor only.
+/// Status comes from a private agent process that never gets a message, so
+/// it leaves no transcript. It runs only while the Connections window is open.
 @MainActor
 @Observable
 final class ConnectionStore {
@@ -20,11 +12,10 @@ final class ConnectionStore {
 
     private(set) var servers: [MCPServer] = []
     private(set) var loading = false
-    /// The last failure, shown under the list.
     var problem: String?
     /// Servers with an action in flight.
     private(set) var working: Set<String> = []
-    /// Servers turned off for all chats.
+    /// Applied to each chat as it starts; chats start with every server on.
     private(set) var disabled: Set<String>
 
     @ObservationIgnored private var probe: AgentLink?
@@ -37,8 +28,7 @@ final class ConnectionStore {
 
     // MARK: Status
 
-    /// Starts the status process if needed and rereads the list; keeps
-    /// rereading (up to ten seconds) while a server is still connecting.
+    /// Keeps rereading for up to ten seconds while a server is still connecting.
     func refresh() async {
         if Paths.sandbox != nil { return }   // tests use staged servers, never a real agent
         loading = true
@@ -71,14 +61,12 @@ final class ConnectionStore {
     }
 
     #if DEBUG
-    /// Shows fixed servers, for tests and previews.
     func stage(_ list: [MCPServer], disabled off: Set<String> = []) {
         servers = list
         disabled = off
     }
     #endif
 
-    /// Stops the status process (the Connections window closed).
     func stop() {
         probe?.stop()
         probe = nil
@@ -86,7 +74,6 @@ final class ConnectionStore {
 
     // MARK: Actions
 
-    /// Turns a server on or off for every chat, open and future.
     func setEnabled(_ name: String, _ on: Bool) {
         if on { disabled.remove(name) } else { disabled.insert(name) }
         UserDefaults.standard.set(disabled.sorted(), forKey: Self.key)
@@ -98,7 +85,6 @@ final class ConnectionStore {
         }
     }
 
-    /// Reconnects a server in every open chat.
     func reconnect(_ name: String) {
         let request: [String: Any] = ["subtype": "mcp_reconnect", "serverName": name]
         run(name) {
@@ -108,7 +94,7 @@ final class ConnectionStore {
         }
     }
 
-    /// Signs in to a server that needs it; finishes in the browser.
+    /// Finishes in the browser.
     func signIn(_ name: String) {
         run(name) {
             let out = await Self.cli(["mcp", "login", name])
@@ -118,7 +104,8 @@ final class ConnectionStore {
         }
     }
 
-    /// Adds a server for all folders. `target` is a web address or a command line.
+    /// Adds at user scope; open chats see it on their next start. `target` is
+    /// a URL or a command line.
     func add(name: String, target: String) async -> String? {
         let n = name.trimmingCharacters(in: .whitespaces), t = target.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty, !t.isEmpty else { return "Enter a name and a web address or command." }
@@ -135,7 +122,6 @@ final class ConnectionStore {
         return nil
     }
 
-    /// Removes a server configured for all folders.
     func remove(_ name: String) {
         run(name) {
             let out = await Self.cli(["mcp", "remove", "--scope", "user", name])
@@ -147,7 +133,6 @@ final class ConnectionStore {
         }
     }
 
-    /// Marks `name` busy, runs `action`, records any error, then rereads the list.
     private func run(_ name: String, _ action: @escaping () async -> String?) {
         working.insert(name)
         Task {
@@ -158,7 +143,7 @@ final class ConnectionStore {
         }
     }
 
-    /// A new process picks up configuration changes.
+    /// Only a new process picks up configuration changes.
     private func restartProbe() {
         probe?.stop()
         probe = nil
@@ -168,7 +153,7 @@ final class ConnectionStore {
         s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
     }
 
-    /// Runs `claude <args>` and returns its combined output and exit status.
+    /// Runs the CLI; output is stdout and stderr combined.
     private static func cli(_ args: [String]) async -> (output: String, status: Int32) {
         await withCheckedContinuation { cont in
             let p = AgentCLI.process(AgentCLI.quote(args))

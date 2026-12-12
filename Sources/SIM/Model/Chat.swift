@@ -2,16 +2,14 @@ import AppKit
 import Observation
 import Foundation
 
-/// Identifies what an IM window shows. `key` is either a saved session id or
-/// `"new:<number>:<uuid>"` for a chat that has no session yet; the number is
-/// the provisional "Buddy #n" label shown until the chat is titled.
+/// What an IM window shows: a saved session id, or `"new:<number>:<uuid>"`
+/// for a chat with no session yet.
 struct IMRef: Codable, Hashable {
     var key: String
     var sessionId: String? { key.hasPrefix("new:") ? nil : key }
-    /// For a new chat, its buddy number ("Buddy #23") until the agent names it.
+    /// The "Buddy #n" label of a new chat, until it's titled.
     var number: Int? { key.hasPrefix("new:") ? Int(key.split(separator: ":")[1]) : nil }
 
-    /// A new chat, numbered after the existing sessions.
     @MainActor static func fresh() -> IMRef {
         let s = AppState.shared
         s.newChats += 1
@@ -19,21 +17,10 @@ struct IMRef: Codable, Hashable {
     }
 }
 
-/// One IM window's conversation: its lines, busy state, title and screen
-/// name, backed by a single `AgentLink` process.
+/// One IM window's conversation, backed by a single `AgentLink` process.
 ///
-/// - `init` is cheap because SwiftUI may construct it more than once; saved
-///   history is parsed off the main thread in `load()`.
-/// - A new chat has no session id until the agent reports one; then it registers
-///   with `AppState`, keeps its tint and screen name under that id, and gets a
-///   generated title after the first reply.
-/// - Sending while the agent is replying interrupts the current turn, like
-///   messaging a buddy mid-sentence: the agent answers the new message, then
-///   carries on. Each interrupted turn's `finished` event is swallowed.
-/// - Attached files are listed by path in the message text (so they appear in
-///   the transcript and the agent can open them); images are also sent inline.
-/// - The window is positioned by its owner before it is shown and is never
-///   restored at launch; chats reopen from the Buddy List.
+/// `init` stays cheap because SwiftUI may build it more than once; history
+/// is parsed later in `load()`.
 @MainActor
 @Observable
 final class Chat {
@@ -47,39 +34,34 @@ final class Chat {
 
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private var link: AgentLink!
-    /// The opening message of a chat started in this window, until titled.
+    /// Kept until the chat is titled.
     @ObservationIgnored private var firstPrompt: String?
     @ObservationIgnored private var historyPath: URL?
-    /// The agent's screen name in this chat; a default until one is made.
-    /// The name shown until a screen name is made.
     static let defaultScreenName = "Buddy"
     var screenName: String = Chat.defaultScreenName {
         didSet {
             if screenName != oldValue, screenName != Chat.defaultScreenName, link?.isRunning == true { link.rename(screenName) }
         }
     }
-    /// True while a new chat's screen name is being generated; the reply is
-    /// held (a few seconds at most) so it never appears under the default name first.
+    /// The reply is held (6 s at most) while a new chat's screen name is made,
+    /// so it never shows under the default name.
     private(set) var naming = false
-    /// What each running background helper is doing. Helpers outlive the
-    /// turn that started them but not the agent process.
-    /// Any background task, helper or shell. The CLI's interrupt stops them
-    /// all, so a mid-reply message doesn't interrupt while one runs.
+    /// Helpers and shells. The CLI's interrupt stops them all, so a mid-reply
+    /// message doesn't interrupt while one runs.
     @ObservationIgnored private var backgroundTasks = 0
+    /// What each running helper is doing.
     private(set) var helpers: [String] = [] {
         didSet { AppState.shared.helpersRunning[ObjectIdentifier(self)] = helpers.isEmpty ? nil : helpers.count }
     }
     /// Interrupted turns whose `finished` event is still to come.
     @ObservationIgnored private var interrupting = 0
-    /// Count of sent messages, so the transcript can scroll to the latest.
+    /// Bumped on each send so the transcript scrolls to the latest.
     var sent = 0
-    /// Reading the saved history.
     private(set) var loading = false
-    /// Spinner word for the current reply ("Befuddling").
+    /// Spinner word for the current reply.
     var verb = "Thinking"
-    /// This chat's color for the agent's screen name.
     @ObservationIgnored let tint: Tint
-    /// Started in this window (not reopened from the Buddy List).
+    /// Started in this window, not reopened from the Buddy List.
     let isNew: Bool
 
     init(ref: IMRef) {
@@ -95,13 +77,12 @@ final class Chat {
         Chat.all.add(self)
     }
 
-    /// Every chat, weakly held, so app-wide connection changes reach them.
+    /// Weakly held, so app-wide connection changes reach every chat.
     @ObservationIgnored private static let all = NSHashTable<Chat>.weakObjects()
 
-    /// Chats whose agent is running.
     static var running: [Chat] { all.allObjects.filter { $0.link.isRunning } }
 
-    /// The open chat for a session, if there is one.
+    /// Prefers the chat that has a window.
     static func live(_ sessionId: String) -> Chat? {
         all.allObjects.first { $0.sessionId == sessionId && $0.window != nil }
             ?? all.allObjects.first { $0.sessionId == sessionId }
@@ -110,12 +91,11 @@ final class Chat {
     /// True once saved history has loaded, so new lines land after it.
     var ready: Bool { historyPath == nil && !loading }
 
-    /// Sends a control request to this chat's agent, if it's running.
+    /// Dropped if the agent isn't running.
     func request(_ request: [String: Any]) { if link.isRunning { link.request(request) } }
 
     #if DEBUG
-    /// A chat frozen mid-conversation, for tests and previews. Starts no
-    /// agent process and loads no history.
+    /// A frozen chat for tests and previews; starts no agent, loads no history.
     static func fixture(_ ref: IMRef, lines: [ChatLine], screenName: String,
                         busy: Bool = false, verb: String = "Thinking", helpers: [String] = []) -> Chat {
         let c = Chat(ref: ref)
@@ -129,8 +109,7 @@ final class Chat {
     }
     #endif
 
-    /// Loads the saved history off the main thread (call from `.task`), then
-    /// gives a saved chat without a screen name one based on its title.
+    /// Call from `.task`. Also names a saved chat that has no screen name yet.
     func load() async {
         guard let path = historyPath, lines.isEmpty else { return }
         historyPath = nil
@@ -156,8 +135,7 @@ final class Chat {
         if set != answered { answered = set }
     }
 
-    /// The session's own folder when it still exists; else ~/claude if
-    /// present, else home.
+    /// The session's folder if it still exists, else ~/claude, else home.
     static func workingFolder(_ path: String?) -> URL {
         let fm = FileManager.default
         var isDir: ObjCBool = false
@@ -170,8 +148,7 @@ final class Chat {
     }
 
     func attach(_ window: NSWindow) {
-        // Every time: the first report comes while the window is still being
-        // made, and finishing it resets the title.
+        // Set every time: the first call comes mid-construction, which resets the title.
         window.title = IMTitle.text(self)
         guard self.window !== window else { return }
         self.window = window
@@ -181,8 +158,8 @@ final class Chat {
         if let sessionId { AppState.shared.register(sessionId, window: window) }
     }
 
-    /// Sends a message, starting or resuming the agent as needed. With
-    /// `display`, the transcript shows that as a system line instead of the text.
+    /// Sending mid-reply interrupts the current turn; the agent answers, then
+    /// carries on. `display` shows a system line in place of the text.
     func send(_ raw: String, files: [URL] = [], display: String? = nil) {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return }
@@ -214,23 +191,22 @@ final class Chat {
         setBusy(true)
     }
 
-    /// Starts the agent when the window opens, so every open chat is live
-    /// and reachable from the Claude app on the phone. Skipped when the chat
-    /// is running in another window, and in the test sandbox.
+    /// Starts the agent when the window opens so every open chat is reachable
+    /// from the phone.
     func connect() {
         guard Paths.sandbox == nil, !link.isRunning else { return }
         if let sid = sessionId, AppState.shared.runningElsewhere(sid) { return }
         if let problem = startIfNeeded() { Log.info("connect: \(problem)") }
     }
 
-    /// Turns on Remote Control for this chat's session; a failure goes to `PhoneAccess`.
+    /// Failures are reported to `PhoneAccess`.
     func enableRemoteControl() {
         Task {
             if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why) }
         }
     }
 
-    /// Starts or resumes the agent if it isn't running; returns why it couldn't.
+    /// Returns why the agent couldn't start, or nil.
     private func startIfNeeded() -> String? {
         guard !link.isRunning else { return nil }
         do {
@@ -246,8 +222,7 @@ final class Chat {
         }
     }
 
-    /// The message for the agent: plain text, plus image blocks for attached
-    /// pictures (up to 5 MB each) so the agent sees them directly.
+    /// Plain text, plus inline image blocks (5 MB max each) for attached pictures.
     static func content(_ text: String, files: [URL]) -> Any {
         let kinds = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
                      "gif": "image/gif", "webp": "image/webp"]
@@ -261,7 +236,6 @@ final class Chat {
         return blocks.count == 1 ? text : blocks
     }
 
-    /// Stops the agent mid-reply. The next message picks the chat back up.
     func stop() {
         guard busy else { return }
         interrupting = 0
@@ -281,15 +255,13 @@ final class Chat {
         }
     }
 
-    /// The first words of the first message, as a stand-in title.
     static func provisionalTitle(_ text: String) -> String {
         let one = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let t = one.trimmingCharacters(in: .whitespaces)
         return t.count > 40 ? String(t.prefix(40)).trimmingCharacters(in: .whitespaces) + "…" : t
     }
 
-    /// Generates the screen name from the first message, in parallel with
-    /// the reply; kept under the session id once that is known.
+    /// Runs alongside the reply.
     private func nameFromFirstMessage(_ prompt: String) {
         naming = true
         Task {   // never hold the reply longer than this
@@ -306,7 +278,7 @@ final class Chat {
         }
     }
 
-    /// Gives a chat started here a short generated title, once.
+    /// Titles a chat started here, once, after its first reply.
     private func nameNewChat(reply: String?) {
         guard let prompt = firstPrompt, let sid = sessionId, !AppState.shared.hasTitle(sid) else { return }
         firstPrompt = nil

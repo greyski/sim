@@ -2,25 +2,20 @@ import Foundation
 
 import SwiftUI
 
-/// One immutable line in an IM window: the person's message, the agent's
-/// message, a tool-activity status line, or an error. Markdown, autolinks and
-/// any choices block are parsed once at init, never during view updates.
-/// Identity is the generated `id`, so equal text never merges two lines.
+/// One line in an IM window. Markdown and choices are parsed once at init,
+/// never during view updates.
 struct ChatLine: Identifiable, Equatable {
     enum Kind { case me, agent, system, error }
     let id = UUID()
     let kind: Kind
     let text: String
-    /// .me: "name: message". .agent: the message alone; the view adds the
-    /// chat's screen name, which can arrive later. Nil when there's no text
-    /// left (a message that was only a choices block).
+    /// For `.agent` the view adds the screen name, which can arrive later.
+    /// Nil when the message was only a choices block.
     let rendered: AttributedString?
     let choices: Choices?
 
-    /// The person's name on their own lines; a placeholder in the test sandbox.
     static let myName = Paths.sandbox == nil ? NSUserName() : "Me"
 
-    /// `tint` colors the agent's screen name (one color per chat).
     init(kind: Kind, text: String, tint: Color = .orange) {
         self.kind = kind
         self.text = text
@@ -40,7 +35,7 @@ struct ChatLine: Identifiable, Equatable {
 
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
 
-    /// Inline Markdown plus pipe tables; fonts are applied by the view.
+    /// Inline Markdown plus pipe tables; the view applies fonts.
     static func markdown(_ body: String) -> AttributedString {
         var out = AttributedString()
         var table = 0
@@ -75,8 +70,7 @@ struct ChatLine: Identifiable, Equatable {
 
     private enum Block { case text(String), table([[String]]) }
 
-    /// Splits a message into plain text and pipe tables (a header row, a
-    /// `|---|` separator row, then body rows, each line starting with `|`).
+    /// A table is a header row, a `|---|` separator, then rows starting with `|`.
     private static func blocks(_ body: String) -> [Block] {
         let lines = body.components(separatedBy: "\n")
         var out: [Block] = []
@@ -114,7 +108,7 @@ struct ChatLine: Identifiable, Equatable {
         return t.allSatisfy { "|-: ".contains($0) }
     }
 
-    /// The cells of a `| a | b |` row, with escaped pipes kept as text.
+    /// Escaped pipes stay in the cell text.
     private static func cells(_ line: String) -> [String] {
         var t = line.trimmingCharacters(in: .whitespaces)
         if t.hasPrefix("|") { t.removeFirst() }
@@ -131,12 +125,11 @@ struct ChatLine: Identifiable, Equatable {
     }
 
     private static let urlDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-    /// Absolute or ~ paths with at least two parts, like /Users/a/b.swift or ~/projects/x.
+    /// Absolute or ~ paths, like /Users/a/b.swift or ~/projects/x.
     private static let pathPattern = try? NSRegularExpression(
         pattern: #"(?<![\w/.~])(?:~/|/)(?:[\w.@+-]+/)*[\w.@+-]*[\w@+-]"#)
 
-    /// Makes bare web addresses and existing file paths clickable; links
-    /// the agent wrote in Markdown are left as they are.
+    /// Links bare URLs and paths that exist on disk; existing Markdown links win.
     static func autolink(_ s: inout AttributedString) {
         let plain = String(s.characters)
         let whole = NSRange(plain.startIndex..., in: plain)
@@ -156,7 +149,6 @@ struct ChatLine: Identifiable, Equatable {
         }
     }
 
-    /// The bold, colored "name: " in front of a line.
     static func head(_ name: String, color: Color) -> AttributedString {
         var h = AttributedString(name + ": ")
         h.inlinePresentationIntent = .stronglyEmphasized
@@ -165,12 +157,9 @@ struct ChatLine: Identifiable, Equatable {
     }
 }
 
-/// Converts agent CLI JSON entries, from saved .jsonl transcripts or the
-/// live stream-json output, into `ChatLine`s. Sidechain (helper-agent) and
-/// meta entries are skipped; tool calls become short plain-language status
-/// lines. Stateless and safe to call from any thread.
+/// Turns the CLI's JSON entries (saved .jsonl or live stream-json) into
+/// `ChatLine`s, skipping helper-agent and meta entries.
 enum Transcript {
-    /// The history of a saved session, oldest first.
     static func load(_ url: URL, tint: Color = .orange) -> [ChatLine] {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         var lines: [ChatLine] = []
@@ -191,8 +180,7 @@ enum Transcript {
         return lines
     }
 
-    /// The person's own words in a user entry; nil for tool results, harness
-    /// notes, slash-command echoes and other meta entries.
+    /// The person's own words; nil for tool results, harness notes and command echoes.
     static func userText(_ obj: [String: Any]) -> String? {
         if obj["isMeta"] as? Bool == true || obj["isSidechain"] as? Bool == true { return nil }
         guard let msg = obj["message"] as? [String: Any] else { return nil }
@@ -211,7 +199,6 @@ enum Transcript {
         return text.isEmpty ? nil : text
     }
 
-    /// Text and tool activity in an assistant message.
     static func assistantLines(_ obj: [String: Any], tint: Color = .orange) -> [ChatLine] {
         guard let msg = obj["message"] as? [String: Any],
               let blocks = msg["content"] as? [[String: Any]] else { return [] }
@@ -231,8 +218,7 @@ enum Transcript {
         return out
     }
 
-    /// A short, plain description of a tool call, like a messenger status line.
-    /// Stands alone, with no speaker name in front.
+    /// A messenger-style status line for a tool call, shown with no speaker name.
     static func toolSummary(_ name: String, _ input: [String: Any]) -> String {
         func str(_ k: String) -> String? {
             (input[k] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

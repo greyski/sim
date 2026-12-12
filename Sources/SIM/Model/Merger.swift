@@ -1,26 +1,19 @@
 import Foundation
 
-/// Merge Chats: folds several chats on one topic into the buddy you keep.
-///
-/// Each of the other chats is summarized into a briefing; the briefings go to
-/// the kept buddy as one catch-up message in its own conversation, so it
-/// carries their context from then on. Once the kept buddy has answered, the
-/// others move to the Trash (recoverable). Nothing is trashed if a summary
-/// fails. The catch-up message starts with `marker`, so the transcript shows
-/// it as a short "merged N chats" line instead of the whole text.
-/// Main-actor only; one merge at a time.
+/// Merge Chats: summarizes other chats into one catch-up message for the
+/// buddy you keep, then trashes them. Nothing is trashed if a summary fails.
 @MainActor
 @Observable
 final class Merger {
     static let shared = Merger()
 
-    /// What the running merge is doing ("Summarizing 2 of 4…"), nil when idle.
+    /// Progress text; nil when idle.
     private(set) var step: String?
 
-    /// First line of every catch-up message.
+    /// Starts every catch-up message, so the transcript can show a short line instead.
     nonisolated static let marker = "[SIM merge]"
 
-    /// Merges `others` into `keep`. Returns a problem to show, or nil.
+    /// Returns a problem to show, or nil.
     func merge(keep: Buddy, others: [Buddy]) async -> String? {
         guard step == nil else { return "A merge is already running." }
         guard !others.isEmpty else { return nil }
@@ -60,7 +53,7 @@ final class Merger {
         return problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
 
-    /// Polls `condition` every half second; false if it's still false after `seconds`.
+    /// False on timeout.
     private static func wait(seconds: Double, until condition: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while !condition() {
@@ -70,7 +63,6 @@ final class Merger {
         return true
     }
 
-    /// The catch-up message sent to the kept buddy.
     nonisolated static func catchUp(_ briefs: [(title: String, date: Date, text: String)]) -> String {
         let f = DateFormatter()
         f.dateStyle = .medium
@@ -84,12 +76,12 @@ final class Merger {
         return s
     }
 
-    /// The short transcript line standing in for a catch-up message.
+    /// The transcript line shown in place of a catch-up message.
     nonisolated static func shown(count: Int, titles: [String]) -> String {
         "merged \(count) chat\(count == 1 ? "" : "s") into this one: " + titles.joined(separator: ", ")
     }
 
-    /// The short line for a saved catch-up message, read back from its text.
+    /// Rebuilds that line from a saved catch-up message.
     nonisolated static func shown(_ text: String) -> String {
         let titles = text.split(separator: "\n").compactMap { line -> String? in
             guard line.hasPrefix("## \""), let end = line.range(of: "\" (last active") else { return nil }

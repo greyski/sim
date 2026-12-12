@@ -1,13 +1,12 @@
 import Foundation
 
-/// One of the agent's MCP server connections (Chrome, connectors, local
-/// servers) as the CLI reports it from `mcp_status`.
+/// An MCP server connection as reported by the CLI's `mcp_status`.
 struct MCPServer: Identifiable, Equatable, Decodable {
     let name: String
     /// "connected", "pending", "failed", "needs-auth" or "disabled".
     let status: String
     let error: String?
-    /// Where it's configured ("user", "project", "claudeai", "dynamic"…).
+    /// Where it's configured ("user", "project", "dynamic"...).
     let scope: String?
 
     var id: String { name }
@@ -17,9 +16,8 @@ struct MCPServer: Identifiable, Equatable, Decodable {
     }
     var isConnected: Bool { status == "connected" }
     var isEnabled: Bool { status != "disabled" }
-    /// Configured for all folders, so it can be removed here.
+    /// Only user-scope servers apply to all folders, so only those can be removed here.
     var canRemove: Bool { scope == "user" }
-    /// Where it comes from, when that's worth saying.
     var origin: String? {
         switch scope {
         case "claudeai": "Account connector, managed online"
@@ -27,10 +25,8 @@ struct MCPServer: Identifiable, Equatable, Decodable {
         default: nil
         }
     }
-    /// Whether a reconnect could help.
     var canReconnect: Bool { ["failed", "pending", "needs-auth"].contains(status) }
 
-    /// The status as a short phrase for the person.
     var label: String {
         switch status {
         case "connected": "Connected"

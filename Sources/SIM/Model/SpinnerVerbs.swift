@@ -1,12 +1,9 @@
 import Foundation
 
-/// Whimsical progress verbs ("Befuddling", "Booping", "Clauding"…) shown
-/// while the agent works.
+/// Progress verbs shown while the agent works.
 ///
-/// The canonical list is embedded in the installed `claude` binary rather
-/// than exposed by any API, so `loadInBackground` scans the binary once off
-/// the main thread and replaces the built-in fallback if it finds a
-/// plausible list. `words` is written once, on the main actor.
+/// The real list exists only inside the CLI binary, so it's scraped from
+/// there; `fallback` is used until then or if that fails.
 enum SpinnerVerbs {
     private static let fallback = ["Befuddling", "Booping", "Clauding", "Cogitating", "Noodling",
                                    "Percolating", "Pondering", "Schlepping", "Vibing", "Whatchamacalliting"]
@@ -14,7 +11,6 @@ enum SpinnerVerbs {
 
     static func random() -> String { words.randomElement() ?? "Thinking" }
 
-    /// Loads the list from the installed `claude`, off the main thread.
     static func loadInBackground() {
         Task.detached(priority: .utility) {
             if let list = fromBinary(), list.count >= 20 {
@@ -24,7 +20,6 @@ enum SpinnerVerbs {
         }
     }
 
-    /// Extracts the verb array literal from the first `claude` found on disk.
     private static func fromBinary() -> [String]? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [home + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]

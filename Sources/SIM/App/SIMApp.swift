@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The app's entry point and scenes: a single Buddy List window (the
-/// primary scene), a Sign On window and a Connections window. IM windows are not scenes; `IMWindows`
-/// opens them directly, so they are never restored at launch.
+/// IM windows aren't scenes; `IMWindows` opens them directly so they're
+/// never restored at launch.
 @main
 struct SIMApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -28,10 +27,7 @@ struct SIMApp: App {
     }
 }
 
-/// Menu-bar commands: About, the View > Classic Mode toggle (persisted via
-/// `@AppStorage` and mirrored to `Classic.shared`), and File items for a new
-/// IM, the Buddy List, and Sign On. The menu bar uses the short app name; the
-/// About panel credits the full name.
+/// The menu bar uses the short app name; About credits the full name.
 struct SIMCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(Classic.key) private var classic = false
@@ -65,17 +61,9 @@ struct SIMCommands: Commands {
     }
 }
 
-/// App lifecycle policy.
-///
-/// - No window restoration: the app always opens to the Buddy List alone and
-///   chats reopen from there. Restoration is disabled through both the
-///   `NSQuitAlwaysKeepsWindows` default and the secure-state delegate methods,
-///   since macOS 14 lacks scene-level restoration controls. The Buddy List
-///   keeps its position via frame autosave.
-/// - Window tabbing is off: IM windows stop their chat on disappear, which a
-///   background tab would also trigger.
-/// - Quitting stops every chat, so it confirms first if any chat is busy.
-/// - Closing the last window does not quit.
+/// Window restoration is disabled in two places because macOS 14 has no
+/// scene-level control. Tabbing is off because IM windows stop their chat on
+/// disappear, which a background tab would trigger.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
@@ -88,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in Auth.shared.check()
         SpinnerVerbs.loadInBackground() }
     }
-    /// Confirms before quitting while any chat is working.
+    /// Quitting stops every chat, so confirm while any is working.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let working = AppState.shared.busy.count
         let helpers = AppState.shared.helpersRunning.values.reduce(0, +)

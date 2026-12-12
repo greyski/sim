@@ -1,12 +1,7 @@
 import SwiftUI
 
-/// The Connections window: the MCP connections every chat shares, each with
-/// its state, an on/off switch, and Reconnect, Sign In or Remove where they
-/// apply, plus Add… for a new server.
-///
-/// Opened from Setup > Connections… in the Buddy List, or by sending `/mcp`
-/// in a chat. All state and actions live in `ConnectionStore`; the window
-/// starts its status process on appear and stops it on close.
+/// The Connections window: the MCP servers every chat shares.
+/// State and actions live in `ConnectionStore`; its status process runs while the window is open.
 struct ConnectionsView: View {
     private var store = ConnectionStore.shared
     @State private var adding = false

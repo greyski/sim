@@ -1,28 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// A named hue that colors one chat's IM window so side-by-side chats are
-/// easy to tell apart.
-///
-/// All derived colors are dynamic: they resolve separately for light and dark
-/// appearances, with saturation/lightness fixed per role and only the hue
-/// varying. The accent is adjusted until it meets 4.5:1 contrast against the
-/// tint's own surface. Assignment and persistence live in `Tints`.
+/// A hue that colors one chat's IM window so side-by-side chats are easy to
+/// tell apart. Colors adapt to light and dark mode.
 struct Tint: Sendable {
     let name: String
-    /// Hue in degrees.
+    /// Degrees.
     let hue: Double
 
-    /// The palette. Blues are excluded so buddies never collide with the
-    /// user's own screen-name color, and orange is reserved for the app.
+    /// No blues (the user's own screen-name color) and no orange (the app's).
     static let all: [Tint] = [
         Tint(name: "indigo", hue: 240), Tint(name: "plum", hue: 290), Tint(name: "rust", hue: 20),
         Tint(name: "forest", hue: 140), Tint(name: "wine", hue: 345), Tint(name: "olive", hue: 60),
         Tint(name: "violet", hue: 265), Tint(name: "amber", hue: 40),
     ]
 
-    /// Accent text color: bright on dark windows, deep on light ones, with at
-    /// least 4.5:1 contrast against `surface`.
+    /// Accent text, at least 4.5:1 against `surface`.
     var color: Color { Color(nsColor: nsAccent) }
 
     /// Window background.
@@ -32,7 +25,6 @@ struct Tint: Sendable {
     /// Box borders.
     var border: Color { dynamic((0.35, 0.32), (0.35, 0.74)) }
     var nsBody: NSColor { nsDynamic((0.45, 0.12), (0.45, 0.94)) }
-    /// `color` as an AppKit color.
     var nsAccent: NSColor {
         let (dark, light) = (Tint.readable(hue, 0.70, 0.72, dark: true), Tint.readable(hue, 0.65, 0.40, dark: false))
         return NSColor(name: nil) { a in
@@ -69,7 +61,7 @@ struct Tint: Sendable {
         }
     }
 
-    /// An sRGB color from hue (degrees), saturation, and lightness (0...1).
+    /// Hue in degrees; saturation and lightness in 0...1.
     static func hsl(_ h: Double, _ s: Double, _ l: Double) -> NSColor {
         let c = (1 - abs(2 * l - 1)) * s
         let x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1))
@@ -87,12 +79,8 @@ struct Tint: Sendable {
     }
 }
 
-/// Assigns and remembers each chat's `Tint`, keyed by session id.
-///
-/// A chat keeps its tint permanently once it has a session id. New picks
-/// avoid the five most recently assigned tints so chats opened together
-/// differ. State persists to `tints.json` in Application Support/SIM.
-/// Main-actor only.
+/// Assigns and remembers each chat's `Tint`. New picks skip the last five so
+/// chats opened together differ.
 @MainActor
 enum Tints {
     private struct Store: Codable { var bySession: [String: String] = [:]; var recent: [String] = [] }
@@ -109,7 +97,7 @@ enum Tints {
     }
     private static func named(_ n: String) -> Tint? { Tint.all.first { $0.name == n } }
 
-    /// The chat's saved tint, or a fresh pick (saved when `sessionId` is set).
+    /// A fresh pick is saved only when there's a session id.
     static func tint(for sessionId: String?) -> Tint {
         if let id = sessionId, let n = store.bySession[id], let t = named(n) { return t }
         let pool = Tint.all.filter { !store.recent.contains($0.name) }
@@ -120,10 +108,8 @@ enum Tints {
         return t
     }
 
-    /// The chat's saved tint, without picking one.
     static func saved(_ sessionId: String) -> Tint? { store.bySession[sessionId].flatMap(named) }
 
-    /// Records the tint a chat started with once it has a session id.
     static func keep(_ t: Tint, for sessionId: String) {
         guard store.bySession[sessionId] != t.name else { return }
         store.bySession[sessionId] = t.name

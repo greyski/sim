@@ -1,11 +1,9 @@
 import Foundation
 
-/// Launches the `claude` CLI through a login shell so it gets the user's
-/// PATH, with the usual install folders appended because Dock-launched apps
-/// inherit launchd's bare PATH and `zsh -l` skips ~/.zshrc. The shell
-/// `exec`s claude, so the process id is claude's own.
+/// Runs the agent CLI through a login shell. The usual install folders are
+/// appended to PATH because Dock-launched apps get launchd's bare PATH and
+/// `zsh -l` skips ~/.zshrc.
 enum AgentCLI {
-    /// The app's environment, cleaned of agent session markers, with an extended PATH.
     nonisolated static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
         // Inherited agent session markers disable transcript saving.
@@ -16,7 +14,7 @@ enum AgentCLI {
         return env
     }
 
-    /// A process that runs `claude <args>` (args already shell-quoted).
+    /// `quotedArgs` must already be shell-quoted (see `quote`).
     nonisolated static func process(_ quotedArgs: String) -> Process {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
@@ -25,7 +23,6 @@ enum AgentCLI {
         return p
     }
 
-    /// Single-quotes each argument for zsh and joins them with spaces.
     nonisolated static func quote(_ args: [String]) -> String {
         args.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
     }

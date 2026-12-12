@@ -1,12 +1,7 @@
 import Foundation
 import Observation
 
-/// The agent CLI's sign-in state, driven entirely by the `claude auth`
-/// subcommands (`status`, `login`, `logout`). Sign-in completes in the
-/// browser; the login URL is scraped from the CLI's output so it can be
-/// offered as a link if the browser doesn't open. The last signed-in email
-/// is remembered in user defaults to prefill the next sign-on.
-/// Main-actor only; process callbacks hop to the main actor.
+/// The agent CLI's sign-in state, driven by its `auth` subcommands.
 @MainActor
 @Observable
 final class Auth {
@@ -15,16 +10,15 @@ final class Auth {
     enum State: Equatable { case unknown, signedIn, signedOut, signingIn }
 
     private(set) var state: State = .unknown
-    /// Email of the signed-in account.
+    /// The signed-in email.
     private(set) var account: String?
     private(set) var plan: String?
     /// Status or error text for the sign-on window.
     private(set) var message: String?
-    /// Login link, in case the browser didn't open.
+    /// Scraped from the login output, in case the browser didn't open.
     private(set) var loginURL: URL?
 
     @ObservationIgnored private var loginProcess: Process?
-    /// Output of the running `claude auth login`.
     @ObservationIgnored private var loginOutput = ""
 
     var savedAccount: String? {
@@ -32,7 +26,6 @@ final class Auth {
         set { UserDefaults.standard.set(newValue, forKey: "lastAccount") }
     }
 
-    /// Refreshes `state`, account and plan from `claude auth status`.
     func check() {
         Task {
             let out = await Self.run(["auth", "status"])
@@ -54,7 +47,7 @@ final class Auth {
         }
     }
 
-    /// Runs `claude auth login`, which finishes in the browser.
+    /// Sign-in finishes in the browser.
     func signOn(email: String, console: Bool) {
         guard state != .signingIn else { return }
         state = .signingIn
@@ -124,7 +117,7 @@ final class Auth {
         }
     }
 
-    /// Confirms a suspected expired login and signs out if it is.
+    /// Signs out only if `auth status` confirms the login expired.
     func reportAuthError() {
         Task {
             let out = await Self.run(["auth", "status"])
@@ -141,7 +134,7 @@ final class Auth {
         AgentCLI.process(AgentCLI.quote(args))
     }
 
-    /// Runs `claude <args>` to completion; status 127 if it can't start.
+    /// Status 127 if the CLI can't start, matching the shell's not-found code.
     private static func run(_ args: [String]) async -> (status: Int32, output: String) {
         await withCheckedContinuation { cont in
             let p = process(args)

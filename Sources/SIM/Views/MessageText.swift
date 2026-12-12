@@ -1,13 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// A chat message drawn by an AppKit text view: selectable, with clickable
-/// links and real tables, sized to its text at the width SwiftUI offers.
-///
-/// SwiftUI's selectable `Text` lays text out differently once it's clicked,
-/// so lines shifted and selections dropped; one text layout engine for
-/// measuring, drawing and selecting avoids that. TextKit 1 is used because
-/// it draws `NSTextTable` blocks. Links open through `LinkOpener`.
+/// A chat message in an AppKit text view: selectable, with clickable links and real tables.
+/// SwiftUI's selectable `Text` re-lays out when clicked, shifting lines and dropping
+/// selections. TextKit 1 because it draws `NSTextTable` blocks.
 struct MessageText: NSViewRepresentable {
     let text: NSAttributedString
     /// Link color (the chat's tint).
@@ -46,9 +42,8 @@ struct MessageText: NSViewRepresentable {
         return CGSize(width: width, height: ceil(lm.usedRect(for: container).height))
     }
 
-    /// Keeps the text container exactly as wide as the view, so text is
-    /// laid out at the width it was measured at, and drops its selection
-    /// when focus moves on, so the transcript shows one selection at a time.
+    /// Keeps the container as wide as the view so text lays out at its measured width, and
+    /// drops the selection on focus loss so the transcript shows one selection at a time.
     final class FittingTextView: NSTextView {
         override func resignFirstResponder() -> Bool {
             let resigned = super.resignFirstResponder()
@@ -64,7 +59,7 @@ struct MessageText: NSViewRepresentable {
         }
     }
 
-    /// Opens clicked links the app's way.
+    /// Opens clicked links through `LinkOpener`.
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {

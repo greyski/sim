@@ -1,13 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The Classic Mode formatting toolbar, in the classic style: text color,
-/// background color, smaller / normal / larger, bold, italic, underline, link,
-/// and smileys.
-///
-/// Buttons forward to a `FormatController`; bold, italic, and underline show
-/// as pressed from its published state. Color and smiley pickers are popovers
-/// anchored to their own buttons, with at most one open at a time.
+/// The Classic Mode formatting toolbar. Buttons forward to a `FormatController`.
 struct FormatBar: View {
     let fmt: FormatController
     let enabled: Bool
@@ -94,7 +88,7 @@ struct FormatBar: View {
         }
     }
 
-    /// The classic 16 colors plus a row of softer ones, and "Default".
+    /// The classic 16 colors plus a row of softer ones.
     private static let colors: [UInt32] = [
         0x000000, 0x808080, 0x800000, 0x808000, 0x008000, 0x008080, 0x000080, 0x800080,
         0xFFFFFF, 0xC0C0C0, 0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF,
@@ -118,7 +112,6 @@ struct FormatBar: View {
         .padding(10)
     }
 
-    /// Classic smileys as emoji, with their classic names as tooltips.
     private static let faces: [(String, String)] = [
         ("🙂", "Smile"), ("😉", "Wink"), ("😛", "Sticking Out Tongue"), ("😮", "Surprised"),
         ("🙁", "Frown"), ("😢", "Crying"), ("😎", "Cool"), ("😆", "Laughing"),

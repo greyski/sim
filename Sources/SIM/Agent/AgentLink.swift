@@ -1,41 +1,25 @@
 import Darwin
 import Foundation
 
-/// A running `claude -p` process in stream-json mode, one per IM window.
-///
-/// The process stays alive between messages, so a conversation keeps one
-/// process; stopping it is safe because the session is saved and the next
-/// `start` resumes it. Messages and control requests are written to stdin as
-/// JSON lines; stdout lines are decoded into `Event`s (helper-agent output is
-/// dropped), and control replies resume the matching `control` call.
-///
-/// Each process is started with Chrome turned on and, once known, the chat's
-/// screen name as its session name, which is the name other sessions see and
-/// message it by. Messages carry an id so their echoes (the CLI replays every
-/// user message) can be told from messages typed elsewhere, such as in the
-/// Claude app over Remote Control; those arrive as `remoteMessage`. Every PID it starts is tracked in `ownPids` so the app can tell
-/// its own chats from sessions running elsewhere and stop them all at quit.
-///
-/// Main-actor isolated; pipe and termination callbacks hop to the main actor.
+/// A long-running agent process in stream-json mode, one per IM window.
+/// It lives across messages; stopping it is safe because the next `start`
+/// resumes the saved session.
 @MainActor
 final class AgentLink {
-    /// PIDs of agent processes SIM itself runs, so the live-session check
-    /// can tell SIM's chats from terminal sessions.
+    /// Lets the live-session check tell SIM's chats from terminal sessions.
     static var ownPids: Set<Int32> = []
 
-    /// Stops every agent process this app started. Call at quit, where
-    /// `onDisappear` and `deinit` don't run.
+    /// Call at quit, where `onDisappear` and `deinit` don't run.
     static func stopAll() {
         for pid in ownPids { kill(pid, SIGTERM) }
         ownPids.removeAll()
     }
 
-    /// Start of SIM's appended system prompt: marks a process as a SIM chat.
+    /// Prefix of SIM's system prompt; identifies a SIM chat in a process's args.
     private nonisolated static let marker = Data(Choices.systemPrompt.prefix(40).utf8)
 
-    /// True for a SIM chat process whose SIM is gone: reparented to launchd
-    /// (ppid 1) and started with SIM's system prompt. Terminal sessions and
-    /// other `claude -p` jobs don't match.
+    /// A SIM chat orphaned by a previous app run: reparented to launchd and
+    /// started with SIM's system prompt.
     nonisolated static func isLeftoverSIMChat(_ pid: Int32) -> Bool {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
@@ -49,19 +33,17 @@ final class AgentLink {
         return Data(buf[..<len]).range(of: marker) != nil
     }
 
-    /// Session id known, an assistant message, end of a turn, or process exit.
     enum Event {
         case started(sessionId: String)
         case assistant([String: Any])
         case finished(isError: Bool, text: String?)
         case exited(status: Int32, stderr: String)
-        /// Background tasks now running: helper agents by description, plus
-        /// a count of all tasks (background shells included).
+        /// `total` includes background shells, not just helper agents.
         case backgroundTasks(agents: [String], total: Int)
-        /// A background task ended; the agent follows up with a new turn.
+        /// The agent follows up with a new turn.
         case taskFinished
-        /// A message the person typed somewhere else (the Claude app over
-        /// Remote Control); the agent is now answering it.
+        /// A message typed elsewhere (e.g. over Remote Control) that the agent
+        /// is now answering.
         case remoteMessage(String)
     }
 
@@ -69,18 +51,15 @@ final class AgentLink {
     private var stdin: FileHandle?
     private var buffer = Data()
     private var stderrTail = ""
-    /// Helper agents by task id, and which task started each task, from
-    /// `task_started`. A helper whose own turn has ended still counts as
-    /// running while background work it started does.
+    /// A helper whose turn has ended still counts as running while
+    /// background work it started does, hence the parent links.
     private var agentNames: [String: String] = [:]
     private var parentTask: [String: String] = [:]
     private let onEvent: (Event) -> Void
-    /// Ids of messages sent from SIM whose echo hasn't arrived yet.
+    /// The CLI replays every user message; these ids mark SIM's own echoes.
     private var sentIds: Set<String> = []
-    /// Control requests waiting for their reply, by request id.
     private var pending: [String: CheckedContinuation<ControlReply, Never>] = [:]
 
-    /// The outcome of a control request: its response payload as JSON, or an error message.
     enum ControlReply: Sendable {
         case ok(Data)
         case failed(String)
@@ -90,8 +69,7 @@ final class AgentLink {
 
     var isRunning: Bool { process?.isRunning == true }
 
-    /// Starts the agent in `cwd`, resuming `sessionId` when given, under
-    /// session name `name` when given.
+    /// `name` becomes the session name other sessions see and message it by.
     func start(cwd: URL, resume sessionId: String?, name: String? = nil) throws {
         stop()
         sentIds = []
@@ -136,13 +114,13 @@ final class AgentLink {
             }
         }
         try p.run()
-        AgentLink.ownPids.insert(p.processIdentifier)   // zsh execs claude: same pid
+        AgentLink.ownPids.insert(p.processIdentifier)   // zsh execs the CLI: same pid
         process = p
         stdin = inPipe.fileHandleForWriting
     }
 
-    /// Sends a user message: plain text, or content blocks (text + images).
-    /// Returns the message's id, which its echo carries.
+    /// `content` is a string or an array of content blocks. Returns the
+    /// message id its echo will carry.
     @discardableResult
     func send(_ content: Any) -> String {
         let id = UUID().uuidString.lowercased()
@@ -153,27 +131,23 @@ final class AgentLink {
         return id
     }
 
-    /// Puts this session on Remote Control, so it shows in the Claude app
-    /// under its session name. Returns the CLI's reason when it can't.
+    /// Returns the CLI's error message on failure.
     func enableRemoteControl() async -> String? {
         if case .failed(let why) = await control(["subtype": "remote_control", "enabled": true]) { return why }
         return nil
     }
 
-    /// Ends the current turn via the CLI's interrupt control request, keeping
-    /// the process running so the next message is answered right away.
+    /// Ends the current turn but keeps the process running.
     func interrupt() { write(control: ["subtype": "interrupt"], id: UUID().uuidString) }
 
-    /// Sets the running session's name, the name other sessions see.
     func rename(_ name: String) {
         write(control: ["subtype": "rename_session", "title": name, "source": "host"], id: UUID().uuidString)
     }
 
-    /// Sends a control request without waiting for its reply.
+    /// Fire-and-forget; see `control` to await the reply.
     func request(_ request: [String: Any]) { write(control: request, id: UUID().uuidString) }
 
-    /// Sends a control request and waits for its reply. Fails at once when
-    /// the process isn't running, and when it exits before replying.
+    /// Fails if the process isn't running or exits before replying.
     func control(_ request: [String: Any]) async -> ControlReply {
         guard stdin != nil else { return .failed("The agent isn't running.") }
         let id = UUID().uuidString
@@ -195,8 +169,6 @@ final class AgentLink {
         for cont in waiting.values { cont.resume(returning: .failed(message)) }
     }
 
-    /// Ends the process. The conversation is saved, so the next message
-    /// resumes it.
     func stop() {
         guard let p = process else { return }
         process = nil
@@ -205,7 +177,7 @@ final class AgentLink {
         if p.isRunning { p.terminate() }
     }
 
-    /// Helpers that are running or have running descendants, in start order.
+    /// Names of helpers that are running or have running descendants.
     private func liveAgents(_ running: [String]) -> [String] {
         var live: [String] = []
         for id in running {
@@ -219,7 +191,6 @@ final class AgentLink {
         return live.compactMap { agentNames[$0] }
     }
 
-    /// Splits buffered stdout into JSON lines and emits events.
     func consume(_ d: Data) {
         buffer.append(d)
         while let nl = buffer.firstIndex(of: UInt8(ascii: "\n")) {
@@ -268,8 +239,7 @@ final class AgentLink {
         }
     }
 
-    /// The text of a replayed message the person typed somewhere else; nil
-    /// for SIM's own echoes, tool results, helper and system messages.
+    /// Text of a replayed human message that didn't come from SIM.
     private func remoteText(_ obj: [String: Any]) -> String? {
         guard obj["isReplay"] as? Bool == true, obj["isSynthetic"] as? Bool != true,
               !(obj["parent_tool_use_id"] is String) else { return nil }
@@ -288,6 +258,5 @@ final class AgentLink {
         return t.isEmpty ? nil : t
     }
 
-    /// Stops the process if the link is released without an explicit `stop()`.
     isolated deinit { stop() }
 }

@@ -4,9 +4,8 @@ import SwiftUI
 import Testing
 @testable import SIM
 
-/// Reference images of the main windows in each look. A test fails when a
-/// view draws differently from its saved PNG in `__Snapshots__/`; after an
-/// intended change, rerun with `SNAPSHOT_RECORD=1` and commit the new images.
+/// Reference images of the main windows in each look. After an intended change,
+/// rerun with `SNAPSHOT_RECORD=1` and commit the new images.
 @Suite(.serialized) @MainActor struct SnapshotTests {
     enum Look: String, CaseIterable { case light, dark, classic }
 
@@ -67,8 +66,7 @@ import Testing
         try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
     }
 
-    /// Ticked rows, the checkboxes and Send take the chat's tint (Classic:
-    /// its blue), and a hovered row darkens.
+    /// Ticked rows, checkboxes and Send take the chat's tint, and a hovered row darkens.
     @Test(arguments: Look.allCases)
     func choiceStates(_ look: Look) throws {
         let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [], screenName: Sandbox.buddies[1].name)
@@ -112,7 +110,7 @@ import Testing
 
     // MARK: Helpers
 
-    /// Renders `view` in an off-screen window in the given look and compares it with its reference.
+    /// Renders `view` off-screen in the given look and compares it with its reference.
     private func snap<V: View>(_ view: V, size: CGSize, look: Look, name: String,
                                fileID: StaticString = #fileID, file: StaticString = #filePath,
                                line: UInt = #line, column: UInt = #column) throws {
@@ -148,13 +146,12 @@ import Testing
     }
 }
 
-/// A chat window's title is "you : buddy - Instant Message" once it's shown,
-/// and stays that way (SwiftUI must not overwrite it).
+/// A chat window keeps its "you : buddy - Instant Message" title once shown.
 @Suite(.serialized) @MainActor struct IMWindowTitleTests {
     @Test func titleSurvivesShowing() async throws {
         Sandbox.prepare()
         _ = NSApplication.shared
-        // A new chat: it has no session to register, so the Buddy List snapshots aren't affected.
+        // A new chat has no session, so the Buddy List snapshots aren't affected.
         let chat = Chat.fixture(IMRef(key: "new:99:title-test"), lines: [ChatLine(kind: .me, text: "Hi")],
                                 screenName: "TitleTester")
         let w = IMWindows.window(IMView(chat: chat))

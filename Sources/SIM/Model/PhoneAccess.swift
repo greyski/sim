@@ -1,24 +1,19 @@
 import AppKit
 import Foundation
 
-/// Whether SIM's chats reach the Claude app on the person's phone.
+/// Whether open chats are reachable from the phone app via Remote Control.
 ///
-/// Every open chat turns on Remote Control for its session, under whatever
-/// account the agent is signed into. When that fails (most often because the
-/// account hasn't given Remote Control its one-time OK, which a background
-/// session can't ask for), the first reason is kept here and the Buddy List
-/// shows it once, with Set Up… to give that OK in Terminal and Try Again to
-/// retry every open chat. Main-actor only.
+/// The usual failure is the account's missing one-time OK, which a background
+/// session can't ask for, so `setUp` opens Terminal to give it.
 @MainActor
 @Observable
 final class PhoneAccess {
     static let shared = PhoneAccess()
 
-    /// Why chats aren't reaching the phone; nil while they are, or once dismissed.
+    /// The first failure; nil once dismissed.
     var problem: String?
     @ObservationIgnored private var dismissed = false
 
-    /// Records a chat's failure to turn on Remote Control, unless dismissed.
     func report(_ why: String) {
         Log.info("remote control: \(why)")
         if !dismissed, problem == nil { problem = why }
@@ -30,13 +25,11 @@ final class PhoneAccess {
         problem = nil
     }
 
-    /// Retries Remote Control for every open chat; the note returns if one still fails.
     func retry() {
         problem = nil
         for chat in Chat.running { chat.enableRemoteControl() }
     }
 
-    /// Opens Terminal on `claude remote-control`, which asks for the one-time OK.
     func setUp() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("SIM Phone Setup.command")
         let path = AgentCLI.environment["PATH"] ?? ""

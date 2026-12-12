@@ -1,13 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The app's palette: system controls in brand orange, black, and grays,
-/// laid out like a classic messenger.
-///
-/// Gray and role colors are computed properties: they adapt to the system
-/// light/dark appearance and switch to the `Classic` palette while Classic
-/// Mode is on, so views that read them re-render when the mode toggles.
-/// Fixed brand colors are stored constants.
+/// The app palette: brand orange, black, and grays.
+/// Grays and role colors are computed so they follow light/dark and Classic Mode.
 @MainActor
 enum Theme {
     // MARK: Brand

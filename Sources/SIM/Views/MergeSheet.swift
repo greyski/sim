@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Merge Chats: tick the chats on one topic, choose the buddy to keep, and
-/// merge. The kept buddy defaults to the one talked to most (the largest
-/// transcript) until the person picks another. Progress and problems come
-/// from `Merger`.
+/// Merge Chats: tick chats on one topic, pick the buddy to keep, and merge.
 struct MergeSheet: View {
     /// Chats ticked when the sheet opens (a group's members, or none).
     let preselected: [String]
@@ -107,8 +104,7 @@ struct MergeSheet: View {
     }
 }
 
-/// One chat in the merge list: a checkbox, its screen name and title, and,
-/// once ticked, a Keep button marking the buddy the others merge into.
+/// One chat in the merge list, with a Keep button once ticked.
 private struct MergeRow: View {
     let buddy: Buddy
     let name: String?

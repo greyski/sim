@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// The Sign On window: an optional account email, a plan choice
-/// (subscription or Console), and the Sign On button, driving `Auth.shared`.
-/// Shows sign-in progress and a fallback login link while signing in, and
-/// swaps itself for the Buddy List once signed in.
+/// The Sign On window: optional account email, plan choice, and Sign On via `Auth.shared`.
 struct SignOnView: View {
     private var auth = Auth.shared
     @Environment(\.openWindow) private var openWindow

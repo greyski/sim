@@ -4,14 +4,8 @@ import SwiftUI
 /// The kind of window `WindowChrome` styles; each has its own non-Classic look.
 enum WindowKind { case buddyList, im(Tint), signOn }
 
-/// Configures a window's title bar for its `WindowKind` and the current mode.
-///
-/// Embedded as a zero-size view; its `Probe` locates the host `NSWindow` and
-/// applies the style mask, title visibility, background, and appearance.
-/// Re-applies on every SwiftUI update, so toggling Classic Mode restyles open
-/// windows live. In Classic Mode the title bar is painted by `ClassicBar`
-/// and the window is forced light. `onWindow` hands the window to the caller
-/// each time it is resolved.
+/// Styles a window's title bar for its `WindowKind` and the current mode.
+/// Re-applies on every SwiftUI update so toggling Classic Mode restyles open windows.
 struct WindowChrome: NSViewRepresentable {
     let kind: WindowKind
     let classic: Bool
@@ -24,9 +18,8 @@ struct WindowChrome: NSViewRepresentable {
         if let w = v.window { apply(w) }
     }
 
-    /// Reports the window once the view joins it, and again a run-loop turn
-    /// later, because AppKit rebuilds the title bar after a style-mask change
-    /// and can drop settings made alongside it.
+    /// Reports the window on join and again a run-loop turn later: AppKit rebuilds the
+    /// title bar after a style-mask change and can drop settings made alongside it.
     final class Probe: NSView {
         var onWindow: (NSWindow) -> Void
         init(onWindow: @escaping (NSWindow) -> Void) {
@@ -77,15 +70,8 @@ struct WindowChrome: NSViewRepresentable {
 }
 
 
-/// Classic Mode's title bar: a solid blue layer installed inside AppKit's
-/// title-bar view, below the traffic lights, with its own pure-white title.
-///
-/// Living in the title bar (rather than relying on the window background
-/// showing through) keeps it visible across focus changes and SwiftUI's own
-/// title-bar setup. It hides AppKit's title label on every layout, since
-/// SwiftUI can re-enable it, and tracks `NSWindow.title` via KVO. It ignores
-/// hit-testing so clicks and drags reach the real title bar. `install` is
-/// idempotent; `remove` restores the system title.
+/// Classic Mode's title bar: a solid blue layer inside AppKit's title-bar view.
+/// Re-hides AppKit's title label on every layout because SwiftUI can re-enable it.
 final class ClassicBar: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -100,8 +86,7 @@ final class ClassicBar: NSView {
     private var titleWatch: NSKeyValueObservation?
     private var focusWatch: [NSObjectProtocol] = []
 
-    /// AppKit redraws the title bar, and shows its own title again, when the
-    /// window gains or loses key status.
+    /// AppKit redraws the title bar, and shows its own title again, when key status changes.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         focusWatch.forEach(NotificationCenter.default.removeObserver)

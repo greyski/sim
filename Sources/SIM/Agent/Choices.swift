@@ -1,19 +1,13 @@
 import Foundation
 
-/// A multiple-choice question the agent ends a message with, encoded as a
-/// fenced `choices` block: question lines, then `- ` or `* ` option lines.
-/// A block opened with ```` ```choices multiple ```` lets the person tick any
-/// number of options and send them together.
-///
-/// `systemPrompt` teaches the agent the format; `split` extracts the block
-/// from a reply for display as clickable options; `answer` is the text sent
-/// when an option is clicked. A block with no options is left as plain text.
+/// A multiple-choice question the agent ends a message with, as a fenced
+/// `choices` block (question lines, then `- ` option lines). `systemPrompt`
+/// teaches the agent the format.
 struct Choices: Equatable {
     var question: String
     var options: [String]
     var multiple = false
 
-    /// Instructions appended to the agent's system prompt.
     static let systemPrompt = """
     You are chatting through SIM, a messenger-style app. The AskUserQuestion tool is not \
     available here, even if other instructions say to use it. When you need the person to \
@@ -44,7 +38,7 @@ struct Choices: Equatable {
     that; stop one (TaskStop) only when the person asks you to cancel it.
     """
 
-    /// Splits a message into its text and a trailing choices block, if any.
+    /// A block with no options is left in the body as plain text.
     static func split(_ text: String) -> (body: String, choices: Choices?) {
         guard let start = text.range(of: "```choices") else { return (text, nil) }
         var after = text[start.upperBound...]
@@ -69,12 +63,11 @@ struct Choices: Equatable {
         return (body.trimmingCharacters(in: .whitespacesAndNewlines), Choices(question: question, options: options, multiple: multiple))
     }
 
-    /// The text sent back when an option is clicked.
     static func answer(_ option: String) -> String {
         option.replacingOccurrences(of: " (Recommended)", with: "")
     }
 
-    /// The text sent back for ticked options, in the order they're listed.
+    /// Picks are joined in list order, not click order.
     func answer(picks: Set<String>) -> String {
         options.filter(picks.contains).map(Choices.answer).joined(separator: ", ")
     }

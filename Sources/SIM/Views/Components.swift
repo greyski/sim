@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A plain header with the app mark and a title, used at the top of the
-/// Sign On and Buddy List windows.
+/// App mark and title, shown at the top of Sign On and the Buddy List.
 struct Banner: View {
     var title: String
     var subtitle: String? = nil
@@ -27,10 +26,8 @@ struct Banner: View {
     }
 }
 
-/// An action icon loaded from the bundle resource `Icon-<name>`, falling
-/// back to the SF Symbol `fallback` when the resource is missing (e.g. when
-/// run outside the app bundle). Desaturated and dimmed when disabled.
-/// Loaded images are cached per name on the main actor.
+/// An action icon from the bundle resource `Icon-<name>`, or the SF Symbol `fallback`
+/// when it's missing (e.g. outside the app bundle).
 struct ActionIcon: View {
     let name: String
     let fallback: String
@@ -59,8 +56,7 @@ struct ActionIcon: View {
     }
 }
 
-/// The Buddy List's centered logo: the mascot beside the "SIM" wordmark and
-/// the stacked full name, with an optional status line below.
+/// The Buddy List logo: mascot, wordmark and full name, with an optional status line.
 struct LogoBanner: View {
     var status: String? = nil
     var body: some View {
@@ -90,8 +86,7 @@ struct LogoBanner: View {
     }
 }
 
-/// The app mascot from the bundle resource `Mascot`, with an SF Symbol
-/// fallback when the resource is missing.
+/// The app mascot from the bundle, with an SF Symbol fallback.
 struct MascotImage: View {
     let size: CGFloat
     @MainActor private static let image = NSImage(named: "Mascot")
@@ -113,12 +108,8 @@ private let fadingScrollSpace = "FadingScrollView"
 /// Which edges of a scroll view have content beyond them.
 private struct ScrollOverflow: Equatable { var above = false, below = false }
 
-/// A vertical scroll view whose top and bottom edges fade into `fade` while
-/// more content lies beyond them, so an unboxed list shows where it continues.
-///
-/// Overflow is tracked by comparing the content's frame, measured in the
-/// scroll view's own coordinate space, with the scroll view's height. A nil
-/// `fade` draws no fades.
+/// A vertical scroll view whose edges fade into `fade` while more content lies beyond them.
+/// A nil `fade` draws no fades.
 struct FadingScrollView<Content: View>: View {
     var fade: Color?
     @ViewBuilder var content: Content

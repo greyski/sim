@@ -1,15 +1,9 @@
 import Foundation
 
-/// Delete with Summary: before a chat is trashed, distills what it learned
-/// and decided into a memory file in the chat's project memory folder, so
-/// future chats in that project keep the knowledge.
-///
-/// The model replies with the whole file (frontmatter plus bullet body). The
-/// file is named from its `name` slug, suffixed to avoid collisions, and a
-/// pointer line is appended to `MEMORY.md`. Every failure returns a
-/// user-facing message; callers delete the chat only on success (nil).
+/// Delete with Summary: saves what a chat learned to its project's memory
+/// folder before the chat is trashed.
 enum Farewell {
-    /// Writes the memory file. Returns an error message, or nil on success.
+    /// Returns an error message, or nil. Callers delete only on nil.
     static func save(_ b: Buddy) async -> String? {
         let text = await Task.detached(priority: .userInitiated) { transcriptText(b.path) }.value
         guard !text.isEmpty else { return "There's nothing in \"\(b.title)\" to summarize." }
@@ -20,8 +14,7 @@ enum Farewell {
         return write(reply, title: b.title, dir: b.path.deletingLastPathComponent().appendingPathComponent("memory"))
     }
 
-    /// The conversation as plain lines; long transcripts keep only the start
-    /// and the end.
+    /// Plain text; long transcripts keep only the start and the end.
     nonisolated static func transcriptText(_ url: URL) -> String {
         let lines = Transcript.load(url).compactMap { l -> String? in
             switch l.kind {
@@ -37,7 +30,7 @@ enum Farewell {
         return String(all.prefix(head)) + "\n\n[… middle of the chat left out …]\n\n" + String(all.suffix(tail))
     }
 
-    /// Validates the reply, writes the memory file, and updates the index.
+    /// Writes the reply as a memory file and adds it to `MEMORY.md`.
     private static func write(_ reply: String, title: String, dir: URL) -> String? {
         var file = reply.trimmingCharacters(in: .whitespacesAndNewlines)
         if file.hasPrefix("```") {

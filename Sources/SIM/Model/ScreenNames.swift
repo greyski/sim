@@ -1,25 +1,16 @@
 import Foundation
 
-/// Observable storage for per-chat screen names (session id to name), so
-/// views listing buddies by screen name update as names arrive. Owned and
-/// populated by `ScreenNames`.
+/// Observable store of screen names by session id, so views update as names arrive.
 @MainActor
 @Observable
 final class ScreenNameBook {
     static let shared = ScreenNameBook()
-    /// Loaded from disk up front so the Buddy List never shows titles first.
+    /// Loaded up front so the Buddy List never flashes titles first.
     var names: [String: String] = ScreenNames.load()
 }
 
-/// Generates and persists a retro-style screen name for each chat (e.g.
-/// "PackLeader77" for a chat about three dogs), derived from the chat's topic
-/// by a one-shot model call.
-///
-/// Names live in `ScreenNameBook.shared` and persist to `screennames.json` in
-/// Application Support/SIM. A generated name is assigned once and never
-/// replaced; only the user's `rename` changes it. At most one request per
-/// chat is in flight, and `backfill` names chats sequentially. Replies that
-/// aren't valid screen names are discarded. Main-actor only.
+/// Generates a retro screen name for each chat from its topic. A name is
+/// assigned once; only `rename` changes it.
 @MainActor
 enum ScreenNames {
     private static var names: [String: String] {
@@ -30,7 +21,7 @@ enum ScreenNames {
     private static var asking: Set<String> = []
     private static var backfilling = false
 
-    /// Names every listed chat that lacks a name, one request at a time.
+    /// One request at a time.
     static func backfill(_ buddies: [(id: String, title: String)]) {
         guard !backfilling else { return }
         let todo = buddies.filter { names[$0.id] == nil && !$0.title.isEmpty }
@@ -55,14 +46,13 @@ enum ScreenNames {
 
     static func name(for sessionId: String?) -> String? { sessionId.flatMap { names[$0] } }
 
-    /// A name for a chat that has no session id yet; `keep` saves it once
-    /// the id arrives.
+    /// For a chat with no session id yet; `keep` saves it once the id arrives.
     static func generate(topic: String) async -> String? {
         guard let raw = await OneShot.ask(system: system, input: "Chat: \(topic.prefix(1200))") else { return nil }
         return valid(raw)
     }
 
-    /// Replaces the chat's name with the user's choice; false if it isn't a valid screen name.
+    /// False if `raw` isn't a valid screen name.
     static func rename(_ sessionId: String, to raw: String) -> Bool {
         guard let n = valid(raw) else { return false }
         names[sessionId] = n
@@ -74,15 +64,14 @@ enum ScreenNames {
         if let d = try? JSONEncoder().encode(names) { try? d.write(to: url, options: .atomic) }
     }
 
-    /// Saves the name unless the chat already has one.
+    /// No-op if the chat already has a name.
     static func keep(_ name: String, for sessionId: String) {
         guard names[sessionId] == nil else { return }
         names[sessionId] = name
         save()
     }
 
-    /// Makes and saves a name for the chat; nil if it already has one, a
-    /// request is in flight, or the reply isn't a valid screen name.
+    /// Nil if the chat already has a name or a request is in flight.
     static func make(for sessionId: String, topic: String) async -> String? {
         guard names[sessionId] == nil, !asking.contains(sessionId) else { return nil }
         asking.insert(sessionId)
@@ -94,8 +83,8 @@ enum ScreenNames {
         return n
     }
 
-    /// The first line of `raw`, unquoted, if it is 3 to 16 ASCII letters,
-    /// digits, or underscores starting with a letter.
+    /// The first line, unquoted, if it's 3 to 16 ASCII letters, digits or
+    /// underscores starting with a letter.
     nonisolated static func valid(_ raw: String) -> String? {
         let n = (raw.split(whereSeparator: \.isNewline).first.map(String.init) ?? raw)
             .trimmingCharacters(in: .whitespaces)

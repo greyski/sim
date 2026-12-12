@@ -1,16 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// A point size chosen in Classic Mode's formatting toolbar, carried on
-/// decoded messages so the text view can size the run.
+/// A Classic Mode point size carried on decoded messages.
 enum FontSizeAttribute: AttributedStringKey {
     typealias Value = CGFloat
     static let name = "SIMFontSize"
 }
 
-/// Marks a run as part of a table cell: which table in the message, the
-/// cell's row and column, the table's column count, and whether it's the
-/// header row. Each cell ends with its own newline.
+/// Marks a run as a table cell. Each cell ends with its own newline.
 struct TableCell: Hashable {
     let table: Int
     let row: Int
@@ -24,14 +21,8 @@ enum TableCellAttribute: AttributedStringKey {
     static let name = "SIMTableCell"
 }
 
-/// Converts a chat line's `AttributedString` (inline Markdown intents,
-/// colors, links, Classic sizes, table cells) into the `NSAttributedString`
-/// an AppKit text view draws, in the chat's base font.
-///
-/// Bold, italic and code become font traits; strikethrough and underline
-/// become their AppKit styles; uncolored text uses the label color so it
-/// follows light and dark mode. Table cells become `NSTextTable` blocks with
-/// thin borders and a bold, shaded header row.
+/// Converts a chat line's `AttributedString` into what the AppKit text view
+/// draws. Uncolored text uses the label color so it follows dark mode.
 @MainActor
 enum RichText {
     static func ns(_ s: AttributedString, base: NSFont) -> NSAttributedString {
@@ -60,8 +51,7 @@ enum RichText {
                     t.numberOfColumns = cell.columns
                     t.collapsesBorders = true
                     t.hidesEmptyCells = false
-                    // Keep the outer border inside the view; at full width the
-                    // right edge's line is clipped off.
+                    // At full width the right border gets clipped.
                     t.setWidth(1, type: .absoluteValueType, for: .margin, edge: .maxX)
                     t.setWidth(1, type: .absoluteValueType, for: .margin, edge: .maxY)
                     tables[cell.table] = t

@@ -1,9 +1,6 @@
 #!/bin/bash
-# Builds SIM and zips it for sharing: build/SIM.zip. The name has no
-# version so install.sh can always fetch releases/latest/download/SIM.zip.
-# The zip holds SIM.app, ad-hoc signed (no Developer ID yet), so a copy
-# that arrives through a browser or AirDrop is quarantined; INSTALL.md
-# covers installing it without that.
+# Zips SIM.app into build/SIM.zip. No version in the name so install.sh can always
+# fetch releases/latest/download/SIM.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Built in a temp folder so a SIM running from build/SIM.app isn't replaced.

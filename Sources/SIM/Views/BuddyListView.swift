@@ -1,13 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Transient UI state for the Buddy List: which dialog is open, its text
-/// field, and the set of collapsed groups (persisted in `UserDefaults`).
-///
-/// Rows and headers hold a reference but only write to it from actions,
-/// never read it in `body`, so dialog changes don't redraw them. Deletion is
-/// refused up front for chats running in another process; `AppState` checks
-/// again before deleting.
+/// Transient Buddy List UI state: the open dialog, its text field, and collapsed groups.
+/// Rows hold a reference but never read it in `body`, so dialog changes don't redraw them.
 @MainActor
 @Observable
 final class BuddyListUI {
@@ -70,15 +65,8 @@ final class BuddyListUI {
     }
 }
 
-/// The Buddy List window: every saved agent session as a buddy, in
-/// collapsible groups that the agent sorts automatically and the user can
-/// rename, reorder, and drag buddies between.
-///
-/// Headers and rows are separate views so a buddy changing presence redraws
-/// only its own row. Buddies are listed by screen name (the title until one
-/// is generated), and missing names are backfilled. The window title carries the
-/// user's first name; signing off swaps this window for Sign On. The fallback
-/// group is shown only while it has members.
+/// The Buddy List window: saved sessions as buddies in collapsible groups.
+/// Headers and rows are separate views so a presence change redraws only its own row.
 struct BuddyListView: View {
     private var state = AppState.shared
     private var auth = Auth.shared
@@ -243,8 +231,7 @@ struct BuddyListView: View {
     }
 }
 
-/// Moves dropped buddy ids into a group, ignoring any text that isn't a known
-/// session id. Returns whether anything moved.
+/// Moves dropped buddy ids into a group, ignoring unknown ids. Returns whether anything moved.
 @MainActor
 private func dropBuddies(_ ids: [String], into group: String) -> Bool {
     let real = ids.filter { AppState.shared.buddy($0) != nil }
@@ -252,8 +239,7 @@ private func dropBuddies(_ ids: [String], into group: String) -> Bool {
     return !real.isEmpty
 }
 
-/// A collapsible group header with an online/total count; accepts dropped
-/// buddies and offers group management in its context menu.
+/// A collapsible group header with an online/total count; also a drop target for buddies.
 private struct GroupHeader: View {
     let name: String
     let members: [Buddy]
@@ -301,9 +287,7 @@ private struct GroupHeader: View {
     }
 }
 
-/// One buddy: a presence icon (busy, running elsewhere, or idle; colored by
-/// the chat's tint when online), its name, and a context menu for renaming,
-/// moving, and deleting. Opens the chat's IM window when clicked.
+/// One buddy: presence icon, name, and a context menu. Clicking opens its IM window.
 private struct BuddyRow: View {
     let buddy: Buddy
     let group: String
@@ -374,9 +358,7 @@ private struct BarLabel: View {
     }
 }
 
-/// Shown when chats can't reach the Claude app on the phone: why, plus Set
-/// Up… (the one-time Remote Control OK in Terminal), Try Again and a close
-/// button. Driven by `PhoneAccess`.
+/// Shown when chats can't reach the phone app, with Set Up…, Try Again and close.
 struct PhoneNote: View {
     let problem: String
 

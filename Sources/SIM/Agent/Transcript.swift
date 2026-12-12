@@ -179,7 +179,10 @@ enum Transcript {
             if obj["isSidechain"] as? Bool == true { continue }
             switch obj["type"] as? String {
             case "user":
-                if let t = userText(obj) { lines.append(ChatLine(kind: .me, text: t)) }
+                if let t = userText(obj) {
+                    lines.append(t.hasPrefix(Merger.marker) ? ChatLine(kind: .system, text: Merger.shown(t))
+                                                            : ChatLine(kind: .me, text: t))
+                }
             case "assistant":
                 lines += assistantLines(obj, tint: tint)
             default: break

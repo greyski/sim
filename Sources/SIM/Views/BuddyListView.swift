@@ -20,6 +20,15 @@ final class BuddyListUI {
     var deletePermanently = false
     var summarizing: Buddy?
     var problem: String?
+    /// Open Merge Chats sheet, with the chats ticked when it opened.
+    var merging: MergeRequest?
+
+    struct MergeRequest: Identifiable {
+        let id = UUID()
+        let preselected: [String]
+    }
+
+    func merge(_ ids: [String] = []) { merging = MergeRequest(preselected: ids) }
 
     private(set) var collapsed: Set<String> =
         Set((UserDefaults.standard.string(forKey: "collapsedGroups") ?? "")
@@ -154,6 +163,7 @@ struct BuddyListView: View {
         } message: {
             Text("Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
         }
+        .sheet(item: $ui.merging) { MergeSheet(preselected: $0.preselected) }
         .alert("Can't Delete", isPresented: isSet($ui.problem)) {
             Button("OK", role: .cancel) {}
         } message: { Text(ui.problem ?? "") }
@@ -200,10 +210,16 @@ struct BuddyListView: View {
                 BarLabel(title: "IM", icon: "im", fallback: "square.and.pencil")
             }
             .buttonStyle(.plain)
-            Button { ui.newGroup() } label: {
+            Menu {
+                Button("New Group…") { ui.newGroup() }
+                Button("Merge Chats…") { ui.merge() }
+            } label: {
                 BarLabel(title: "Group", icon: "group", fallback: "folder.badge.plus")
             }
+            .menuStyle(.button)
             .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
             Menu {
                 Button("Connections…") { openWindow(id: "connections") }
                 Button("Re-sort Buddies") { state.resortAll() }
@@ -273,6 +289,9 @@ private struct GroupHeader: View {
             Button("New Group…") { ui.newGroup() }
             if name != GroupStore.fallback {
                 Button("Rename Group…") { ui.renameGroup(name) }
+            }
+            if members.count > 1 {
+                Button("Merge This Group…") { ui.merge(members.map(\.id)) }
             }
             Button("Move Up") { state.moveGroup(name, by: -1) }
             Button("Move Down") { state.moveGroup(name, by: 1) }

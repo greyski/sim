@@ -23,6 +23,14 @@ import Testing
         try snap(BuddyListView(), size: CGSize(width: 260, height: 420), look: look, name: "buddyList")
     }
 
+    /// Merge Chats with three chats ticked; the largest transcript is kept.
+    @Test(arguments: Look.allCases)
+    func mergeSheet(_ look: Look) async throws {
+        try await waitForBuddies()
+        let ids = Sandbox.buddies.prefix(3).map(\.id)
+        try snap(MergeSheet(preselected: ids), size: CGSize(width: 440, height: 520), look: look, name: "mergeSheet")
+    }
+
     /// The Buddy List note shown when chats can't reach the phone.
     @Test(arguments: Look.allCases)
     func phoneNote(_ look: Look) throws {

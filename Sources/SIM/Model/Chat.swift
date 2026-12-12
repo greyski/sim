@@ -101,6 +101,15 @@ final class Chat {
     /// Chats whose agent is running.
     static var running: [Chat] { all.allObjects.filter { $0.link.isRunning } }
 
+    /// The open chat for a session, if there is one.
+    static func live(_ sessionId: String) -> Chat? {
+        all.allObjects.first { $0.sessionId == sessionId && $0.window != nil }
+            ?? all.allObjects.first { $0.sessionId == sessionId }
+    }
+
+    /// True once saved history has loaded, so new lines land after it.
+    var ready: Bool { historyPath == nil && !loading }
+
     /// Sends a control request to this chat's agent, if it's running.
     func request(_ request: [String: Any]) { if link.isRunning { link.request(request) } }
 
@@ -170,8 +179,9 @@ final class Chat {
         if let sessionId { AppState.shared.register(sessionId, window: window) }
     }
 
-    /// Sends a message, starting or resuming the agent as needed.
-    func send(_ raw: String, files: [URL] = []) {
+    /// Sends a message, starting or resuming the agent as needed. With
+    /// `display`, the transcript shows that as a system line instead of the text.
+    func send(_ raw: String, files: [URL] = [], display: String? = nil) {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return }
         if !files.isEmpty {
@@ -182,7 +192,7 @@ final class Chat {
             lines.append(ChatLine(kind: .error, text: "This chat is running in another window. Quit it there to chat here."))
             return
         }
-        lines.append(ChatLine(kind: .me, text: text))
+        lines.append(display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text))
         sent += 1
         if sessionId == nil && firstPrompt == nil {
             firstPrompt = MessageHTML.plain(text)

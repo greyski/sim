@@ -218,3 +218,17 @@ import Testing
         #expect(seen == ["Hello"])
     }
 }
+
+/// The catch-up message a merge sends, and the short line shown for it.
+@Suite struct MergeTests {
+    @Test func catchUpReadsBackAsShortLine() {
+        let d = Date(timeIntervalSince1970: 1_796_000_000)
+        let text = Merger.catchUp([("Truck trade-in", d, "- **Decided** keep the XLT"),
+                                   ("Dealer emails", d, "- **Open** reply to the dealer")])
+        #expect(text.hasPrefix(Merger.marker))
+        #expect(text.contains("2 older chats"))
+        #expect(text.contains("- **Decided** keep the XLT"))
+        #expect(Merger.shown(text) == "merged 2 chats into this one: Truck trade-in, Dealer emails")
+        #expect(Merger.shown(Merger.catchUp([("Solo", d, "x")])) == "merged 1 chat into this one: Solo")
+    }
+}

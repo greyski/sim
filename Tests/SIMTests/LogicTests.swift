@@ -407,3 +407,23 @@ struct LiveCLITests {
         #expect(Transcript.load(url).map(\.kind) == [.me, .agent, .step, .step])
     }
 }
+
+/// Replies arrive as one message per paragraph, like separate IMs.
+@Suite struct ParagraphTests {
+    @Test func blankLinesSplitMessages() {
+        #expect(Transcript.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
+    }
+
+    @Test func fencesListsAndLeadInsStayWhole() {
+        let text = "Here's the plan:\n\n- a\n\n- b\n  more b\n\n```\nx\n\ny\n```\n\nDone."
+        #expect(Transcript.paragraphs(text) == ["Here's the plan:\n\n- a\n\n- b\n  more b", "```\nx\n\ny\n```", "Done."])
+    }
+
+    @Test func choicesBlockBecomesItsOwnCard() throws {
+        let raw = #"{"type":"assistant","message":{"content":[{"type":"text","text":"Pick one.\n\n```choices\nWhich?\n- A\n- B\n```"}]}}"#
+        let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        let lines = Transcript.assistantLines(obj)
+        #expect(lines.count == 2)
+        #expect(lines[0].choices == nil && lines[1].rendered == nil && lines[1].choices?.options == ["A", "B"])
+    }
+}

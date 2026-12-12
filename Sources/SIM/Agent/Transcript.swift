@@ -218,7 +218,7 @@ enum Transcript {
             switch b["type"] as? String {
             case "text":
                 let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.isEmpty { out.append(ChatLine(kind: .agent, text: t)) }
+                for part in paragraphs(t) { out.append(ChatLine(kind: .agent, text: part)) }
             case "tool_use":
                 out.append(ChatLine(kind: .step,
                                     text: toolSummary(b["name"] as? String ?? "tool",
@@ -227,6 +227,39 @@ enum Transcript {
             }
         }
         return out
+    }
+
+    /// Splits a reply into separate messages at blank lines, IM style. Code fences
+    /// stay whole, a lead-in ending in ":" stays with what follows, and list items
+    /// separated by blank lines stay one list.
+    static func paragraphs(_ text: String) -> [String] {
+        var out: [[Substring]] = []
+        var cur: [Substring] = []
+        var fenced = false
+        var gap = false
+        func isItem(_ l: Substring) -> Bool {
+            let t = l.drop { $0 == " " }
+            if t.hasPrefix("- ") || t.hasPrefix("* ") || t.hasPrefix("+ ") { return true }
+            let digits = t.prefix { $0.isNumber }
+            return !digits.isEmpty && (t.dropFirst(digits.count).hasPrefix(". ") || t.dropFirst(digits.count).hasPrefix(") "))
+        }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let blank = line.allSatisfy(\.isWhitespace)
+            if !fenced && blank {
+                if !cur.isEmpty { gap = true }
+                continue
+            }
+            if gap {
+                let last = cur.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
+                let keep = last.hasSuffix(":") || (isItem(line) && (isItem(last) || last.first == " "))
+                if keep { cur.append("") } else { out.append(cur); cur = [] }
+                gap = false
+            }
+            if line.drop(while: { $0 == " " }).hasPrefix("```") { fenced.toggle() }
+            cur.append(line)
+        }
+        if !cur.isEmpty { out.append(cur) }
+        return out.map { $0.joined(separator: "\n") }
     }
 
     /// A messenger-style status line for a tool call, shown with no speaker name.

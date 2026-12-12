@@ -222,7 +222,6 @@ struct BuddyListView: View {
             .fixedSize()
             Menu {
                 Button("Connections…") { openWindow(id: "connections") }
-                Button("Re-sort Buddies") { state.resortAll() }
                 Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },
                                                             set: { skipDeleteConfirm = !$0 }))
                 Divider()

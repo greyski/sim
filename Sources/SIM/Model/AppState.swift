@@ -194,17 +194,6 @@ final class AppState {
         }
     }
 
-    /// Clears the agent's sorting (not hand-moved buddies) and sorts again.
-    func resortAll() {
-        var gs = groups
-        gs.assign = gs.assign.filter { gs.manual.contains($0.key) }
-        let used = Set(gs.assign.values)
-        gs.groups = gs.groups.filter { $0 == GroupStore.fallback || used.contains($0) }
-        commit(gs)
-        sortAttempted = []
-        autoSort()
-    }
-
     /// Publishes a changed group store once and saves it.
     private func commit(_ gs: GroupStore) {
         groups = gs

@@ -15,6 +15,19 @@ final class BuddyListUI {
     var deletePermanently = false
     var summarizing: Buddy?
     var problem: String?
+    /// Result of Check for Updates when there's nothing to install.
+    var notice: String?
+
+    func checkForUpdates() {
+        Task {
+            let u = Updater.shared
+            if let v = await u.check() {
+                if !u.isInstalledCopy { notice = "SIM \(v) is available. This copy isn't in Applications, so update it with the install line." }
+            } else {
+                notice = "SIM \(u.current) is the latest version."
+            }
+        }
+    }
     /// Open Merge Chats sheet, with the chats ticked when it opened.
     var merging: MergeRequest?
 
@@ -86,6 +99,7 @@ struct BuddyListView: View {
             LogoBanner(status: !state.summarizing.isEmpty ? "Writing a summary…" : nil)
             list
             if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
+            if Updater.shared.isInstalledCopy, let version = Updater.shared.available { UpdateNote(version: version) }
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
@@ -151,6 +165,7 @@ struct BuddyListView: View {
             Text("Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
         }
         .sheet(item: $ui.merging) { MergeSheet(preselected: $0.preselected) }
+        .alert(ui.notice ?? "", isPresented: isSet($ui.notice)) { Button("OK", role: .cancel) {} }
         .alert("Can't Delete", isPresented: isSet($ui.problem)) {
             Button("OK", role: .cancel) {}
         } message: { Text(ui.problem ?? "") }
@@ -209,6 +224,7 @@ struct BuddyListView: View {
             .fixedSize()
             Menu {
                 Button("Connections…") { openWindow(id: "connections") }
+                Button("Check for Updates…") { ui.checkForUpdates() }
                 Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },
                                                             set: { skipDeleteConfirm = !$0 }))
                 Divider()
@@ -382,6 +398,44 @@ struct PhoneNote: View {
             HStack(spacing: 12) {
                 Button("Set Up…") { phone.setUp() }
                 Button("Try Again") { phone.retry() }
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 6)
+    }
+}
+
+/// A newer SIM is out: Update installs it and restarts, What's New opens the release page.
+struct UpdateNote: View {
+    let version: String
+
+    var body: some View {
+        let updater = Updater.shared
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("SIM \(version) is available", systemImage: "arrow.down.circle")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 4)
+                Button { updater.dismiss() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Remind me next time")
+            }
+            Text(updater.problem ?? "SIM restarts to update; open chats come back.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Button(updater.working ? "Downloading…" : "Update") { updater.update() }
+                    .disabled(updater.working)
+                if let notes = updater.notesURL {
+                    Button("What's New") { LinkOpener.openNow(notes) }
+                }
             }
             .buttonStyle(.link)
             .font(.caption)

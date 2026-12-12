@@ -282,6 +282,18 @@ struct LiveCLITests {
         #expect(!r.output.isEmpty)
     }
 
+    @Test func downloadsAndVerifiesLatestRelease() async throws {
+        let (data, _) = try await URLSession.shared.data(from: Updater.releaseAPI)
+        let obj = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let version = String(try #require(obj["tag_name"] as? String).dropFirst())
+        let zip = URL(string: "https://github.com/greyski/sim/releases/download/v\(version)/SIM.zip")!
+        let app = try await Updater.download(zip, expecting: version, bundleID: "io.github.greyski.sim")
+        #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/MacOS/SIM").path))
+        await #expect(throws: Updater.UpdateError.self) {
+            _ = try await Updater.download(zip, expecting: "0.0.1", bundleID: "io.github.greyski.sim")
+        }
+    }
+
     @Test func chatAnswersAndStops() async throws {
         var reply: String?
         let link = AgentLink { if case .finished(_, let text) = $0 { reply = text } }
@@ -311,5 +323,35 @@ struct LiveCLITests {
         state.quitting = true
         state.unregister(b)
         #expect(state.openChats.contains(b))
+    }
+}
+
+/// Version comparison and the bundle swap behind in-app updates.
+@Suite struct UpdaterTests {
+    @Test func comparesVersionsNumerically() {
+        #expect(Updater.isNewer("0.3.2", than: "0.3.1"))
+        #expect(Updater.isNewer("0.10.0", than: "0.9.9"))
+        #expect(Updater.isNewer("1.0", than: "0.99.1"))
+        #expect(!Updater.isNewer("0.3.1", than: "0.3.1"))
+        #expect(!Updater.isNewer("0.3.0", than: "0.3.1"))
+    }
+
+    @Test func swapReplacesTheApp() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("swap-\(UUID().uuidString)")
+        let dest = dir.appendingPathComponent("Applications/SIM.app"), app = dir.appendingPathComponent("new/SIM.app")
+        defer { try? fm.removeItem(at: dir) }
+        for (url, text) in [(dest, "old"), (app, "new")] {
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+            try text.write(to: url.appendingPathComponent("v"), atomically: true, encoding: .utf8)
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", Updater.swapScript(pid: 999_999, app: app, dest: dest, reopen: false)]
+        try p.run()
+        p.waitUntilExit()
+        #expect(try String(contentsOf: dest.appendingPathComponent("v"), encoding: .utf8) == "new")
+        #expect(!fm.fileExists(atPath: dest.path + ".old"))
+        #expect(!fm.fileExists(atPath: app.path))
     }
 }

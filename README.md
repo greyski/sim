@@ -58,7 +58,8 @@ In Terminal:
 curl -fsSL https://raw.githubusercontent.com/greyski/sim/main/install.sh | bash
 ```
 
-Run the same line to update. Details, uninstalling and building from source
+SIM updates itself: when a new version is out, the Buddy List offers an
+Update button (or run the same line again). Details, uninstalling and building from source
 are in [INSTALL.md](INSTALL.md).
 
 ## Build

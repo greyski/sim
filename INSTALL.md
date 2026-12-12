@@ -62,7 +62,10 @@ chats don't stop to ask permission before running commands or editing files.
 
 ## Updating
 
-Run the same line again. Chats, groups and names are kept.
+SIM checks for a new version when it opens and once a day. When one is out,
+the Buddy List shows it: click **Update** and SIM restarts on the new version,
+with your open chats reopened. You can also use Setup > Check for Updates…,
+or run the install line again. Chats, groups and names are kept.
 
 ## Uninstalling
 

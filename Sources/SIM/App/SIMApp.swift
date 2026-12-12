@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)   // a write to an exited CLI process should fail, not kill the app
+        Updater.shared.start()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         Task { @MainActor in Auth.shared.check()
@@ -105,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         AgentLink.stopAll()
         AgentCLI.terminateAll()
+        Updater.shared.installIfPending()
     }
 
     func application(_ app: NSApplication, shouldSaveSecureApplicationState coder: NSCoder) -> Bool { false }

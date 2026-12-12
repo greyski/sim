@@ -293,3 +293,23 @@ struct LiveCLITests {
         #expect(!link.isRunning)
     }
 }
+
+/// Open chats are saved as they open and close; quitting keeps the list for next launch.
+@Suite(.serialized) @MainActor struct OpenChatsTests {
+    @Test func savedOnOpenClearedOnCloseKeptOnQuit() {
+        Sandbox.prepare()
+        let state = AppState.shared
+        let a = Sandbox.buddies[0].id, b = Sandbox.buddies[1].id
+        defer { state.quitting = false; state.unregister(a); state.unregister(b) }
+        state.register(a, window: nil)
+        state.register(b, window: nil)
+        state.register(a, window: nil)
+        #expect(state.openChats.suffix(2) == [a, b])
+        #expect(UserDefaults.standard.stringArray(forKey: AppState.openChatsKey)?.suffix(2) == [a, b])
+        state.unregister(a)
+        #expect(!state.openChats.contains(a))
+        state.quitting = true
+        state.unregister(b)
+        #expect(state.openChats.contains(b))
+    }
+}

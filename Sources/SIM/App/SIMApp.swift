@@ -79,6 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// Quitting stops every chat, so confirm while any is working.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = confirmQuit()
+        if reply == .terminateNow { AppState.shared.quitting = true }
+        return reply
+    }
+
+    @MainActor private func confirmQuit() -> NSApplication.TerminateReply {
         let working = AppState.shared.busy.count
         let helpers = AppState.shared.helpersRunning.values.reduce(0, +)
         guard working > 0 || helpers > 0 else { return .terminateNow }

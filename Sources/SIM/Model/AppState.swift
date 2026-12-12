@@ -82,6 +82,7 @@ final class AppState {
                 let titled = s.applyTitles(list)
                 if titled != s.buddies { s.buddies = titled }
                 s.scanning = false
+                s.reopenChats()
             }
         }
     }
@@ -302,6 +303,7 @@ final class AppState {
     func register(_ sessionId: String, window: NSWindow?) {
         if !online.contains(sessionId) { online.insert(sessionId) }
         if let window { windows[sessionId] = WeakWindow(window: window) }
+        if !openChats.contains(sessionId) { openChats.append(sessionId) }
         refresh()
     }
 
@@ -309,6 +311,32 @@ final class AppState {
         if online.contains(sessionId) { online.remove(sessionId) }
         if busy.contains(sessionId) { busy.remove(sessionId) }
         windows[sessionId] = nil
+        if !quitting { openChats.removeAll { $0 == sessionId } }
+    }
+
+    // MARK: Reopening chats
+
+    /// Chats open in SIM, saved as they open and close rather than at quit,
+    /// because a killed or crashed app gets no quit callback.
+    @ObservationIgnored private(set) var openChats: [String] =
+        UserDefaults.standard.stringArray(forKey: AppState.openChatsKey) ?? [] {
+        didSet { UserDefaults.standard.set(openChats, forKey: AppState.openChatsKey) }
+    }
+    nonisolated static let openChatsKey = "openChats"
+
+    /// Set on quit so the windows closing on the way out stay on the list.
+    @ObservationIgnored var quitting = false
+    @ObservationIgnored private var reopened = false
+
+    /// Reopens last run's chats, once, after the first scan so each window
+    /// finds its buddy (title, folder, history).
+    private func reopenChats() {
+        guard !reopened, Paths.sandbox == nil else { return }
+        reopened = true
+        let ids = openChats.filter { byId[$0] != nil }
+        openChats = ids
+        Log.info("reopening \(ids.count) chats")
+        for id in ids where !online.contains(id) { IMWindows.show(IMRef(key: id)) }
     }
 
     func setBusy(_ sessionId: String, _ on: Bool) {

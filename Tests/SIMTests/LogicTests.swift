@@ -377,3 +377,33 @@ struct LiveCLITests {
         #expect(!fm.fileExists(atPath: app.path))
     }
 }
+
+/// Work steps show while a reply is on its way, then give way to it.
+@Suite struct StepLineTests {
+    private func assistant(_ blocks: String) -> String {
+        #"{"type":"assistant","message":{"role":"assistant","content":["# + blocks + "]}}"
+    }
+    private let tool = #"{"type":"tool_use","name":"Bash","input":{"command":"ls","description":"List files"}}"#
+    private let text = #"{"type":"text","text":"Done."}"#
+
+    @Test func replyReplacesStepsBeforeIt() throws {
+        var lines = [ChatLine(kind: .me, text: "Go")]
+        for raw in [assistant(tool), assistant(tool)] {
+            let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            ChatLine.add(Transcript.assistantLines(obj), to: &lines)
+        }
+        #expect(lines.map(\.kind) == [.me, .step, .step])
+        let reply = try #require(try JSONSerialization.jsonObject(with: Data(assistant(text).utf8)) as? [String: Any])
+        ChatLine.add(Transcript.assistantLines(reply), to: &lines)
+        #expect(lines.map(\.kind) == [.me, .agent])
+    }
+
+    @Test func historyKeepsOnlyUnansweredSteps() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let records = [#"{"type":"user","message":{"role":"user","content":"Go"}}"#,
+                       assistant(tool), assistant(text + "," + tool), assistant(tool)]
+        try (records.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        #expect(Transcript.load(url).map(\.kind) == [.me, .agent, .step, .step])
+    }
+}

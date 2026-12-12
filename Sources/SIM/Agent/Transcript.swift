@@ -5,7 +5,8 @@ import SwiftUI
 /// One line in an IM window. Markdown and choices are parsed once at init,
 /// never during view updates.
 struct ChatLine: Identifiable, Equatable {
-    enum Kind { case me, agent, system, error }
+    /// `step` is a tool call in progress; it stays only until the next reply text.
+    enum Kind { case me, agent, system, step, error }
     let id = UUID()
     let kind: Kind
     let text: String
@@ -27,13 +28,23 @@ struct ChatLine: Identifiable, Equatable {
             let parts = Choices.split(text)
             choices = parts.choices
             rendered = parts.body.isEmpty ? nil : ChatLine.markdown(parts.body)
-        case .system, .error:
+        case .system, .step, .error:
             rendered = nil
             choices = nil
         }
     }
 
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
+
+    /// Appends lines, letting a reply replace the work steps that led up to it.
+    static func add(_ new: [ChatLine], to lines: inout [ChatLine]) {
+        for l in new {
+            if l.kind == .agent {
+                while lines.last?.kind == .step { lines.removeLast() }
+            }
+            lines.append(l)
+        }
+    }
 
     /// Inline Markdown plus pipe tables; the view applies fonts.
     static func markdown(_ body: String) -> AttributedString {
@@ -173,7 +184,7 @@ enum Transcript {
                                                             : ChatLine(kind: .me, text: t))
                 }
             case "assistant":
-                lines += assistantLines(obj)
+                ChatLine.add(assistantLines(obj), to: &lines)
             default: break
             }
         }
@@ -209,7 +220,7 @@ enum Transcript {
                 let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { out.append(ChatLine(kind: .agent, text: t)) }
             case "tool_use":
-                out.append(ChatLine(kind: .system,
+                out.append(ChatLine(kind: .step,
                                     text: toolSummary(b["name"] as? String ?? "tool",
                                                       b["input"] as? [String: Any] ?? [:])))
             default: break

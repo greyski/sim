@@ -367,7 +367,7 @@ private struct LineView: View, Equatable {
                 }
                 if let c = line.choices { ChoiceCard(choices: c, answered: answered, chat: chat) }
             }
-        case .system:
+        case .system, .step:
             Text(line.text)
                 .font(.callout)
                 .foregroundStyle(.secondary)

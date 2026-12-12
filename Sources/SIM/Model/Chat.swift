@@ -346,8 +346,7 @@ final class Chat {
                 AppState.shared.setBusy(sid, busy)
             }
         case .assistant(let obj):
-            let new = Transcript.assistantLines(obj)
-            lines += new
+            ChatLine.add(Transcript.assistantLines(obj), to: &lines)
         case .finished(let isError, let text):
             if interrupting > 0 {
                 interrupting -= 1

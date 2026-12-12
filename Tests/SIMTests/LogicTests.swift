@@ -295,14 +295,25 @@ struct LiveCLITests {
     }
 
     @Test func chatAnswersAndStops() async throws {
-        var reply: String?
-        let link = AgentLink { if case .finished(_, let text) = $0 { reply = text } }
+        var reply: String?, sessionId: String?
+        let link = AgentLink {
+            if case .finished(_, let text) = $0 { reply = text }
+            if case .started(let sid) = $0 { sessionId = sid }
+        }
         try link.start(cwd: FileManager.default.temporaryDirectory, resume: nil)
         link.send("Reply with just the word: pong")
         for _ in 0..<120 where reply == nil { try await Task.sleep(for: .milliseconds(500)) }
         #expect(reply?.lowercased().contains("pong") == true)
         link.stop()
         #expect(!link.isRunning)
+        // Don't leave a "pong" chat in the Buddy List.
+        if let sessionId {
+            let projects = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+            for dir in (try? FileManager.default.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? [] {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(sessionId + ".jsonl"))
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(sessionId))
+            }
+        }
     }
 }
 

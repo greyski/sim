@@ -35,7 +35,7 @@ struct IMView: View {
     }
 }
 
-/// Shown while the chat is open in a terminal, with Move Here to carry it on in SIM.
+/// Shown while the chat is open elsewhere (usually a terminal), with Move Here to carry it on in SIM.
 struct ElsewhereNote: View {
     let chat: Chat
     @State private var confirming = false
@@ -46,7 +46,7 @@ struct ElsewhereNote: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "terminal")
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(chat.screenName) is open in a terminal.").font(.callout.weight(.semibold))
+                Text("\(chat.screenName) is open somewhere else, like a terminal.").font(.callout.weight(.semibold))
                 Text(problem ?? "Move it here to keep chatting in SIM.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -71,7 +71,7 @@ struct ElsewhereNote: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The chat closes in the terminal and carries on here. If it's busy there, SIM waits for you to try again.")
+            Text("The chat closes where it's open now and carries on here. If it's busy there, try again when it's done.")
         }
     }
 }

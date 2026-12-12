@@ -214,13 +214,13 @@ final class Chat {
             connect()
             return nil
         }
-        guard other.idle else { return "It's still working in the terminal. Try again when it's done." }
+        guard other.idle else { return "It's still working there. Try again when it's done." }
         kill(other.pid, SIGTERM)
         // Wait for it to exit so two apps never write the same chat.
         for _ in 0..<50 where kill(other.pid, 0) == 0 {
             try? await Task.sleep(for: .milliseconds(100))
         }
-        guard kill(other.pid, 0) != 0 else { return "The terminal session didn't stop. Quit it there instead." }
+        guard kill(other.pid, 0) != 0 else { return "It didn't stop there. Quit it in that window instead." }
         Log.info("moved \(sid) here from pid \(other.pid)")
         if let path = AppState.shared.buddy(sid)?.path {   // it may have moved on since this window loaded
             lines = await Task.detached(priority: .userInitiated) { Transcript.load(path) }.value

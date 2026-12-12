@@ -16,7 +16,7 @@ struct ChatLine: Identifiable, Equatable {
 
     static let myName = Paths.sandbox == nil ? NSUserName() : "Me"
 
-    init(kind: Kind, text: String, tint: Color = .orange) {
+    init(kind: Kind, text: String) {
         self.kind = kind
         self.text = text
         switch kind {
@@ -160,7 +160,7 @@ struct ChatLine: Identifiable, Equatable {
 /// Turns the CLI's JSON entries (saved .jsonl or live stream-json) into
 /// `ChatLine`s, skipping helper-agent and meta entries.
 enum Transcript {
-    static func load(_ url: URL, tint: Color = .orange) -> [ChatLine] {
+    static func load(_ url: URL) -> [ChatLine] {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         var lines: [ChatLine] = []
         for raw in data.split(separator: UInt8(ascii: "\n")) {
@@ -173,7 +173,7 @@ enum Transcript {
                                                             : ChatLine(kind: .me, text: t))
                 }
             case "assistant":
-                lines += assistantLines(obj, tint: tint)
+                lines += assistantLines(obj)
             default: break
             }
         }
@@ -199,7 +199,7 @@ enum Transcript {
         return text.isEmpty ? nil : text
     }
 
-    static func assistantLines(_ obj: [String: Any], tint: Color = .orange) -> [ChatLine] {
+    static func assistantLines(_ obj: [String: Any]) -> [ChatLine] {
         guard let msg = obj["message"] as? [String: Any],
               let blocks = msg["content"] as? [[String: Any]] else { return [] }
         var out: [ChatLine] = []
@@ -207,7 +207,7 @@ enum Transcript {
             switch b["type"] as? String {
             case "text":
                 let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.isEmpty { out.append(ChatLine(kind: .agent, text: t, tint: tint)) }
+                if !t.isEmpty { out.append(ChatLine(kind: .agent, text: t)) }
             case "tool_use":
                 out.append(ChatLine(kind: .system,
                                     text: toolSummary(b["name"] as? String ?? "tool",

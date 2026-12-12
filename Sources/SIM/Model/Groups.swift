@@ -8,8 +8,6 @@ struct GroupStore: Codable {
     var groups: [String] = [GroupStore.fallback]
     /// Session id to group name.
     var assign: [String: String] = [:]
-    /// Left over from when SIM also sorted chats automatically.
-    var manual: Set<String> = []
 
     private static let url = Paths.appSupport.appendingPathComponent("groups.json")
 

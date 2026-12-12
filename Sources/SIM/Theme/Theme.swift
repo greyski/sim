@@ -35,7 +35,6 @@ enum Theme {
     /// The app's own orange text.
     static let brandText = Color(light: 0xB95232, dark: 0xF0A68C)
     static let accent = orange
-    static var chatFont: Font { c ? Classic.chatFont : .body }
 
 }
 

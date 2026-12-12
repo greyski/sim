@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Runs the agent CLI through a login shell. The usual install folders are
 /// appended to PATH because Dock-launched apps get launchd's bare PATH and
@@ -20,10 +21,60 @@ enum AgentCLI {
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = ["-lc", "exec claude \(quotedArgs)"]
         p.environment = environment
+        spawned.withLockUnchecked { $0.add(p) }
         return p
+    }
+
+    /// Every process made here, so quitting can stop them all.
+    private nonisolated static let spawned = OSAllocatedUnfairLock(uncheckedState: NSHashTable<Process>.weakObjects())
+
+    /// Call at quit.
+    nonisolated static func terminateAll() {
+        spawned.withLockUnchecked { table in for p in table.allObjects where p.isRunning { p.terminate() } }
+    }
+
+    /// Runs the CLI to completion and returns its exit status and stdout
+    /// (plus stderr when `mergeStderr`). Stopped after `timeout` seconds.
+    nonisolated static func run(_ quotedArgs: String, input: Data? = nil, mergeStderr: Bool = false,
+                                cwd: URL? = nil, extraEnv: [String: String] = [:],
+                                timeout: TimeInterval) async -> (status: Int32, output: Data) {
+        let p = process(quotedArgs)
+        for (k, v) in extraEnv { p.environment?[k] = v }
+        if let cwd { p.currentDirectoryURL = cwd }
+        let out = Pipe(), inPipe = Pipe()
+        p.standardOutput = out
+        p.standardError = mergeStderr ? out : FileHandle.nullDevice
+        p.standardInput = input == nil ? FileHandle.nullDevice : inPipe
+        do { try p.run() } catch { return (127, Data()) }
+        let box = ProcessBox(p)
+        if let input {
+            let h = inPipe.fileHandleForWriting
+            DispatchQueue.global().async {
+                try? h.write(contentsOf: input)
+                try? h.close()
+            }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if box.process.isRunning { box.process.terminate() }
+        }
+        return await withCheckedContinuation { cont in
+            DispatchQueue.global().async {
+                // One reader to the end of the stream keeps the pipe drained.
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                box.process.waitUntilExit()
+                cont.resume(returning: (box.process.terminationStatus, data))
+            }
+        }
     }
 
     nonisolated static func quote(_ args: [String]) -> String {
         args.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
     }
+}
+
+/// Lets a `Process` cross into background closures; only `isRunning`,
+/// `terminate` and `waitUntilExit` are used there, which are thread-safe.
+private final class ProcessBox: @unchecked Sendable {
+    let process: Process
+    init(_ process: Process) { self.process = process }
 }

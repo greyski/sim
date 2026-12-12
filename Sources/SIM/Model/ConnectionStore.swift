@@ -19,6 +19,8 @@ final class ConnectionStore {
     private(set) var disabled: Set<String>
 
     @ObservationIgnored private var probe: AgentLink?
+    /// The status process runs only while the Connections window is open.
+    @ObservationIgnored var windowOpen = false
 
     private static let key = "disabledConnections"
 
@@ -34,6 +36,7 @@ final class ConnectionStore {
         loading = true
         defer { loading = false }
         if probe?.isRunning != true {
+            guard windowOpen else { return }
             let link = AgentLink { _ in }
             do {
                 try link.start(cwd: FileManager.default.homeDirectoryForCurrentUser, resume: nil)
@@ -68,6 +71,7 @@ final class ConnectionStore {
     #endif
 
     func stop() {
+        windowOpen = false
         probe?.stop()
         probe = nil
     }
@@ -155,21 +159,8 @@ final class ConnectionStore {
 
     /// Runs the CLI; output is stdout and stderr combined.
     private static func cli(_ args: [String]) async -> (output: String, status: Int32) {
-        await withCheckedContinuation { cont in
-            let p = AgentCLI.process(AgentCLI.quote(args))
-            p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
-            let pipe = Pipe()
-            p.standardOutput = pipe
-            p.standardError = pipe
-            p.standardInput = FileHandle.nullDevice
-            let out = DataBox()
-            pipe.fileHandleForReading.readabilityHandler = { h in out.append(h.availableData) }
-            p.terminationHandler = { proc in
-                pipe.fileHandleForReading.readabilityHandler = nil
-                out.append(pipe.fileHandleForReading.readDataToEndOfFile())
-                cont.resume(returning: (String(decoding: out.value, as: UTF8.self), proc.terminationStatus))
-            }
-            do { try p.run() } catch { cont.resume(returning: (error.localizedDescription, -1)) }
-        }
+        let r = await AgentCLI.run(AgentCLI.quote(args), mergeStderr: true,
+                                   cwd: FileManager.default.homeDirectoryForCurrentUser, timeout: 120)
+        return (String(decoding: r.output, as: UTF8.self), r.status)
     }
 }

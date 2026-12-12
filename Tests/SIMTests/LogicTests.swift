@@ -263,3 +263,33 @@ import Testing
         #expect(p.isRunning)
     }
 }
+
+/// Sign-in status still parses when a shell profile prints around the JSON.
+@Suite struct AuthStatusTests {
+    @Test func skipsShellNoise() {
+        let out = "Welcome back!\n{\n  \"loggedIn\": true,\n  \"email\": \"me@example.com\"\n}\n"
+        #expect(Auth.jsonObject(in: out)?["loggedIn"] as? Bool == true)
+        #expect(Auth.jsonObject(in: "command not found") == nil)
+    }
+}
+
+/// Talks to the real CLI. Opt in with `SIM_LIVE=1 swift test --filter LiveCLITests`.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["SIM_LIVE"] == "1")) @MainActor
+struct LiveCLITests {
+    @Test func oneOffCallReturns() async {
+        let r = await AgentCLI.run("--version", timeout: 30)
+        #expect(r.status == 0)
+        #expect(!r.output.isEmpty)
+    }
+
+    @Test func chatAnswersAndStops() async throws {
+        var reply: String?
+        let link = AgentLink { if case .finished(_, let text) = $0 { reply = text } }
+        try link.start(cwd: FileManager.default.temporaryDirectory, resume: nil)
+        link.send("Reply with just the word: pong")
+        for _ in 0..<120 where reply == nil { try await Task.sleep(for: .milliseconds(500)) }
+        #expect(reply?.lowercased().contains("pong") == true)
+        link.stop()
+        #expect(!link.isRunning)
+    }
+}

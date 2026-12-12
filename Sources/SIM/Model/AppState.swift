@@ -156,13 +156,11 @@ final class AppState {
         gs.save()
     }
 
-    /// A manual move; the buddy is never auto-sorted again.
     func move(_ id: String, to group: String) {
         guard byId[id] != nil else { return }   // drops may carry arbitrary text
         var gs = groups
         gs.ensure(group)
         gs.assign[id] = group
-        gs.manual.insert(id)
         commit(gs)
     }
 
@@ -192,7 +190,6 @@ final class AppState {
         gs.groups.removeAll { $0 == name }
         for (id, g) in gs.assign where g == name {
             gs.assign[id] = GroupStore.fallback
-            gs.manual.insert(id)
         }
         commit(gs)
     }
@@ -281,7 +278,6 @@ final class AppState {
         Titles.save(titles)
         var gs = groups
         gs.assign[b.id] = nil
-        gs.manual.remove(b.id)
         commit(gs)
         buddies.removeAll { $0.id == b.id }
         Log.info("deleted \(b.id) permanently=\(permanently)")

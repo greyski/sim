@@ -45,7 +45,10 @@ final class Merger {
             }
             chat.send(Merger.catchUp(briefs), display: Merger.shown(count: briefs.count, titles: briefs.map(\.title)))
             // Trash the others only once the kept buddy has the briefings.
-            _ = await Merger.wait(seconds: 300, until: { !chat.busy })
+            let answered = await Merger.wait(seconds: 300, until: { !chat.busy })
+            guard answered, chat.lines.last?.kind != .error else {
+                return "\(name) didn't confirm the catch-up, so the other chats were kept."
+            }
         }
 
         step = "Moving the old chats to the Trash…"

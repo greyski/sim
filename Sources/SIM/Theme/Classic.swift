@@ -41,5 +41,4 @@ final class Classic {
     /// Solid title-bar blue.
     static let xpBlue = Color(hex: 0x0A5FD8)
     /// Message text font.
-    static let chatFont = Font.custom("Times New Roman", size: 15)
 }

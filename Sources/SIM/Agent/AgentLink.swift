@@ -49,6 +49,10 @@ final class AgentLink {
 
     private var process: Process?
     private var stdin: FileHandle?
+    /// Bumped on every start and stop so output from an old process is ignored.
+    private var generation = 0
+    /// Writes happen off the main thread: a large message must not block the UI.
+    private let writer = DispatchQueue(label: "sim.agent.stdin")
     private var buffer = Data()
     private var stderrTail = ""
     /// A helper whose turn has ended still counts as running while
@@ -72,7 +76,13 @@ final class AgentLink {
     /// `name` becomes the session name other sessions see and message it by.
     func start(cwd: URL, resume sessionId: String?, name: String? = nil) throws {
         stop()
+        buffer = Data()
+        stderrTail = ""
+        agentNames = [:]
+        parentTask = [:]
         sentIds = []
+        generation += 1
+        let gen = generation
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
                     "--verbose", "--replay-user-messages", "--dangerously-skip-permissions", "--chrome",
                     "--disallowed-tools", "AskUserQuestion",
@@ -90,23 +100,31 @@ final class AgentLink {
         outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             guard !d.isEmpty else { return }
-            Task { @MainActor in self?.consume(d) }
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                self.consume(d)
+            }
         }
         errPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             guard !d.isEmpty else { return }
             Task { @MainActor in
-                guard let self else { return }
-                self.stderrTail = String((self.stderrTail + String(decoding: d, as: UTF8.self)).suffix(2000))
+                guard let self, self.generation == gen else { return }
+                self.appendStderr(d)
             }
         }
         p.terminationHandler = { [weak self] proc in
             outPipe.fileHandleForReading.readabilityHandler = nil
             errPipe.fileHandleForReading.readabilityHandler = nil
+            // Whatever was still in the pipes, e.g. the error text before a crash.
+            let restOut = outPipe.fileHandleForReading.readDataToEndOfFile()
+            let restErr = errPipe.fileHandleForReading.readDataToEndOfFile()
             let pid = proc.processIdentifier, status = proc.terminationStatus
             Task { @MainActor in
                 AgentLink.ownPids.remove(pid)
-                guard let self, self.process?.processIdentifier == pid else { return }
+                guard let self, self.generation == gen, self.process?.processIdentifier == pid else { return }
+                self.consume(restOut)
+                self.appendStderr(restErr)
                 self.process = nil
                 self.stdin = nil
                 self.failPending("The agent stopped.")
@@ -127,7 +145,7 @@ final class AgentLink {
         sentIds.insert(id)
         let msg: [String: Any] = ["type": "user", "uuid": id, "message": ["role": "user", "content": content]]
         guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return id }
-        stdin?.write(data + Data("\n".utf8))
+        writeLine(data)
         return id
     }
 
@@ -160,7 +178,18 @@ final class AgentLink {
     private func write(control request: [String: Any], id: String) {
         let req: [String: Any] = ["type": "control_request", "request_id": id, "request": request]
         guard let data = try? JSONSerialization.data(withJSONObject: req) else { return }
-        stdin?.write(data + Data("\n".utf8))
+        writeLine(data)
+    }
+
+    /// Throws rather than crashing if the process has gone (SIGPIPE is ignored app-wide).
+    private func writeLine(_ data: Data) {
+        guard let handle = stdin else { return }
+        writer.async { try? handle.write(contentsOf: data + Data("\n".utf8)) }
+    }
+
+    private func appendStderr(_ d: Data) {
+        guard !d.isEmpty else { return }
+        stderrTail = String((stderrTail + String(decoding: d, as: UTF8.self)).suffix(2000))
     }
 
     private func failPending(_ message: String) {
@@ -171,6 +200,7 @@ final class AgentLink {
 
     func stop() {
         guard let p = process else { return }
+        generation += 1
         process = nil
         stdin = nil
         failPending("The agent stopped.")

@@ -29,7 +29,7 @@ struct IMView: View {
         .background(WindowChrome(kind: .im(chat.tint), classic: classic) { chat.attach($0) })
         .task {
             await chat.load()
-            chat.connect()
+            if !Task.isCancelled { chat.connect() }
         }
         .onDisappear { chat.close() }
     }

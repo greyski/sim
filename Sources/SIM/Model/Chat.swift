@@ -61,12 +61,10 @@ final class Chat {
     /// Spinner word for the current reply.
     var verb = "Thinking"
     @ObservationIgnored let tint: Tint
-    /// Started in this window, not reopened from the Buddy List.
-    let isNew: Bool
+
 
     init(ref: IMRef) {
         sessionId = ref.sessionId
-        isNew = ref.sessionId == nil
         let b = ref.sessionId.flatMap { AppState.shared.buddy($0) }
         title = b?.title ?? "Buddy #\(ref.number ?? 1)"
         cwd = Chat.workingFolder(b?.cwd)
@@ -115,12 +113,12 @@ final class Chat {
         historyPath = nil
         loading = true
         let t0 = Date()
-        let history = await Task.detached(priority: .userInitiated) { [tint = tint.color] in Transcript.load(path, tint: tint) }.value
+        let history = await Task.detached(priority: .userInitiated) { Transcript.load(path) }.value
         Log.info("history: \(history.count) lines parsed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         loading = false
         lines = history
         if let sid = sessionId, screenName == Chat.defaultScreenName, let t = AppState.shared.buddy(sid)?.title {
-            if let n = await ScreenNames.make(for: sid, topic: t) { screenName = n }
+            Task { if let n = await ScreenNames.make(for: sid, topic: t) { self.screenName = n } }
         }
     }
 
@@ -194,7 +192,7 @@ final class Chat {
     /// Starts the agent when the window opens so every open chat is reachable
     /// from the phone.
     func connect() {
-        guard Paths.sandbox == nil, !link.isRunning else { return }
+        guard Paths.sandbox == nil, !closed, !link.isRunning else { return }
         if let sid = sessionId, AppState.shared.runningElsewhere(sid) {
             openElsewhere = true
             return
@@ -202,6 +200,8 @@ final class Chat {
         openElsewhere = false
         if let problem = startIfNeeded() { Log.info("connect: \(problem)") }
     }
+
+    @ObservationIgnored private var closed = false
 
     /// True while this chat is open in another app, such as a terminal.
     private(set) var openElsewhere = false
@@ -223,7 +223,7 @@ final class Chat {
         guard kill(other.pid, 0) != 0 else { return "The terminal session didn't stop. Quit it there instead." }
         Log.info("moved \(sid) here from pid \(other.pid)")
         if let path = AppState.shared.buddy(sid)?.path {   // it may have moved on since this window loaded
-            lines = await Task.detached(priority: .userInitiated) { [tint = tint.color] in Transcript.load(path, tint: tint) }.value
+            lines = await Task.detached(priority: .userInitiated) { Transcript.load(path) }.value
         }
         connect()
         return nil
@@ -259,7 +259,8 @@ final class Chat {
         var blocks: [[String: Any]] = [["type": "text", "text": text]]
         for f in files {
             guard let mime = kinds[f.pathExtension.lowercased()],
-                  let d = try? Data(contentsOf: f), d.count <= 5_000_000 else { continue }
+                  let size = try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 5_000_000,
+                  let d = try? Data(contentsOf: f) else { continue }
             blocks.append(["type": "image",
                            "source": ["type": "base64", "media_type": mime, "data": d.base64EncodedString()]])
         }
@@ -276,6 +277,7 @@ final class Chat {
     }
 
     func close() {
+        closed = true
         helpers = []
         backgroundTasks = 0
         Log.info("IM closed \(sessionId ?? "new")")
@@ -344,7 +346,7 @@ final class Chat {
                 AppState.shared.setBusy(sid, busy)
             }
         case .assistant(let obj):
-            let new = Transcript.assistantLines(obj, tint: tint.color)
+            let new = Transcript.assistantLines(obj)
             lines += new
         case .finished(let isError, let text):
             if interrupting > 0 {

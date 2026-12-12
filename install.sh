@@ -13,7 +13,11 @@ major=$(sw_vers -productVersion | cut -d. -f1)
 
 if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ] \
    && [ ! -x /opt/homebrew/bin/claude ] && [ ! -x /usr/local/bin/claude ]; then
-  echo "Note: the 'claude' command-line tool wasn't found. SIM needs it; install it, then sign in from SIM."
+  echo
+  echo "Heads up: Claude Code isn't installed (the 'claude' command wasn't found)."
+  echo "SIM needs it. Install it from https://claude.com/claude-code, then open SIM;"
+  echo "it will walk you through signing in."
+  echo
 fi
 
 DEST=/Applications

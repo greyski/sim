@@ -29,10 +29,9 @@ final class Auth {
     func check() {
         Task {
             let out = await Self.run(["auth", "status"])
-            guard let data = out.output.data(using: .utf8),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            guard let obj = Self.jsonObject(in: out.output) else {
                 self.state = .signedOut
-                self.message = out.status == 127 ? "The agent command-line tool isn't installed." : nil
+                self.message = out.status == 127 ? "The `claude` command-line tool isn't installed, or SIM can't find it." : nil
                 return
             }
             if obj["loggedIn"] as? Bool == true {
@@ -78,9 +77,10 @@ final class Auth {
         }
         p.terminationHandler = { [weak self] proc in
             pipe.fileHandleForReading.readabilityHandler = nil
-            let status = proc.terminationStatus
+            let status = proc.terminationStatus, pid = proc.processIdentifier
             Task { @MainActor in
-                guard let self else { return }
+                // A cancelled sign-on must not reset a newer one.
+                guard let self, self.loginProcess?.processIdentifier == pid else { return }
                 self.loginProcess = nil
                 Log.info("auth login exited \(status)")
                 if status != 0 {
@@ -128,6 +128,13 @@ final class Auth {
         }
     }
 
+    /// The JSON object in `output`, skipping anything a shell profile printed around it.
+    nonisolated static func jsonObject(in output: String) -> [String: Any]? {
+        guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
+              let data = String(output[start...end]).data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
     // MARK: - Process helpers
 
     private static func process(_ args: [String]) -> Process {
@@ -136,17 +143,7 @@ final class Auth {
 
     /// Status 127 if the CLI can't start, matching the shell's not-found code.
     private static func run(_ args: [String]) async -> (status: Int32, output: String) {
-        await withCheckedContinuation { cont in
-            let p = process(args)
-            let pipe = Pipe()
-            p.standardOutput = pipe
-            p.standardError = FileHandle.nullDevice
-            p.standardInput = FileHandle.nullDevice
-            p.terminationHandler = { proc in
-                let d = pipe.fileHandleForReading.readDataToEndOfFile()
-                cont.resume(returning: (proc.terminationStatus, String(decoding: d, as: UTF8.self)))
-            }
-            do { try p.run() } catch { cont.resume(returning: (127, "")) }
-        }
+        let r = await AgentCLI.run(AgentCLI.quote(args), timeout: 30)
+        return (r.status, String(decoding: r.output, as: UTF8.self))
     }
 }

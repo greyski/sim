@@ -50,7 +50,10 @@ struct ConnectionsView: View {
         .navigationTitle("Connections")
         .background(WindowChrome(kind: .signOn, classic: Classic.shared.on))
         .sheet(isPresented: $adding) { AddConnectionSheet(store: store) }
-        .task { await store.refresh() }
+        .task {
+            store.windowOpen = true
+            await store.refresh()
+        }
         .onDisappear { store.stop() }
     }
 }

@@ -4,10 +4,11 @@ import Foundation
 ///
 /// The real list exists only inside the CLI binary, so it's scraped from
 /// there; `fallback` is used until then or if that fails.
+@MainActor
 enum SpinnerVerbs {
     private static let fallback = ["Befuddling", "Booping", "Clauding", "Cogitating", "Noodling",
                                    "Percolating", "Pondering", "Schlepping", "Vibing", "Whatchamacalliting"]
-    nonisolated(unsafe) private static var words = fallback
+    private static var words = fallback
 
     static func random() -> String { words.randomElement() ?? "Thinking" }
 
@@ -20,7 +21,7 @@ enum SpinnerVerbs {
         }
     }
 
-    private static func fromBinary() -> [String]? {
+    nonisolated private static func fromBinary() -> [String]? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [home + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
         guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }),

@@ -9,13 +9,18 @@ import SwiftUI
 @MainActor
 enum IMWindows {
     private static var open: Set<NSWindow> = []
+    private static var closeObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
 
     static func show(_ ref: IMRef) {
         if let sid = ref.sessionId, AppState.shared.focus(sid) { return }
         let w = window(IMView(ref: ref))
         open.insert(w)
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+        let id = ObjectIdentifier(w)
+        closeObservers[id] = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
             MainActor.assumeIsolated {
+                // Removing the observer releases this closure, and with it the window.
+                if let token = closeObservers.removeValue(forKey: id) { NotificationCenter.default.removeObserver(token) }
                 w.contentViewController = nil
                 open.remove(w)
             }

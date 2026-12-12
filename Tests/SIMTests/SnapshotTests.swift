@@ -147,3 +147,20 @@ import Testing
         #expect(AppState.shared.members.values.joined().count == Sandbox.buddies.count)
     }
 }
+
+/// A chat window's title is "you : buddy - Instant Message" once it's shown,
+/// and stays that way (SwiftUI must not overwrite it).
+@Suite(.serialized) @MainActor struct IMWindowTitleTests {
+    @Test func titleSurvivesShowing() async throws {
+        Sandbox.prepare()
+        _ = NSApplication.shared
+        // A new chat: it has no session to register, so the Buddy List snapshots aren't affected.
+        let chat = Chat.fixture(IMRef(key: "new:99:title-test"), lines: [ChatLine(kind: .me, text: "Hi")],
+                                screenName: "TitleTester")
+        let w = IMWindows.window(IMView(chat: chat))
+        defer { w.close() }
+        w.orderFront(nil)
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(w.title == IMTitle.text(chat))
+    }
+}

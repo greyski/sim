@@ -18,15 +18,7 @@ enum IMWindows {
 
     static func show(_ ref: IMRef) {
         if let sid = ref.sessionId, AppState.shared.focus(sid) { return }
-        let host = NSHostingController(rootView: IMView(ref: ref))
-        host.sizingOptions = [.minSize]
-        host.sceneBridgingOptions = [.title]
-        let w = NSWindow(contentViewController: host)
-        w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        w.setContentSize(NSSize(width: 560, height: 560))
-        w.isRestorable = false
-        w.isReleasedWhenClosed = false
-        w.tabbingMode = .disallowed
+        let w = window(IMView(ref: ref))
         open.insert(w)
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
             MainActor.assumeIsolated {
@@ -36,5 +28,22 @@ enum IMWindows {
         }
         AppState.shared.place(w)
         w.makeKeyAndOrderFront(nil)
+    }
+
+    /// A chat window hosting `view`, not yet shown.
+    static func window(_ view: IMView) -> NSWindow {
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = [.minSize]
+        host.sceneBridgingOptions = [.title]
+        let w = NSWindow(contentViewController: host)
+        // A window made this way ties its title to the controller's, which is
+        // nil ("Untitled"); SIM sets the title itself (IMTitle, Chat.attach).
+        w.unbind(.title)
+        w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        w.setContentSize(NSSize(width: 560, height: 560))
+        w.isRestorable = false
+        w.isReleasedWhenClosed = false
+        w.tabbingMode = .disallowed
+        return w
     }
 }

@@ -170,10 +170,12 @@ final class Chat {
     }
 
     func attach(_ window: NSWindow) {
+        // Every time: the first report comes while the window is still being
+        // made, and finishing it resets the title.
+        window.title = IMTitle.text(self)
         guard self.window !== window else { return }
         self.window = window
         window.isRestorable = false
-        window.title = IMTitle.text(self)
         Log.info("IM attached \(sessionId ?? "new")")
         NSApp.activate()
         if let sessionId { AppState.shared.register(sessionId, window: window) }

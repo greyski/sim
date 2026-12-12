@@ -208,10 +208,10 @@ final class AppState {
 
     /// Live sessions from the CLI's registry. Leftover chat processes from a
     /// previous SIM run are killed, or their sessions would be read-only here.
-    nonisolated static func readLiveRegistry() -> [(sessionId: String, pid: Int32)] {
+    nonisolated static func readLiveRegistry() -> [(sessionId: String, pid: Int32, idle: Bool)] {
         let dir = Paths.agentHome.appendingPathComponent("sessions")
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
-        var out: [(String, Int32)] = []
+        var out: [(String, Int32, Bool)] = []
         for f in files where f.pathExtension == "json" {
             guard let d = try? Data(contentsOf: f),
                   let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -223,15 +223,20 @@ final class AppState {
                 Log.info("stopped leftover SIM chat \(sid) (pid \(pid))")
                 continue
             }
-            out.append((sid, pid))
+            out.append((sid, pid, obj["status"] as? String == "idle"))
         }
         return out
     }
 
-    /// Reads the registry fresh rather than trusting `liveElsewhere`.
-    func runningElsewhere(_ sessionId: String) -> Bool {
-        AppState.readLiveRegistry().contains { $0.sessionId == sessionId && !AgentLink.ownPids.contains($0.pid) }
+    /// The session's process when it's running outside SIM, and whether it's idle.
+    func terminalSession(_ sessionId: String) -> (pid: Int32, idle: Bool)? {
+        AppState.readLiveRegistry()
+            .first { $0.sessionId == sessionId && !AgentLink.ownPids.contains($0.pid) }
+            .map { ($0.pid, $0.idle) }
     }
+
+    /// Reads the registry fresh rather than trusting `liveElsewhere`.
+    func runningElsewhere(_ sessionId: String) -> Bool { terminalSession(sessionId) != nil }
 
     /// Chats being summarized before they're deleted.
     private(set) var summarizing: Set<String> = []

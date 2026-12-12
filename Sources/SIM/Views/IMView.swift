@@ -14,6 +14,7 @@ struct IMView: View {
             TranscriptView(chat: chat)
                 .background(classic ? Classic.white : .clear)
                 .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
+            if chat.openElsewhere { ElsewhereNote(chat: chat) }
             ComposerView(chat: chat)
                 .padding([.horizontal, .bottom], classic ? 0 : 6)
         }
@@ -31,6 +32,47 @@ struct IMView: View {
             chat.connect()
         }
         .onDisappear { chat.close() }
+    }
+}
+
+/// Shown while the chat is open in a terminal, with Move Here to carry it on in SIM.
+struct ElsewhereNote: View {
+    let chat: Chat
+    @State private var confirming = false
+    @State private var moving = false
+    @State private var problem: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "terminal")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(chat.screenName) is open in a terminal.").font(.callout.weight(.semibold))
+                Text(problem ?? "Move it here to keep chatting in SIM.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if moving { ProgressView().controlSize(.small) }
+            Button("Move Here") { confirming = true }
+                .disabled(moving)
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
+        .padding(.horizontal, Classic.shared.on ? 0 : 6)
+        .confirmationDialog("Move \(chat.screenName) into SIM?", isPresented: $confirming) {
+            Button("Move Here") {
+                moving = true
+                Task {
+                    problem = await chat.moveHere()
+                    moving = false
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The chat closes in the terminal and carries on here. If it's busy there, SIM waits for you to try again.")
+        }
     }
 }
 
@@ -181,7 +223,7 @@ private struct ComposerView: View {
     }
 
     private var canSend: Bool {
-        !live &&
+        !live && !chat.openElsewhere &&
             (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty)
     }
 

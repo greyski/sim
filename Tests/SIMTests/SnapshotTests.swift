@@ -40,6 +40,13 @@ import Testing
         try snap(view, size: CGSize(width: 270, height: 150), look: look, name: "phoneNote")
     }
 
+    @Test(arguments: Look.allCases)
+    func elsewhereNote(_ look: Look) throws {
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[3].id), lines: [], screenName: Sandbox.buddies[3].name)
+        let view = ElsewhereNote(chat: chat).padding(.vertical, 8).frame(width: 460).background(Theme.body)
+        try snap(view, size: CGSize(width: 460, height: 90), look: look, name: "elsewhereNote")
+    }
+
     // MARK: IM window
 
     @Test(arguments: Look.allCases)

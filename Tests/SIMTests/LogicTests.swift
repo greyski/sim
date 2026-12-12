@@ -229,3 +229,37 @@ import Testing
         #expect(Merger.shown(Merger.catchUp([("Solo", d, "x")])) == "merged 1 chat into this one: Solo")
     }
 }
+
+/// Move Here stops a chat's idle terminal session, and leaves a busy one alone.
+@Suite(.serialized) @MainActor struct MoveHereTests {
+    private func terminalSession(status: String) throws -> (Process, String) {
+        Sandbox.prepare()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["30"]
+        try p.run()
+        let sid = UUID().uuidString.lowercased()
+        let dir = Paths.agentHome.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let entry: [String: Any] = ["pid": Int(p.processIdentifier), "sessionId": sid, "status": status]
+        try JSONSerialization.data(withJSONObject: entry).write(to: dir.appendingPathComponent("\(p.processIdentifier).json"))
+        return (p, sid)
+    }
+
+    @Test func movesAnIdleSession() async throws {
+        let (p, sid) = try terminalSession(status: "idle")
+        defer { if p.isRunning { p.terminate() } }
+        let chat = Chat.fixture(IMRef(key: sid), lines: [], screenName: "Mover")
+        #expect(AppState.shared.terminalSession(sid)?.idle == true)
+        #expect(await chat.moveHere() == nil)
+        #expect(!p.isRunning)
+    }
+
+    @Test func waitsForABusySession() async throws {
+        let (p, sid) = try terminalSession(status: "busy")
+        defer { p.terminate() }
+        let chat = Chat.fixture(IMRef(key: sid), lines: [], screenName: "Mover")
+        #expect(await chat.moveHere() != nil)
+        #expect(p.isRunning)
+    }
+}

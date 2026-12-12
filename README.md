@@ -14,6 +14,15 @@ conversation opens in its own **IM window**.
   Claude, and your next message picks the chat back up.
 - **Questions as buttons.** When Claude needs you to choose, the options show
   up as buttons you can click.
+- **Merge Chats** (Group > Merge Chats…) folds several chats on one topic
+  into the buddy you keep: the others are summarized into its conversation,
+  then moved to the Trash.
+- **On your phone.** Every open chat shows up in the Claude app's Code tab
+  (Remote Control), under its screen name. Messages you send from the phone
+  appear in the SIM window too.
+- **Chats from the terminal.** Sessions you started in a terminal are in the
+  Buddy List as well. One that's still open there can be moved into SIM with
+  Move Here.
 - **Right-click a buddy** to rename it or delete it. Delete saves a short
   summary of the chat to that project's Claude memory, then moves the
   transcript to the Trash. Delete Permanently skips both.
@@ -35,9 +44,15 @@ stream-json mode, with permissions bypassed, like `claude
 --dangerously-skip-permissions`). It uses your own Claude plan, and its chats
 are the same transcripts `claude --resume` sees.
 
+## Requirements
+
+- macOS 14 Sonoma or later, on Apple silicon or Intel.
+- Claude Code installed (`claude --version` works in Terminal) and a Claude
+  account. Phone access needs Remote Control on that account.
+
 ## Install
 
-macOS 14 or later with Claude Code installed. In Terminal:
+In Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/greyski/sim/main/install.sh | bash

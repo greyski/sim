@@ -168,7 +168,7 @@ final class Chat {
             text = (text.isEmpty ? "" : text + "\n\n") + "Attached:\n" + list
         }
         if let sid = sessionId, !link.isRunning, AppState.shared.runningElsewhere(sid) {
-            lines.append(ChatLine(kind: .error, text: "This chat is running in another window. Quit it there to chat here."))
+            openElsewhere = true
             return
         }
         lines.append(display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text))
@@ -195,8 +195,38 @@ final class Chat {
     /// from the phone.
     func connect() {
         guard Paths.sandbox == nil, !link.isRunning else { return }
-        if let sid = sessionId, AppState.shared.runningElsewhere(sid) { return }
+        if let sid = sessionId, AppState.shared.runningElsewhere(sid) {
+            openElsewhere = true
+            return
+        }
+        openElsewhere = false
         if let problem = startIfNeeded() { Log.info("connect: \(problem)") }
+    }
+
+    /// True while this chat is open in another app, such as a terminal.
+    private(set) var openElsewhere = false
+
+    /// Stops the chat in the terminal, once it's idle, and carries it on here.
+    /// Returns why it couldn't.
+    func moveHere() async -> String? {
+        guard let sid = sessionId else { return nil }
+        guard let other = AppState.shared.terminalSession(sid) else {
+            connect()
+            return nil
+        }
+        guard other.idle else { return "It's still working in the terminal. Try again when it's done." }
+        kill(other.pid, SIGTERM)
+        // Wait for it to exit so two apps never write the same chat.
+        for _ in 0..<50 where kill(other.pid, 0) == 0 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard kill(other.pid, 0) != 0 else { return "The terminal session didn't stop. Quit it there instead." }
+        Log.info("moved \(sid) here from pid \(other.pid)")
+        if let path = AppState.shared.buddy(sid)?.path {   // it may have moved on since this window loaded
+            lines = await Task.detached(priority: .userInitiated) { [tint = tint.color] in Transcript.load(path, tint: tint) }.value
+        }
+        connect()
+        return nil
     }
 
     /// Failures are reported to `PhoneAccess`.

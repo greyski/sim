@@ -63,12 +63,14 @@ are in [INSTALL.md](INSTALL.md).
 
 ## Build
 
-Needs macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
+Needs Swift 6.2 or later (Xcode 26, or its Command Line Tools via
+`xcode-select --install`). The app it builds runs on macOS 14 and later.
 
 ```sh
 scripts/build-app.sh      # -> build/SIM.app (ad-hoc signed; universal with full Xcode)
 scripts/package.sh        # -> build/SIM.zip, the file attached to each release
 swift test                # logic and snapshot tests
+SIM_LIVE=1 swift test --filter LiveCLITests   # also talks to the real CLI
 ```
 
 Run `git config core.hooksPath scripts/hooks` once so every commit runs the

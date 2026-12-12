@@ -72,7 +72,7 @@ Drag `SIM.app` from Applications to the Trash. SIM's own data is in
 
 ## Building from source
 
-Needs the Xcode Command Line Tools (`xcode-select --install`):
+Needs Swift 6.2 or later (Xcode 26 or its Command Line Tools, `xcode-select --install`):
 
 ```sh
 git clone https://github.com/greyski/sim.git

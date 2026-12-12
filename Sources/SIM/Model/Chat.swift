@@ -278,7 +278,6 @@ final class Chat {
         link.stop()
         if let sessionId {
             AppState.shared.unregister(sessionId)
-            if firstPrompt != nil { AppState.shared.pendingTitle.remove(sessionId) }
         }
     }
 
@@ -311,9 +310,7 @@ final class Chat {
     private func nameNewChat(reply: String?) {
         guard let prompt = firstPrompt, let sid = sessionId, !AppState.shared.hasTitle(sid) else { return }
         firstPrompt = nil
-        AppState.shared.pendingTitle.insert(sid)
         Task {
-            defer { AppState.shared.pendingTitle.remove(sid) }
             if let t = await Titles.generate(prompt: prompt, reply: reply ?? "") {
                 AppState.shared.setTitle(sid, to: t)
                 self.title = t
@@ -341,7 +338,6 @@ final class Chat {
                 sessionId = sid
                 Tints.keep(tint, for: sid)
                 if screenName != Chat.defaultScreenName { ScreenNames.keep(screenName, for: sid) }
-                AppState.shared.pendingTitle.insert(sid)
                 AppState.shared.register(sid, window: window)
                 AppState.shared.setBusy(sid, busy)
             }

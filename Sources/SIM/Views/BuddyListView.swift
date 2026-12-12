@@ -95,8 +95,7 @@ struct BuddyListView: View {
     var body: some View {
         @Bindable var ui = ui
         VStack(spacing: 0) {
-            LogoBanner(status: state.sorting ? "Sorting your buddies…"
-                       : !state.summarizing.isEmpty ? "Writing a summary…" : nil)
+            LogoBanner(status: !state.summarizing.isEmpty ? "Writing a summary…" : nil)
             list
             if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
             bottomBar

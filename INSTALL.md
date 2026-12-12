@@ -33,8 +33,8 @@ To keep it in the Dock: right-click its Dock icon > Options > Keep in Dock.
 
 - If Claude Code isn't signed in, SIM shows a **Sign On** window. Sign On
   finishes in the browser.
-- The Buddy List fills with your past chats. They're sorted into groups and
-  given screen names in the background, which takes a minute the first time.
+- The Buddy List fills with your past chats. They're given screen names in
+  the background, which takes a minute the first time.
 - New chats start in `~/claude` if that folder exists, otherwise in your home
   folder.
 

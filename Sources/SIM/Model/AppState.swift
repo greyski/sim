@@ -27,7 +27,6 @@ final class AppState {
     /// Sessions with a reply in progress.
     private(set) var busy: Set<String> = [] { didSet { syncPresence() } }
     private(set) var groups = GroupStore.load() { didSet { regroup() } }
-    private(set) var sorting = false
     /// Sessions running outside SIM (a terminal, another app): read-only here.
     private(set) var liveElsewhere: Set<String> = [] { didSet { regroup(); syncPresence() } }
     /// Buddies per group, online ones first, then most recent.
@@ -43,9 +42,6 @@ final class AppState {
     @ObservationIgnored weak var buddyWindow: NSWindow?
     /// Opens the Connections window; set by the Buddy List, which can open scenes.
     @ObservationIgnored var openConnections: (() -> Void)?
-    @ObservationIgnored private var sortAttempted: Set<String> = []
-    /// New chats still waiting for a generated title; skipped by auto-sort.
-    @ObservationIgnored var pendingTitle: Set<String> = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var scanning = false
     /// New IMs opened this run, for "Buddy #n" numbering.
@@ -96,7 +92,6 @@ final class AppState {
                 let titled = s.applyTitles(list)
                 if titled != s.buddies { s.buddies = titled }
                 s.scanning = false
-                s.autoSort()
             }
         }
     }
@@ -168,39 +163,13 @@ final class AppState {
 
     // MARK: Groups
 
-    /// Has the agent sort buddies that aren't in a group yet, 80 at a time.
-    func autoSort() {
-        guard !sorting else { return }
-        let todo = buddies.filter {
-            groups.assign[$0.id] == nil && !sortAttempted.contains($0.id) && !pendingTitle.contains($0.id)
-        }
-        guard !todo.isEmpty else { return }
-        let batch = Array(todo.prefix(80))
-        sortAttempted.formUnion(batch.map(\.id))
-        sorting = true
-        let existing = groups.groups
-        Task {
-            let result = await GroupSorter.sort(batch, existing: existing)
-            Log.info("sorted \(result.count)/\(batch.count) buddies")
-            var gs = self.groups
-            for (id, g) in result where gs.assign[id] == nil {
-                gs.ensure(g)
-                gs.assign[id] = g
-            }
-            self.groups = gs
-            gs.save()
-            self.sorting = false
-            if !result.isEmpty { self.autoSort() }
-        }
-    }
-
     /// Publishes a changed group store once and saves it.
     private func commit(_ gs: GroupStore) {
         groups = gs
         gs.save()
     }
 
-    /// Moves a buddy by hand; manual placements survive re-sorting.
+    /// Moves a buddy into a group by hand.
     func move(_ id: String, to group: String) {
         guard byId[id] != nil else { return }   // drops may carry arbitrary text
         var gs = groups

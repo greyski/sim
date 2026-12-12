@@ -4,10 +4,10 @@ A Mac chat app for Claude Code, laid out like an old-school instant messenger:
 one **Buddy List** window holds every Claude conversation you've had, and each
 conversation opens in its own **IM window**.
 
-- **Buddy List.** Every saved Claude Code session is a "buddy". Claude sorts
-  them into themed groups for you; drag a buddy to another group (or
-  right-click > Move to) and it stays where you put it. Buddies in an open
-  chat show as "online".
+- **Buddy List.** Every saved Claude Code session is a "buddy". Buddies in an
+  open chat show as "online". Group them yourself if you like (Group > New
+  Group…, then drag a buddy in or right-click > Move to), and fold several
+  chats on one topic into a single buddy with Group > Merge Chats….
 - **IM windows.** Open as many as you like. Each chat gets its own color and a
   screen name Claude picks from the topic. Return sends; Shift-Return adds a
   line; the paperclip attaches files and images. The stop button interrupts

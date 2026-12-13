@@ -6,7 +6,7 @@ import Foundation
 /// there; `fallback` is used until then or if that fails.
 @MainActor
 enum SpinnerVerbs {
-    private static let fallback = ["Befuddling", "Booping", "Clauding", "Cogitating", "Noodling",
+    private static let fallback = ["Befuddling", "Booping", "Cogitating", "Noodling",
                                    "Percolating", "Pondering", "Schlepping", "Vibing", "Whatchamacalliting"]
     private static var words = fallback
 

@@ -37,7 +37,7 @@ final class PhoneAccess {
         #!/bin/zsh
         export PATH=\(AgentCLI.quote([path]))
         clear
-        echo "SIM: turning on chats in the Claude app on your phone."
+        echo "SIM: turning on remote chats for your phone."
         echo "Confirm when asked. Once it says it's ready, close this window and click Try Again in SIM."
         echo
         claude remote-control

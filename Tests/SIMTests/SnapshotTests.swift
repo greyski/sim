@@ -121,6 +121,13 @@ import Testing
         try snap(ConnectionsView(), size: CGSize(width: 420, height: 440), look: look, name: "connections")
     }
 
+    // MARK: Sign On window
+
+    @Test(arguments: Look.allCases)
+    func signOn(_ look: Look) throws {
+        try snap(SignOnView(), size: CGSize(width: 320, height: 430), look: look, name: "signOn")
+    }
+
     // MARK: Helpers
 
     /// Renders `view` off-screen in the given look and compares it with its reference.

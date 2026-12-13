@@ -147,9 +147,9 @@ icons["stop"] = svg(stop_sign(hand[0] + 40, hand[1] - 330, 190) + c)
 c, hand = critter(60, 520, 1.15, lean=4, arm_angle=-60)
 icons["connect"] = svg(plug(hand[0] + 50, hand[1] - 175, 15, (860, 840)) + c)
 
-# Sign On: critter running into an open doorway.
-c, _ = critter(170, 560, 1.0, lean=12, arm_angle=-20)
-icons["signon"] = svg(door(640, 120, 330, 640) + speed_lines(-60, 640) + c)
+# Sign On: critter heading into an open doorway.
+c, _ = critter(60, 480, 1.2, lean=8, arm_angle=-20)
+icons["signon"] = svg(door(600, 200, 250, 540) + c)
 
 here = Path(__file__).parent
 from PIL import Image

@@ -199,18 +199,18 @@ private struct BuddyRow: View {
             BuddyIcon(icon: b.icon, tint: tint, size: 40)
                 .saturation(b.online ? 1 : 0)
                 .opacity(b.online ? 1 : 0.5)
-            VStack(alignment: .leading, spacing: 2) {
-                MarqueeText(text: b.screenName, color: tint.color, active: b.busy, pace: b.pace ?? Pace.normal)
-                    .font(.body.weight(b.online ? .semibold : .regular))
-                    .foregroundStyle(b.online ? Color.primary : Color.secondary)
-                    .lineLimit(1)
-                Text(b.title).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-            }
+            MarqueeText(text: b.screenName, color: tint.color, active: b.busy, pace: b.pace ?? Pace.normal)
+                .font(.body.weight(b.online ? .semibold : .regular))
+                .foregroundStyle(b.online ? Color.primary : Color.secondary)
+                .lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
+        // Nested under the group's name, like an opened outline.
+        .padding(.leading, 16)
         .accessibilityElement(children: .combine)
         .accessibilityValue(b.busy ? "Working" : b.online ? "Online" : "Offline")
+        .accessibilityHint(b.title)
     }
 }
 

@@ -32,8 +32,8 @@ enum Theme {
     static let go = orange
     /// The user's own screen name.
     static var me: Color { c ? Classic.meRed : Color(light: 0x1F7A99, dark: 0x6BC1DE) }
-    /// The app's own orange text.
-    static let brandText = Color(light: 0xB95232, dark: 0xF0A68C)
+    /// The mascot's coral (assets/mascot/make_critter.py), so the wordmark matches it.
+    static let brandText = Color(light: 0xF4A48C, dark: 0xF4A48C)
     static let accent = orange
 
 }

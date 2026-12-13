@@ -276,13 +276,13 @@ private struct ComposerView: View {
                     Group {
                         if chat.busy && !hasDraft {
                             Button { chat.stop() } label: {
-                                ActionIcon(name: "stop", fallback: "stop.circle.fill", size: 40)
+                                ActionIcon(name: "stop", fallback: "stop.circle.fill", size: 36)
                             }
                             .foregroundStyle(.secondary)
                             .help("Stop")
                         } else {
                             Button { send() } label: {
-                                ActionIcon(name: "send", fallback: "arrow.up.circle.fill", size: 40)
+                                ActionIcon(name: "send", fallback: "arrow.up.circle.fill", size: 36)
                             }
                             .foregroundStyle(canSend ? me.color : Color.secondary.opacity(0.4))
                             .disabled(!canSend)

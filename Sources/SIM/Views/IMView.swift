@@ -205,31 +205,6 @@ private struct HelpersRow: View {
     }
 }
 
-/// A bold status line ending in cycling dots; unfilled dots are drawn clear so the width holds.
-/// Runs `scroll` as it comes and goes, so the transcript keeps its end in view.
-private struct ActivityText: View {
-    let base: String
-    let scroll: () -> Void
-    @Environment(\.activityDots) private var pinnedDots
-    init(_ base: String, scroll: @escaping () -> Void) {
-        self.base = base
-        self.scroll = scroll
-    }
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.45)) { ctx in
-            let n = pinnedDots.map { min(max($0, 1), 3) } ?? Int(ctx.date.timeIntervalSinceReferenceDate / 0.45) % 3 + 1
-            Text(base) + Text(String(repeating: ".", count: n))
-                + Text(String(repeating: ".", count: 3 - n)).foregroundStyle(.clear)
-        }
-        .font(.callout.weight(.bold))
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .onAppear(perform: scroll)
-        .onDisappear(perform: scroll)
-    }
-}
-
 /// The bottom of an IM window: attachments, formatting bar, message box, and buttons.
 /// While a reply runs, Send becomes Stop unless there's a draft; a draft sent mid-reply
 /// is triaged (see `Triage`).

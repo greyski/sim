@@ -424,7 +424,7 @@ private struct LineView: View, Equatable {
 }
 
 /// A question from the agent: one button per option, or checkboxes plus Send.
-/// Reads `chat.busy` itself so the enclosing `LineView` doesn't have to.
+/// Stays clickable while the agent works; the answer is sent like any message typed mid-reply.
 struct ChoiceCard: View {
     let choices: Choices
     let answered: Bool
@@ -440,7 +440,7 @@ struct ChoiceCard: View {
     }
 
     var body: some View {
-        let enabled = !answered && !chat.busy
+        let enabled = !answered
         let accent = Classic.shared.on ? Classic.selection : chat.tint.color
         VStack(alignment: .leading, spacing: 6) {
             if !choices.question.isEmpty {

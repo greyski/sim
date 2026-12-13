@@ -31,10 +31,14 @@ struct Wallpaper: View {
             let step: CGFloat = 26, side: CGFloat = 15
             // One-color silhouettes: draw the tiles, then paint over them only.
             ctx.drawLayer { layer in
+                // Centered on the column, with rows starting off the left edge so
+                // tiles clip evenly on both sides.
+                let center = (size.width - side) / 2
+                let first = center - (center / step).rounded(.up) * step
                 var row = 0
                 var y: CGFloat = 5
                 while y < size.height {
-                    var x: CGFloat = row % 2 == 0 ? 5 : 5 + step / 2
+                    var x = first + (row % 2 == 0 ? 0 : step / 2) - step
                     while x < size.width {
                         layer.draw(tile, in: CGRect(x: x, y: y, width: side, height: side))
                         x += step

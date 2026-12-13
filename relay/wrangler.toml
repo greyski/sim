@@ -1,0 +1,16 @@
+name = "sim-relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Self-hosting: change or remove this route; without it the Worker is served on
+# sim-relay.<account>.workers.dev.
+routes = [{ pattern = "relay.kingween.com", custom_domain = true }]
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# SQLite-backed, which the free plan requires. Rooms store nothing either way.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

@@ -1,0 +1,16 @@
+{
+  "name": "sim-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blind WebSocket relay between a Mac and its paired phones.",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "check": "tsc --noEmit",
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
+  }
+}

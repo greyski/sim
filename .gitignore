@@ -14,3 +14,6 @@ ios/*.xcodeproj/
 *.keychain-db
 *.env
 .claude/
+# Relay worker
+relay/node_modules/
+.wrangler/

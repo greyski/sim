@@ -8,13 +8,15 @@ import UIKit
 public typealias PlatformImage = UIImage
 #endif
 
-/// The bundled Blobmoji buddy icons (Apache 2.0): catalog.tsv (id, group, name) plus
-/// one PNG per id, in the app's Resources/BuddyIcons.
+/// The bundled Blobmoji buddy icons (Apache 2.0): catalog.tsv (id, group, name, codepoints)
+/// plus one PNG per id, in the app's Resources/BuddyIcons.
 public enum IconCatalog {
     public struct Entry: Hashable, Sendable {
         public let id: String
         public let group: String
         public let name: String
+        /// Lowercase hex scalars joined by "_", variation selectors dropped ("1f6fb").
+        public let codepoints: String
     }
 
     public static let robot = "robot"
@@ -33,7 +35,7 @@ public enum IconCatalog {
         else { return [] }
         return s.split(whereSeparator: \.isNewline).compactMap { line in
             let p = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            return p.count >= 3 ? Entry(id: p[0], group: p[1], name: p[2]) : nil
+            return p.count >= 3 ? Entry(id: p[0], group: p[1], name: p[2], codepoints: p.count > 3 ? p[3] : "") : nil
         }
     }()
 
@@ -41,6 +43,34 @@ public enum IconCatalog {
 
     /// Category names in order.
     public static let groups: [String] = entries.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } }
+
+    private static let byCodepoints: [String: String] = entries.reduce(into: [:]) { m, e in
+        let key = e.codepoints.split(separator: "_").compactMap { UInt32($0, radix: 16) }.map { String($0, radix: 16) }.joined(separator: "_")
+        if !key.isEmpty, m[key] == nil { m[key] = e.id }
+    }
+
+    /// The icon for an emoji, ignoring variation selectors and skin tones. Gendered
+    /// people become the neutral person ("woman astronaut" is "astronaut"); a sequence
+    /// still without an icon falls back to its parts, last first.
+    public static func id(forEmoji emoji: String) -> String? {
+        let scalars = emoji.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.map(\.value)
+            .filter { $0 != 0xFE0F && $0 != 0xFE0E && !(0x1F3FB...0x1F3FF).contains($0) }
+        guard !scalars.isEmpty else { return nil }
+        func key(_ parts: [[UInt32]]) -> String {
+            parts.map { $0.map { String($0, radix: 16) }.joined(separator: "_") }.joined(separator: "_200d_")
+        }
+        let parts = scalars.split(separator: 0x200D, omittingEmptySubsequences: true).map(Array.init)
+        if let id = byCodepoints[key(parts)] { return id }
+        let genders: Set<UInt32> = [0x2640, 0x2642]
+        let neutral = parts.filter { $0 != [0x2640] && $0 != [0x2642] }
+            .map { $0.map { $0 == 0x1F468 || $0 == 0x1F469 ? 0x1F9D1 : $0 } }
+        if !neutral.isEmpty, let id = byCodepoints[key(neutral)] { return id }
+        let people: Set<UInt32> = genders.union([0x1F468, 0x1F469, 0x1F9D1])
+        for p in parts.reversed() where parts.count > 1 && !(p.count == 1 && people.contains(p[0])) {
+            if let id = byCodepoints[key([p])] { return id }
+        }
+        return nil
+    }
 
     /// Entries in a group, or matching every word of `query` when it isn't empty.
     public static func filter(group: String, query: String) -> [Entry] {

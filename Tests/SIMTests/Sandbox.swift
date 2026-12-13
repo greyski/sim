@@ -48,5 +48,7 @@ enum Sandbox {
               "manual": buddies.map(\.id)], "groups.json")
         json(Dictionary(uniqueKeysWithValues: buddies.map { ($0.id, $0.name) }), "screennames.json")
         json(["bySession": Dictionary(uniqueKeysWithValues: buddies.map { ($0.id, $0.tint) }), "recent": []], "tints.json")
+        // Fixtures keep the robot, so icon fitting never changes the snapshots.
+        json(Dictionary(uniqueKeysWithValues: buddies.map { ($0.id, "robot") }), "buddyicons-auto.json")
     }
 }

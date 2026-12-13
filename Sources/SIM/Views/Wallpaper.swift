@@ -12,11 +12,15 @@ struct IconColumn: View {
     static let width: CGFloat = 100
     /// Shows what this chat's agent is doing in a bubble under the icon.
     var chat: Chat?
+    /// The chat whose turn this column shows: the wallpaper drifts while it's
+    /// this side's turn (the agent's while it works, yours while it waits).
+    var turn: Chat?
+    var mine = false
 
     var body: some View {
         let classic = Classic.shared.on
         ZStack(alignment: .top) {
-            Wallpaper(motif: motif, hue: hue, light: Classic.shared.on)
+            TurnWallpaper(motif: motif, hue: hue, turn: turn, mine: mine)
             VStack(spacing: 0) {
                 BuddyIconView(id: icon, help: help, sessionId: sessionId, tap: tap).padding(6)
                 if let chat { DoingBubble(chat: chat) }
@@ -28,6 +32,19 @@ struct IconColumn: View {
         .overlay {
             if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
         }
+    }
+}
+
+/// Reads `busy` on its own, so a turn change doesn't redraw the rest of the column.
+private struct TurnWallpaper: View {
+    let motif: String
+    let hue: Double
+    let turn: Chat?
+    let mine: Bool
+
+    var body: some View {
+        Wallpaper(motif: motif, hue: hue, light: Classic.shared.on,
+                  moving: turn.map { $0.busy != mine } ?? false)
     }
 }
 

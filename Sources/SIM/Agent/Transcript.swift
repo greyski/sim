@@ -2,18 +2,20 @@ import Foundation
 
 import SwiftUI
 
-/// One line in an IM window. Markdown and choices are parsed once at init,
-/// never during view updates.
+/// One line in an IM window. Markdown, choices and split offers are parsed
+/// once at init, never during view updates.
 struct ChatLine: Identifiable, Equatable {
     /// `step` is a tool call in progress; it stays only until the next reply text.
-    enum Kind { case me, agent, system, step, error }
+    /// `note` is a message SIM sent the agent for the person, shown as a short line.
+    enum Kind { case me, agent, system, note, step, error }
     let id = UUID()
     let kind: Kind
     let text: String
     /// For `.agent` the view adds the screen name, which can arrive later.
-    /// Nil when the message was only a choices block.
+    /// Nil when the message was only a choices or split block.
     let rendered: AttributedString?
     let choices: Choices?
+    let split: SplitOffer?
 
     static let myName = Paths.sandbox == nil ? NSUserName() : "Me"
 
@@ -24,13 +26,17 @@ struct ChatLine: Identifiable, Equatable {
         case .me:
             rendered = MessageHTML.decode(text) ?? ChatLine.markdown(text)
             choices = nil
+            split = nil
         case .agent:
             let parts = Choices.split(text)
+            let offer = SplitOffer.split(parts.body)
             choices = parts.choices
-            rendered = parts.body.isEmpty ? nil : ChatLine.markdown(parts.body)
-        case .system, .step, .error:
+            split = offer.offer
+            rendered = offer.body.isEmpty ? nil : ChatLine.markdown(offer.body)
+        case .system, .note, .step, .error:
             rendered = nil
             choices = nil
+            split = nil
         }
     }
 
@@ -181,9 +187,10 @@ enum Transcript {
             switch obj["type"] as? String {
             case "user":
                 if let t = userText(obj) {
-                    ChatLine.add(t.hasPrefix(Merger.marker) ? [ChatLine(kind: .system, text: Merger.shown(t))]
-                                 : t.hasPrefix(Triage.marker) ? Triage.lines(t)
-                                 : [ChatLine(kind: .me, text: t)], to: &lines)
+                    let shown = Handoff.shown(t)
+                    ChatLine.add(shown.map { [ChatLine(kind: .note, text: $0)] }
+                                 ?? (t.hasPrefix(Triage.marker) ? Triage.lines(t) : [ChatLine(kind: .me, text: t)]),
+                                 to: &lines)
                 }
             case "assistant":
                 ChatLine.add(assistantLines(obj), to: &lines)

@@ -288,7 +288,7 @@ final class PhoneBridge {
         let kind: Wire.Line.Kind = switch l.kind {
         case .me: .me
         case .agent: .agent
-        case .system: .system
+        case .system, .note: .system
         case .step: .step
         case .error: .error
         }

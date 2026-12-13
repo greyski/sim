@@ -13,7 +13,14 @@ enum IMWindows {
 
     static func show(_ ref: IMRef) {
         if let sid = ref.sessionId, AppState.shared.focus(sid) { return }
-        let w = window(IMView(ref: ref))
+        present(IMView(ref: ref))
+    }
+
+    /// Opens a window for a chat made elsewhere.
+    static func show(_ chat: Chat) { present(IMView(chat: chat)) }
+
+    private static func present(_ view: IMView) {
+        let w = window(view)
         open.insert(w)
         let id = ObjectIdentifier(w)
         closeObservers[id] = NotificationCenter.default.addObserver(

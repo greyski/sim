@@ -399,8 +399,13 @@ private struct LineView: View, Equatable {
                     message(ChatLine.head(chat.screenName, color: Classic.shared.on ? Classic.buddyBlue : chat.tint.color) + r)
                 }
                 if let c = line.choices { ChoiceCard(choices: c, answered: answered, chat: chat) }
+                if let offer = line.split {
+                    ChoiceCard(choices: offer.question, answered: answered, chat: chat) {
+                        TopicSplit.answer($0, offer: offer, line: line, in: chat)
+                    }
+                }
             }
-        case .system, .step:
+        case .system, .note, .step:
             Text(line.text)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -429,13 +434,17 @@ struct ChoiceCard: View {
     let choices: Choices
     let answered: Bool
     let chat: Chat
+    /// Handles a single-choice pick; by default it's sent as the answer.
+    let pick: ((String) -> Void)?
     @State private var picks: Set<String>
 
     /// `picks` pre-ticks options; tests use it to draw a ticked card.
-    init(choices: Choices, answered: Bool, chat: Chat, picks: Set<String> = []) {
+    init(choices: Choices, answered: Bool, chat: Chat, picks: Set<String> = [],
+         pick: ((String) -> Void)? = nil) {
         self.choices = choices
         self.answered = answered
         self.chat = chat
+        self.pick = pick
         _picks = State(initialValue: picks)
     }
 
@@ -454,7 +463,7 @@ struct ChoiceCard: View {
                     }
                 } else {
                     ChoiceOption(title: option, checked: nil, enabled: enabled, accent: accent) {
-                        chat.send(Choices.answer(option))
+                        if let pick { pick(option) } else { chat.send(Choices.answer(option)) }
                     }
                 }
             }

@@ -89,6 +89,16 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
         }
 
+        /// An open offer to move a separate goal into a new chat.
+        @Test(arguments: Look.allCases)
+        func splitCard(_ look: Look) throws {
+            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[3].id), lines: [
+                ChatLine(kind: .me, text: "Also, can you help me plan a weekend in Lisbon?"),
+                ChatLine(kind: .agent, text: "That's a different goal from the garden.\n\n```split\ntopic: Lisbon weekend\nbrief: Plan a two-day trip to Lisbon.\n```"),
+            ], screenName: Sandbox.buddies[3].name, model: "claude-sonnet-5-5")
+            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 360), look: look, name: "splitCard")
+        }
+
         /// Ticked rows, checkboxes and Send take the chat's tint, and a hovered row darkens.
         @Test(arguments: Look.allCases)
         func choiceStates(_ look: Look) throws {

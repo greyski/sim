@@ -36,12 +36,12 @@ final class Merger {
             step = "Catching up \(name)…"
             IMWindows.show(IMRef(key: keep.id))
             guard let chat = Chat.live(keep.id) else { return "Couldn't open \(name)'s chat, so nothing was merged." }
-            guard await Merger.wait(seconds: 30, until: { chat.ready }) else {
+            guard await Handoff.wait(seconds: 30, until: { chat.ready }) else {
                 return "\(name)'s chat didn't finish loading, so nothing was merged."
             }
             chat.send(Merger.catchUp(briefs), display: Merger.shown(count: briefs.count, titles: briefs.map(\.title)))
             // Trash the others only once the kept buddy has the briefings.
-            let answered = await Merger.wait(seconds: 300, until: { !chat.typing })
+            let answered = await Handoff.wait(seconds: 300, until: { !chat.typing })
             guard answered, chat.lines.last?.kind != .error else {
                 return "\(name) didn't confirm the catch-up, so the other chats were kept."
             }
@@ -50,16 +50,6 @@ final class Merger {
         step = "Moving the old chats to the Trash…"
         let problems = others.compactMap { state.delete($0, permanently: false) }
         return problems.isEmpty ? nil : problems.joined(separator: "\n")
-    }
-
-    /// False on timeout.
-    private static func wait(seconds: Double, until condition: () -> Bool) async -> Bool {
-        let end = Date().addingTimeInterval(seconds)
-        while !condition() {
-            if Date() > end { return false }
-            try? await Task.sleep(for: .milliseconds(500))
-        }
-        return true
     }
 
     nonisolated static func catchUp(_ briefs: [(title: String, date: Date, text: String)]) -> String {

@@ -30,9 +30,13 @@ final class Chat {
     private(set) var pending: [ChatLine] = []
     var title: String
     private(set) var sessionId: String?
-    /// Choice questions the person has since replied to.
+    /// Choice questions and split offers the person has since replied to.
     private(set) var answered: Set<UUID> = []
     let cwd: URL
+    /// The Buddy List group a new chat joins once it has a session id.
+    @ObservationIgnored var group: String?
+    /// What a sandboxed chat would have sent its agent; agents never start there.
+    @ObservationIgnored private(set) var delivered: [String] = []
 
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private var link: AgentLink!
@@ -218,13 +222,14 @@ final class Chat {
         }.value
     }
 
-    /// Marks choice questions followed by a reply from the person.
+    /// Marks choice questions and split offers followed by a reply from the
+    /// person, or a message SIM sent for them.
     private func markAnswered() {
         var set: Set<UUID> = []
         var sawReply = false
         for l in lines.reversed() {
-            if l.kind == .me { sawReply = true }
-            else if l.choices != nil, sawReply { set.insert(l.id) }
+            if l.kind == .me || l.kind == .note { sawReply = true }
+            else if l.choices != nil || l.split != nil, sawReply { set.insert(l.id) }
         }
         if set != answered { answered = set }
     }
@@ -254,8 +259,9 @@ final class Chat {
 
     /// A mid-reply message goes through `Triage`, which stops the turn, hands
     /// the message over at the agent's next step, or answers it on the side.
-    /// `display` shows a system line in place of the text.
-    func send(_ raw: String, files: [URL] = [], display: String? = nil) {
+    /// `display` shows a short line in place of a message SIM wrote, which is
+    /// handed over without triage. `topic` names a new chat instead of the text.
+    func send(_ raw: String, files: [URL] = [], display: String? = nil, topic: String? = nil) {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return }
         if !files.isEmpty {
@@ -266,13 +272,17 @@ final class Chat {
             openElsewhere = true
             return
         }
-        post(display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text))
+        post(display.map { ChatLine(kind: .note, text: $0) } ?? ChatLine(kind: .me, text: text))
         sent += 1
         if sessionId == nil && firstPrompt == nil {
-            let plain = MessageHTML.plain(text)
+            let plain = topic ?? MessageHTML.plain(text)
             firstPrompt = plain
             title = Chat.provisionalTitle(plain)
             if screenName == Chat.defaultScreenName { nameFromFirstMessage(plain) }
+        }
+        if busy && link.isRunning && display != nil {
+            link.send(Chat.content(text, files: files))
+            return
         }
         if busy && link.isRunning {
             let previous = triageQueue, context = triageContext()
@@ -287,6 +297,10 @@ final class Chat {
 
     /// Sends to an idle agent, with any side answers it hasn't seen yet.
     private func deliver(_ text: String, files: [URL]) {
+        if Paths.sandbox != nil {
+            delivered.append(text)
+            return
+        }
         // Background work would die with the process, so the restart waits for it.
         if restartForModel, sessionId != nil, backgroundTasks == 0 { link.stop() }
         if let problem = startIfNeeded() {
@@ -592,6 +606,7 @@ final class Chat {
                 Tints.keep(firstTint, for: sid)
                 if let modelOverride { Models.keep(modelOverride, for: sid) }
                 if screenName != Chat.defaultScreenName { ScreenNames.keep(screenName, for: sid) }
+                if let group { AppState.shared.assign(sid, to: group) }
                 AppState.shared.register(sid, window: window)
                 AppState.shared.setBusy(sid, busy)
             }

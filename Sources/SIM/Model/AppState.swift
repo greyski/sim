@@ -158,6 +158,11 @@ final class AppState {
 
     func move(_ id: String, to group: String) {
         guard byId[id] != nil else { return }   // drops may carry arbitrary text
+        assign(id, to: group)
+    }
+
+    /// Files a chat in `group`, even one too new to be listed yet.
+    func assign(_ id: String, to group: String) {
         var gs = groups
         gs.ensure(group)
         gs.assign[id] = group

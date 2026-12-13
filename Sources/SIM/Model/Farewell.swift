@@ -32,7 +32,7 @@ enum Farewell {
             switch l.kind {
             case .me: return "Person: " + MessageHTML.plain(l.text)
             case .agent: return "Assistant: " + l.text
-            case .system, .step: return "(" + l.text + ")"
+            case .system, .note, .step: return "(" + l.text + ")"
             case .error: return nil
             }
         }

@@ -47,7 +47,18 @@ public struct Choices: Equatable, Sendable {
     When the person asks for several related but separable tasks at once, split them across \
     subagents (the Agent tool) running in parallel, each with a clear, self-contained brief \
     and its own files where possible, then review and combine their results yourself. Do \
-    small or tightly coupled pieces directly.
+    small or tightly coupled pieces directly. \
+    Each SIM chat serves one purpose. When the person's message starts a clearly separate goal, \
+    unrelated to what this chat is for, don't start on it: say so in one short sentence and end \
+    your message with a block in exactly this form, instead of a choices block:
+    ```split
+    topic: A short title for the new goal
+    brief: What a fresh chat needs to carry on: the goal, plus any decisions, facts and open items from here that matter to it, in a few lines.
+    ```
+    SIM then offers to start that chat. Only offer for a strong shift; follow-ups, small \
+    tangents and quick side questions stay here. If the person keeps it here, carry on with it \
+    and don't offer to split that topic again. A message starting with [SIM split] is SIM \
+    moving a topic between chats: follow its instructions.
     """
 
     /// A block with no options is left in the body as plain text.

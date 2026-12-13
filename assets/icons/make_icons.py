@@ -116,6 +116,50 @@ def door(x, y, w, h):
             f'<circle cx="{x+w+w*0.42}" cy="{y+h*0.55}" r="18" fill="{WOOD2}"/>')
 
 
+def merge_badge(cx, cy, r):
+    """Mint badge with two lines joining into one, pointing up."""
+    w = r * 0.18
+    d = (f"M {cx-r*0.45},{cy+r*0.5} L {cx},{cy+r*0.02} M {cx+r*0.45},{cy+r*0.5} L {cx},{cy+r*0.02} "
+         f"M {cx},{cy+r*0.02} L {cx},{cy-r*0.5} M {cx-r*0.28},{cy-r*0.26} L {cx},{cy-r*0.55} L {cx+r*0.28},{cy-r*0.26}")
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{MINT}"/>'
+            f'<path d="{d}" fill="none" stroke="{WHITE}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def id_card(cx, cy, w, h, ang):
+    t = f'translate({cx},{cy}) rotate({ang})'
+    return (f'<g transform="{t}"><rect x="{-w/2}" y="{-h/2}" width="{w}" height="{h}" rx="26" fill="{CREAM}"/>'
+            f'<circle cx="{-w*0.22}" cy="{-h*0.06}" r="{h*0.2}" fill="{BODY}"/>'
+            f'<rect x="{-w*0.36}" y="{h*0.2}" width="{w*0.28}" height="{h*0.14}" rx="{h*0.07}" fill="{BODY}"/>'
+            f'<rect x="{w*0.04}" y="{-h*0.2}" width="{w*0.34}" height="{h*0.1}" rx="{h*0.05}" fill="{CREAM2}"/>'
+            f'<rect x="{w*0.04}" y="{0}" width="{w*0.26}" height="{h*0.1}" rx="{h*0.05}" fill="{CREAM2}"/>'
+            f'<rect x="{w*0.04}" y="{h*0.2}" width="{w*0.3}" height="{h*0.1}" rx="{h*0.05}" fill="{CREAM2}"/></g>')
+
+
+def phone(cx, cy, w, h, ang):
+    """A phone showing a little QR pattern."""
+    t = f'translate({cx},{cy}) rotate({ang})'
+    q = w * 0.17
+    cells = [(0, 0), (2, 0), (0, 2), (1, 1), (2, 2)]
+    qr = "".join(f'<rect x="{-q*1.5+i*q}" y="{-q*1.5+j*q}" width="{q*0.86}" height="{q*0.86}" rx="6" fill="{STEEL2}"/>'
+                 for i, j in cells)
+    return (f'<g transform="{t}"><rect x="{-w/2}" y="{-h/2}" width="{w}" height="{h}" rx="{w*0.2}" fill="{STEEL2}"/>'
+            f'<rect x="{-w/2+18}" y="{-h/2+18}" width="{w-36}" height="{h-36}" rx="{w*0.14}" fill="{WHITE}"/>'
+            + qr + '</g>')
+
+
+def refresh_badge(cx, cy, r):
+    """Mint badge with a circular arrow."""
+    a0, a1 = math.radians(-60), math.radians(220)
+    rr = r * 0.5
+    x0, y0 = cx + rr * math.cos(a0), cy + rr * math.sin(a0)
+    x1, y1 = cx + rr * math.cos(a1), cy + rr * math.sin(a1)
+    head = f"M {x0-r*0.26},{y0-r*0.06} L {x0+r*0.02},{y0+r*0.02} L {x0+r*0.04},{y0-r*0.3}"
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{MINT}"/>'
+            f'<path d="M {x1:.1f},{y1:.1f} A {rr},{rr} 0 1 1 {x0:.1f},{y0:.1f}" fill="none" stroke="{WHITE}" '
+            f'stroke-width="{r*0.18}" stroke-linecap="round"/>'
+            f'<path d="{head}" fill="none" stroke="{WHITE}" stroke-width="{r*0.18}" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
 def svg(body):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="-300 -300 1600 1600">{body}</svg>'
 
@@ -150,6 +194,27 @@ icons["connect"] = svg(plug(hand[0] + 50, hand[1] - 175, 15, (860, 840)) + c)
 # Sign On: critter heading into an open doorway.
 c, _ = critter(60, 480, 1.2, lean=8, arm_angle=-20)
 icons["signon"] = svg(door(600, 200, 250, 540) + c)
+
+# Merge: two critters bumping together under a joining-arrows badge.
+left, _ = critter(-60, 520, 0.95, lean=10, arm_angle=-10)
+right, _ = critter(560, 520, 0.95, lean=-10, color=BODY2, arm_angle=-10, flip=True)
+icons["merge"] = svg(left + right + merge_badge(500, 250, 150))
+
+# Profile: critter holding up its ID card.
+c, hand = critter(40, 540, 1.1, lean=4, arm_angle=-55)
+icons["profile"] = svg(c + id_card(hand[0] + 110, hand[1] - 150, 360, 250, -10))
+
+# Pair: critter holding up a phone with a code on it.
+c, hand = critter(40, 540, 1.1, lean=4, arm_angle=-55)
+icons["pair"] = svg(c + phone(hand[0] + 70, hand[1] - 190, 230, 400, 12))
+
+# Update: critter next to a refresh badge.
+c, _ = critter(40, 520, 1.15, lean=6, arm_angle=-30)
+icons["update"] = svg(c + refresh_badge(800, 230, 170))
+
+# Sign Off: critter heading out the doorway, the other way.
+c, _ = critter(380, 480, 1.2, lean=-8, arm_angle=-20, flip=True)
+icons["signoff"] = svg(door(-60, 200, 250, 540) + c)
 
 here = Path(__file__).parent
 from PIL import Image

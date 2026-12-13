@@ -3,7 +3,6 @@ import SwiftUI
 /// Sign On: pair with a Mac once, then sign on to reach its chats.
 struct SignOnScreen: View {
     private var link = PhoneLink.shared
-    @State private var pasteFailed = false
     @State private var scanning = false
     @State private var confirmUnpair = false
 
@@ -36,15 +35,12 @@ struct SignOnScreen: View {
                     signOn
                 }
             } else {
-                unpaired
+                ArtButton(art: "pair", title: "Pair") { scanning = true }
             }
             Spacer().frame(height: 40)
         }
         .frame(maxWidth: .infinity)
         .background(Art.coral.opacity(0.12).ignoresSafeArea())
-        .alert("That isn't a SIM pairing link", isPresented: $pasteFailed) {} message: {
-            Text("Copy the link under the pairing code in SIM on your Mac, then try again.")
-        }
         .fullScreenCover(isPresented: $scanning) {
             PairScanner { url in
                 scanning = false
@@ -56,26 +52,6 @@ struct SignOnScreen: View {
     private var signOn: some View {
         ArtButton(art: "signon", title: "Sign On", action: link.signOn)
             .disabled(link.connecting)
-    }
-
-    private var unpaired: some View {
-        VStack(spacing: 14) {
-            ArtButton(art: "pair", title: "Pair") { scanning = true }
-            Text("On your Mac, click Pair in the Buddy List, then scan the code.")
-                .font(.callout).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 28)
-            Button("Paste Pairing Link", action: paste).font(.footnote)
-        }
-    }
-
-    private func paste() {
-        guard let s = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-              let url = URL(string: s), link.pair(with: url) else {
-            pasteFailed = true
-            return
-        }
     }
 }
 

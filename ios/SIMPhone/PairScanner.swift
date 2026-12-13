@@ -3,13 +3,15 @@ import SIMCore
 import SwiftUI
 import VisionKit
 
-/// Full-screen camera that looks for the pairing code SIM shows on the Mac.
-/// Calls `found` with the first valid pairing link; other codes are ignored.
+/// Full-screen camera that looks for the pairing code SIM shows on the Mac,
+/// or takes a pairing link from the clipboard. Calls `found` with the first
+/// valid pairing link; other codes are ignored.
 struct PairScanner: View {
     let found: (URL) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var access = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var pasteFailed = false
 
     var body: some View {
         NavigationStack {
@@ -21,6 +23,12 @@ struct PairScanner: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }
                     }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Paste Link", action: paste)
+                    }
+                }
+                .alert("That isn't a SIM pairing link", isPresented: $pasteFailed) {} message: {
+                    Text("Copy the link under the pairing code in SIM on your Mac, then try again.")
                 }
         }
         .task {
@@ -39,14 +47,16 @@ struct PairScanner: View {
             QRScanner(found: found)
                 .ignoresSafeArea()
                 .overlay(alignment: .bottom) {
-                    Text("Point your camera at the code on your Mac.")
+                    Text("On your Mac, click Pair in the Buddy List, then point your camera at the code.")
                         .font(.callout.weight(.medium))
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                        .padding(.horizontal, 24)
                         .padding(.bottom, 48)
                 }
         case .authorized:
-            unavailable("This device can't scan codes.", detail: "Use Paste Pairing Link instead.")
+            unavailable("This device can't scan codes.", detail: "Copy the pairing link from SIM on your Mac, then tap Paste Link.")
         default:
             unavailable("SIM needs the camera to scan the code.", detail: "Turn on Camera for SIM in Settings.") {
                 Button("Open Settings") {
@@ -54,6 +64,15 @@ struct PairScanner: View {
                 }
             }
         }
+    }
+
+    private func paste() {
+        guard let s = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let url = URL(string: s), Pairing(url: url) != nil else {
+            pasteFailed = true
+            return
+        }
+        found(url)
     }
 
     private func unavailable(_ title: String, detail: String,

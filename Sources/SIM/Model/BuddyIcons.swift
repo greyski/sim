@@ -12,15 +12,15 @@ final class BuddyIconBook {
     var auto: [String: String] = BuddyIcons.loadAuto()
     /// Each buddy's background pattern, when it isn't its own icon; empty for plain.
     var walls: [String: String] = BuddyIcons.loadWalls()
-    var mine: String = UserDefaults.standard.string(forKey: "myIcon") ?? "sunglasses" {
-        didSet { UserDefaults.standard.set(mine, forKey: "myIcon") }
+    var mine: String = Paths.defaults.string(forKey: "myIcon") ?? "sunglasses" {
+        didSet { Paths.defaults.set(mine, forKey: "myIcon") }
     }
     /// The icon tiled behind your icon; empty for a plain color.
-    var wallMotif: String = UserDefaults.standard.string(forKey: "myWallMotif") ?? "sparkles" {
-        didSet { UserDefaults.standard.set(wallMotif, forKey: "myWallMotif") }
+    var wallMotif: String = Paths.defaults.string(forKey: "myWallMotif") ?? "sparkles" {
+        didSet { Paths.defaults.set(wallMotif, forKey: "myWallMotif") }
     }
-    var wallColor: String = UserDefaults.standard.string(forKey: "myWallColor") ?? "sky" {
-        didSet { UserDefaults.standard.set(wallColor, forKey: "myWallColor") }
+    var wallColor: String = Paths.defaults.string(forKey: "myWallColor") ?? "sky" {
+        didSet { Paths.defaults.set(wallColor, forKey: "myWallColor") }
     }
     /// Your profile color, which also themes your message box.
     var tint: Tint { WallColors.tint(wallColor) }

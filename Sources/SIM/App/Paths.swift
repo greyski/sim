@@ -23,6 +23,11 @@ enum Paths {
     /// The CLI's registry of live sessions, one JSON file per process.
     nonisolated static var sessions: URL { agentHome.appendingPathComponent("sessions") }
 
+    /// App preferences. A sandbox keeps its own throwaway file inside the sandbox folder,
+    /// so tests never read or change real settings. `UserDefaults` is thread-safe.
+    nonisolated(unsafe) static let defaults: UserDefaults = sandbox
+        .flatMap { UserDefaults(suiteName: $0.appendingPathComponent("Preferences").path) } ?? .standard
+
     nonisolated static let log: URL = sandbox?.appendingPathComponent("SIM.log")
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/SIM.log")
 }

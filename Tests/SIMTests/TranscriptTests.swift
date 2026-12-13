@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+@testable import SIM
+
+extension Sandboxed {
+    @Suite struct SessionTitleTests {
+        private func header(_ records: [String]) throws -> Buddy {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let lines = [#"{"type":"user","cwd":"/tmp","message":{"role":"user","content":"Hello"}}"#] + records
+            try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            return try #require(SessionIndex.readHeader(url, modified: .now))
+        }
+
+        /// SIM names sessions after screen names; that name must not replace the buddy's title.
+        @Test func sessionNameIsNotATitle() throws {
+            let b = try header([
+                #"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
+                #"{"type":"custom-title","customTitle":"ScriptGoblin"}"#,
+                #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
+            ])
+            #expect(b.title == "Fix the build script")
+        }
+
+        @Test func personsOwnRenameStillWins() throws {
+            let b = try header([
+                #"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
+                #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
+                #"{"type":"custom-title","customTitle":"Build fixes"}"#,
+            ])
+            #expect(b.title == "Build fixes")
+        }
+    }
+
+    /// Work steps show while a reply is on its way, then give way to it.
+    @Suite struct StepLineTests {
+        private func assistant(_ blocks: String) -> String {
+            #"{"type":"assistant","message":{"role":"assistant","content":["# + blocks + "]}}"
+        }
+        private let tool = #"{"type":"tool_use","name":"Bash","input":{"command":"ls","description":"List files"}}"#
+        private let text = #"{"type":"text","text":"Done."}"#
+
+        @Test func replyReplacesStepsBeforeIt() throws {
+            var lines = [ChatLine(kind: .me, text: "Go")]
+            for raw in [assistant(tool), assistant(tool)] {
+                let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+                ChatLine.add(Transcript.assistantLines(obj), to: &lines)
+            }
+            #expect(lines.map(\.kind) == [.me, .step, .step])
+            let reply = try #require(try JSONSerialization.jsonObject(with: Data(assistant(text).utf8)) as? [String: Any])
+            ChatLine.add(Transcript.assistantLines(reply), to: &lines)
+            #expect(lines.map(\.kind) == [.me, .agent])
+        }
+
+        /// Interrupting with a new message (or Stop) clears the steps too.
+        @Test func nextMessageClearsSteps() {
+            var lines = [ChatLine(kind: .me, text: "Go"), ChatLine(kind: .step, text: "List files")]
+            ChatLine.add([ChatLine(kind: .me, text: "Wait")], to: &lines)
+            #expect(lines.map(\.kind) == [.me, .me])
+            lines.append(ChatLine(kind: .step, text: "List files"))
+            ChatLine.add([ChatLine(kind: .system, text: "stopped.")], to: &lines)
+            #expect(lines.map(\.kind) == [.me, .me, .system])
+        }
+
+        @Test func historyKeepsOnlyUnansweredSteps() throws {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let records = [#"{"type":"user","message":{"role":"user","content":"Go"}}"#,
+                           assistant(tool), assistant(text + "," + tool), assistant(tool)]
+            try (records.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            #expect(Transcript.load(url).map(\.kind) == [.me, .agent, .step, .step])
+        }
+    }
+
+    /// Replies arrive as one message per paragraph, like separate IMs.
+    @Suite struct ParagraphTests {
+        @Test func blankLinesSplitMessages() {
+            #expect(Transcript.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
+        }
+
+        @Test func fencesListsAndLeadInsStayWhole() {
+            let text = "Here's the plan:\n\n- a\n\n- b\n  more b\n\n```\nx\n\ny\n```\n\nDone."
+            #expect(Transcript.paragraphs(text) == ["Here's the plan:\n\n- a\n\n- b\n  more b", "```\nx\n\ny\n```", "Done."])
+        }
+
+        @Test func choicesBlockBecomesItsOwnCard() throws {
+            let raw = #"{"type":"assistant","message":{"content":[{"type":"text","text":"Pick one.\n\n```choices\nWhich?\n- A\n- B\n```"}]}}"#
+            let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            let lines = Transcript.assistantLines(obj)
+            #expect(lines.count == 2)
+            #expect(lines[0].choices == nil && lines[1].rendered == nil && lines[1].choices?.options == ["A", "B"])
+        }
+    }
+
+    /// Side answers are told to the main agent as notes; a reloaded chat shows them as the
+    /// question and answer, not the note.
+    @Suite @MainActor struct TriageTests {
+        @Test func noteReadsBackAsQuestionAndAnswer() {
+            let note = Triage.note(asked: "Did you resume the iOS work?", answered: "Yes, the list screen builds.")
+            let lines = Triage.lines(note + "\n\n" + Triage.note(asked: "And the tests?", answered: "All pass.")
+                                     + "\n\nNow add a login screen.")
+            #expect(lines.map(\.kind) == [.me, .agent, .me, .agent, .me])
+            #expect(lines.map(\.text) == ["Did you resume the iOS work?", "Yes, the list screen builds.",
+                                          "And the tests?", "All pass.", "Now add a login screen."])
+        }
+
+        @Test func noteAloneHasNoTrailingMessage() {
+            let lines = Triage.lines(Triage.note(asked: "Q\nwith two lines", answered: "A"))
+            #expect(lines.map(\.text) == ["Q\nwith two lines", "A"])
+        }
+
+        @Test func noRouteInTheSandbox() async {
+            #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true) == nil)
+            #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp")) == nil)
+        }
+    }
+
+    /// The catch-up message a merge sends, and the short line shown for it.
+    @Suite struct MergeTests {
+        @Test func catchUpReadsBackAsShortLine() {
+            let d = Date(timeIntervalSince1970: 1_796_000_000)
+            let text = Merger.catchUp([("Truck trade-in", d, "- **Decided** keep the XLT"),
+                                       ("Dealer emails", d, "- **Open** reply to the dealer")])
+            #expect(text.hasPrefix(Merger.marker))
+            #expect(text.contains("- **Decided** keep the XLT"))
+            #expect(Merger.shown(text) == Merger.shown(count: 2, titles: ["Truck trade-in", "Dealer emails"]))
+            #expect(Merger.shown(Merger.catchUp([("Solo", d, "x")])) == Merger.shown(count: 1, titles: ["Solo"]))
+        }
+    }
+}

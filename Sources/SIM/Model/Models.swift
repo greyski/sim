@@ -21,7 +21,7 @@ struct AgentModel: Hashable, Identifiable {
 @Observable
 final class ModelBook {
     static let shared = ModelBook()
-    var fallback: String = UserDefaults.standard.string(forKey: Models.defaultKey) ?? ""
+    var fallback: String = Paths.defaults.string(forKey: Models.defaultKey) ?? ""
     var bySession: [String: String] = Models.load()
 }
 
@@ -94,7 +94,7 @@ enum Models {
     static func setDefault(_ alias: String) {
         guard alias != book.fallback else { return }
         book.fallback = alias
-        UserDefaults.standard.set(alias, forKey: defaultKey)
+        Paths.defaults.set(alias, forKey: defaultKey)
         Chat.defaultModelChanged()
     }
 

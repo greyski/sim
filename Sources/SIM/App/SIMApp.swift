@@ -40,9 +40,9 @@ struct SIMApp: App {
 /// The menu bar uses the short app name; About credits the full name.
 struct SIMCommands: Commands {
     @Environment(\.openWindow) private var openWindow
-    @AppStorage(Classic.key) private var classic = false
-    @AppStorage(BuddyListUI.skipDeleteKey) private var skipDeleteConfirm = false
-    @AppStorage(Models.defaultKey) private var defaultModel = ""
+    @AppStorage(Classic.key, store: Paths.defaults) private var classic = false
+    @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
+    @AppStorage(Models.defaultKey, store: Paths.defaults) private var defaultModel = ""
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About SIM") {

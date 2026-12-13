@@ -12,13 +12,13 @@ final class Classic {
     var on: Bool {
         didSet {
             guard on != oldValue else { return }
-            UserDefaults.standard.set(on, forKey: Classic.key)
+            Paths.defaults.set(on, forKey: Classic.key)
             apply()
         }
     }
 
     private init() {
-        on = UserDefaults.standard.bool(forKey: Classic.key)
+        on = Paths.defaults.bool(forKey: Classic.key)
         apply()
     }
 

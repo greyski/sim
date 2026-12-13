@@ -141,6 +141,17 @@ extension EnvironmentValues {
         get { self[WallpaperMotionKey.self] }
         set { self[WallpaperMotionKey.self] = newValue }
     }
+
+    /// Pins the cycling dots after a status line to this many (1 to 3). Nil lets them cycle.
+    /// Set for deterministic renders, like snapshots.
+    public var activityDots: Int? {
+        get { self[ActivityDotsKey.self] }
+        set { self[ActivityDotsKey.self] = newValue }
+    }
+}
+
+private struct ActivityDotsKey: EnvironmentKey {
+    static let defaultValue: Int? = nil
 }
 
 private struct WallpaperMotionKey: EnvironmentKey {

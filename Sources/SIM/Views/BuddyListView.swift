@@ -39,12 +39,12 @@ final class BuddyListUI {
     func merge(_ ids: [String] = []) { merging = MergeRequest(preselected: ids) }
 
     private(set) var collapsed: Set<String> =
-        Set((UserDefaults.standard.string(forKey: "collapsedGroups") ?? "")
+        Set((Paths.defaults.string(forKey: "collapsedGroups") ?? "")
             .split(separator: "\n").map(String.init))
 
     func toggle(_ g: String) {
         if collapsed.contains(g) { collapsed.remove(g) } else { collapsed.insert(g) }
-        UserDefaults.standard.set(collapsed.sorted().joined(separator: "\n"), forKey: "collapsedGroups")
+        Paths.defaults.set(collapsed.sorted().joined(separator: "\n"), forKey: "collapsedGroups")
     }
 
     func rename(_ b: Buddy) { nameField = ScreenNameBook.shared.names[b.id] ?? ""; renaming = b }
@@ -70,7 +70,7 @@ final class BuddyListUI {
             problem = p
             return
         }
-        if UserDefaults.standard.bool(forKey: Self.skipDeleteKey) { summaryDelete(b) } else { summarizing = b }
+        if Paths.defaults.bool(forKey: Self.skipDeleteKey) { summaryDelete(b) } else { summarizing = b }
     }
 
     func summaryDelete(_ b: Buddy) {
@@ -84,7 +84,7 @@ struct BuddyListView: View {
     private var state = AppState.shared
     private var auth = Auth.shared
     @State private var ui = BuddyListUI()
-    @AppStorage(BuddyListUI.skipDeleteKey) private var skipDeleteConfirm = false
+    @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 

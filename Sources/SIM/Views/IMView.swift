@@ -210,6 +210,7 @@ private struct HelpersRow: View {
 private struct ActivityText: View {
     let base: String
     let scroll: () -> Void
+    @Environment(\.activityDots) private var pinnedDots
     init(_ base: String, scroll: @escaping () -> Void) {
         self.base = base
         self.scroll = scroll
@@ -217,7 +218,7 @@ private struct ActivityText: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.45)) { ctx in
-            let n = Int(ctx.date.timeIntervalSinceReferenceDate / 0.45) % 3 + 1
+            let n = pinnedDots.map { min(max($0, 1), 3) } ?? Int(ctx.date.timeIntervalSinceReferenceDate / 0.45) % 3 + 1
             Text(base) + Text(String(repeating: ".", count: n))
                 + Text(String(repeating: ".", count: 3 - n)).foregroundStyle(.clear)
         }

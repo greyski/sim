@@ -21,8 +21,8 @@ final class Auth {
     @ObservationIgnored private var loginOutput = ""
 
     var savedAccount: String? {
-        get { UserDefaults.standard.string(forKey: "lastAccount") }
-        set { UserDefaults.standard.set(newValue, forKey: "lastAccount") }
+        get { Paths.defaults.string(forKey: "lastAccount") }
+        set { Paths.defaults.set(newValue, forKey: "lastAccount") }
     }
 
     func check() {

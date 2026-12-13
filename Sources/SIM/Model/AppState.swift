@@ -327,8 +327,8 @@ final class AppState {
     /// Chats open in SIM, saved as they open and close rather than at quit,
     /// because a killed or crashed app gets no quit callback.
     @ObservationIgnored private(set) var openChats: [String] =
-        UserDefaults.standard.stringArray(forKey: AppState.openChatsKey) ?? [] {
-        didSet { UserDefaults.standard.set(openChats, forKey: AppState.openChatsKey) }
+        Paths.defaults.stringArray(forKey: AppState.openChatsKey) ?? [] {
+        didSet { Paths.defaults.set(openChats, forKey: AppState.openChatsKey) }
     }
     nonisolated static let openChatsKey = "openChats"
 

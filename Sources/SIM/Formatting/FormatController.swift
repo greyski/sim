@@ -153,13 +153,13 @@ final class FormatController {
         // Saved without the leading "#".
         d["color"] = MessageHTML.hex(a[.foregroundColor]).map { String($0.dropFirst()) }
         d["back"] = MessageHTML.hex(a[.backgroundColor]).map { String($0.dropFirst()) }
-        UserDefaults.standard.set(d, forKey: Self.defaultsKey(id))
+        Paths.defaults.set(d, forKey: Self.defaultsKey(id))
     }
 
     func restoreStyle() {
         guard let tv = textView, tv.isRichText else { return }
         if sticky == nil, let id = chatKey(),
-           let d = UserDefaults.standard.dictionary(forKey: Self.defaultsKey(id)) {
+           let d = Paths.defaults.dictionary(forKey: Self.defaultsKey(id)) {
             let fm = NSFontManager.shared
             var f = Self.baseFont
             if let s = d["size"] as? CGFloat { f = fm.convert(f, toSize: s) }

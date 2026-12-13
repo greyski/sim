@@ -24,7 +24,7 @@ final class ConnectionStore {
     private static let key = "disabledConnections"
 
     private init() {
-        disabled = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+        disabled = Set(Paths.defaults.stringArray(forKey: Self.key) ?? [])
     }
 
     // MARK: Status
@@ -118,7 +118,7 @@ final class ConnectionStore {
     }
 
     private func saveDisabled() {
-        UserDefaults.standard.set(disabled.sorted(), forKey: Self.key)
+        Paths.defaults.set(disabled.sorted(), forKey: Self.key)
     }
 
     /// Adds at user scope; open chats see it on their next start. `target` is

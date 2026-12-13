@@ -1,9 +1,31 @@
 import AppKit
 import Foundation
+import Testing
 @testable import SIM
 
+/// The parent of every suite. Its trait sets up the sandbox before any test runs, so
+/// declare new suites inside `extension Sandboxed { ... }`.
+@Suite(.sandboxed) enum Sandboxed {}
+
+extension Sandboxed {
+    /// Tests that create or order front real windows run one at a time.
+    @Suite(.serialized) enum Windows {}
+}
+
+/// Prepares the sandbox around a suite.
+struct SandboxTrait: SuiteTrait, TestScoping {
+    func provideScope(for test: Test, testCase: Test.Case?,
+                      performing function: @Sendable () async throws -> Void) async throws {
+        Sandbox.prepare()
+        try await function()
+    }
+}
+
+extension Trait where Self == SandboxTrait {
+    static var sandboxed: Self { Self() }
+}
+
 /// Points the app at a throwaway folder of fixture chats so tests never touch real data.
-/// Every suite calls `Sandbox.prepare()` first.
 enum Sandbox {
     /// Fixture buddies: session id, group, screen name, tint, title.
     static let buddies: [(id: String, group: String, name: String, tint: String, title: String)] = [
@@ -18,7 +40,7 @@ enum Sandbox {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sim-tests-\(UUID().uuidString)", isDirectory: true)
         setenv("SIM_SANDBOX", root.path, 1)
-        guard Paths.sandbox == root else { fatalError("SIM_SANDBOX not applied; refusing to run against real data") }
+        guard Paths.sandbox == root, Paths.defaults != .standard else { fatalError("SIM_SANDBOX not applied; refusing to run against real data") }
         write(root)
     }()
 

@@ -4,7 +4,7 @@ import Foundation
 
 /// What an IM window shows: a saved session id, or `"new:<number>:<uuid>"`
 /// for a chat with no session yet.
-struct IMRef: Codable, Hashable {
+struct IMRef: Hashable {
     var key: String
     var sessionId: String? { key.hasPrefix("new:") ? nil : key }
     /// The "Buddy #n" label of a new chat, until it's titled.
@@ -78,15 +78,13 @@ final class Chat {
     /// is saved once it has a session id.
     private(set) var modelOverride: String?
     /// The alias the agent runs, or nil for the CLI's default.
-    var model: String? { Models.resolve(override: modelOverride, fallback: Models.fallback) }
+    var model: String? { Models.resolved(modelOverride) }
     /// The full model id the agent last reported running.
     private(set) var runningModel: String?
-    /// For the icon column: what's running, else what will run; nil for an
-    /// unstarted chat on the CLI's default.
     /// What this chat last ran, or the CLI's default for a new one, until the agent reports.
     private(set) var lastModel: String?
     /// For the icon column: what's running, else what will run. Always something to click.
-    var modelLabel: String? {
+    var modelLabel: String {
         runningModel.map(Models.label(id:)) ?? model.map(Models.label)
             ?? lastModel.map { last in
                 AgentModel.all.contains { $0.alias == last } ? Models.label(last) : Models.label(id: last)
@@ -196,15 +194,15 @@ final class Chat {
         historyPath = nil
         loading = true
         let t0 = Date()
-        let history = await Task.detached(priority: .userInitiated) { Transcript.load(path) }.value
+        let history = await Transcript.loadDetached(path)
         Log.info("history: \(history.count) lines parsed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         loading = false
         lines = history
         if let sid = sessionId, screenName == Chat.defaultScreenName, let t = AppState.shared.buddy(sid)?.title {
             Task {
                 guard let n = await ScreenNames.make(for: sid, topic: t) else { return }
-                self.screenName = n.name
-                BuddyIcons.autoPick(for: sid, emoji: n.emoji, title: t, name: n.name)
+                self.adopt(n)
+                self.pickIcon(for: sid, title: t)
             }
         }
     }
@@ -271,9 +269,10 @@ final class Chat {
         post(display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text))
         sent += 1
         if sessionId == nil && firstPrompt == nil {
-            firstPrompt = MessageHTML.plain(text)
-            title = Chat.provisionalTitle(MessageHTML.plain(text))
-            if screenName == Chat.defaultScreenName { nameFromFirstMessage(MessageHTML.plain(text)) }
+            let plain = MessageHTML.plain(text)
+            firstPrompt = plain
+            title = Chat.provisionalTitle(plain)
+            if screenName == Chat.defaultScreenName { nameFromFirstMessage(plain) }
         }
         if busy && link.isRunning {
             let previous = triageQueue, context = triageContext()
@@ -374,7 +373,7 @@ final class Chat {
     /// Returns why it couldn't.
     func moveHere() async -> String? {
         guard let sid = sessionId else { return nil }
-        guard let other = AppState.shared.terminalSession(sid) else {
+        guard let other = AppState.shared.elsewhereSession(sid) else {
             connect()
             return nil
         }
@@ -388,7 +387,7 @@ final class Chat {
         Log.info("moved \(sid) here from pid \(other.pid)")
         if let path = AppState.shared.buddy(sid)?.path {   // it may have moved on since this window loaded
             flush()
-            lines = await Task.detached(priority: .userInitiated) { Transcript.load(path) }.value
+            lines = await Transcript.loadDetached(path)
         }
         connect()
         return nil
@@ -408,9 +407,7 @@ final class Chat {
             try link.start(cwd: cwd, resume: sessionId,
                            name: screenName == Chat.defaultScreenName ? nil : screenName, model: model)
             restartForModel = false
-            for name in ConnectionStore.shared.disabled {
-                link.request(["subtype": "mcp_toggle", "serverName": name, "enabled": false])
-            }
+            ConnectionStore.shared.applyDisabled(to: link)
             enableRemoteControl()
             return nil
         } catch {
@@ -469,14 +466,24 @@ final class Chat {
             if self.naming { self.naming = false; Log.info("screen name: timed out") }
         }
         Task {
-            let n = await ScreenNames.generate(topic: prompt)
-            if let n, self.screenName == Chat.defaultScreenName {
-                self.screenName = n.name
-                self.nameEmoji = n.emoji
+            if let n = await ScreenNames.ask(topic: prompt), self.screenName == Chat.defaultScreenName {
+                self.adopt(n)
                 if let sid = self.sessionId { ScreenNames.keep(n.name, for: sid) }
             }
             self.naming = false
         }
+    }
+
+    private func adopt(_ n: ScreenNames.Named) {
+        screenName = n.name
+        nameEmoji = n.emoji
+    }
+
+    /// Fits the buddy icon to the screen name, once there is one.
+    private func pickIcon(for sid: String, title: String) {
+        guard screenName != Chat.defaultScreenName else { return }
+        BuddyIcons.autoPick(for: sid, emoji: nameEmoji, title: title, name: screenName)
+        nameEmoji = nil
     }
 
     /// Titles a chat started here, once, after its first reply.
@@ -490,17 +497,11 @@ final class Chat {
             }
             if self.screenName == Chat.defaultScreenName {
                 let topic = "\(self.title)\n\(prompt.prefix(400))"
-                if let n = await ScreenNames.make(for: sid, topic: topic) {
-                    self.screenName = n.name
-                    self.nameEmoji = n.emoji
-                }
+                if let n = await ScreenNames.make(for: sid, topic: topic) { self.adopt(n) }
             } else {
                 ScreenNames.keep(self.screenName, for: sid)
             }
-            if self.screenName != Chat.defaultScreenName {
-                BuddyIcons.autoPick(for: sid, emoji: self.nameEmoji, title: self.title, name: self.screenName)
-                self.nameEmoji = nil
-            }
+            self.pickIcon(for: sid, title: self.title)
         }
     }
 

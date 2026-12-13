@@ -18,21 +18,17 @@ final class Merger {
         guard step == nil else { return "A merge is already running." }
         guard !others.isEmpty else { return nil }
         let state = AppState.shared
-        if let busy = ([keep] + others).first(where: { state.runningElsewhere($0.id) }) {
-            return "\"\(busy.title)\" is running in another window (like a terminal). Quit it there first."
-        }
+        if let problem = ([keep] + others).lazy.compactMap({ state.elsewhereProblem($0) }).first { return problem }
         defer { step = nil }
 
         var briefs: [(title: String, date: Date, text: String)] = []
         for (i, b) in others.enumerated() {
             step = "Summarizing \(i + 1) of \(others.count)…"
-            let text = await Task.detached(priority: .userInitiated) { Farewell.transcriptText(b.path) }.value
-            if text.isEmpty { continue }
-            guard let brief = await OneShot.ask(system: Merger.system, model: "sonnet",
-                                                input: "Chat title: \(b.title)\n\nTranscript:\n\(text)") else {
-                return "Couldn't summarize \"\(b.title)\", so nothing was merged."
+            switch await Farewell.summarize(b, system: Merger.system) {
+            case .empty: continue
+            case .failed: return "Couldn't summarize \"\(b.title)\", so nothing was merged."
+            case .done(let brief): briefs.append((b.title, b.modified, brief.trimmingCharacters(in: .whitespacesAndNewlines)))
             }
-            briefs.append((b.title, b.modified, brief.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
 
         let name = ScreenNames.name(for: keep.id) ?? keep.title

@@ -36,7 +36,7 @@ struct BuddyStyleView: View {
                             motif: BuddyIcons.wall(for: sessionId), setMotif: { BuddyIcons.setWall($0, for: sessionId) },
                             colors: Tint.all.map { ($0.name, $0.hue) },
                             color: Tints.saved(sessionId)?.name ?? "",
-                            setColor: { if let t = Tints.named($0) { Tints.keep(t, for: sessionId) } })
+                            setColor: { if let t = Tint.named($0) { Tints.keep(t, for: sessionId) } })
             }
         }
         .padding(.top, 10)

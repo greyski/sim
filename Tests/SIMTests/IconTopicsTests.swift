@@ -140,7 +140,7 @@ import Testing
     @Test func robotWhenNothingFits() {
         let id = sid()
         BuddyIcons.autoPick(for: id, emoji: nil, title: "qwzx", name: "Blorft")
-        #expect(BuddyIcons.icon(for: id) == BuddyIcons.robot)
+        #expect(BuddyIcons.icon(for: id) == IconCatalog.robot)
     }
 
     @Test func thePersonsPickWins() {
@@ -162,6 +162,6 @@ import Testing
 
     @Test func fixturesKeepTheRobot() {
         BuddyIcons.backfill(Sandbox.buddies.map { ($0.id, $0.title) })
-        #expect(Sandbox.buddies.allSatisfy { BuddyIcons.icon(for: $0.id) == BuddyIcons.robot })
+        #expect(Sandbox.buddies.allSatisfy { BuddyIcons.icon(for: $0.id) == IconCatalog.robot })
     }
 }

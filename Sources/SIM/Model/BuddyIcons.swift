@@ -31,26 +31,14 @@ final class BuddyIconBook {
 /// and the person can change any of them.
 @MainActor
 enum BuddyIcons {
-    typealias Entry = IconCatalog.Entry
-
-    static let robot = IconCatalog.robot
     private static var book: BuddyIconBook { BuddyIconBook.shared }
-    private static let url = Paths.appSupport.appendingPathComponent("buddyicons.json")
-    private static let autoURL = Paths.appSupport.appendingPathComponent("buddyicons-auto.json")
+    private static let file = "buddyicons.json"
+    private static let autoFile = "buddyicons-auto.json"
+    private static let wallsFile = "buddywalls.json"
 
-    nonisolated static var entries: [Entry] { IconCatalog.entries }
-    nonisolated static var catalog: [String] { IconCatalog.ids }
-    nonisolated static var groups: [String] { IconCatalog.groups }
-    nonisolated static func filter(group: String, query: String) -> [Entry] { IconCatalog.filter(group: group, query: query) }
-    static func image(_ id: String) -> NSImage? { IconCatalog.image(id) }
-
-    private static let wallsURL = Paths.appSupport.appendingPathComponent("buddywalls.json")
-
-    fileprivate static func loadWalls() -> [String: String] {
-        guard let d = try? Data(contentsOf: wallsURL),
-              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
-        return m
-    }
+    fileprivate static func load() -> [String: String] { JSONFile.load(file) ?? [:] }
+    fileprivate static func loadAuto() -> [String: String] { JSONFile.load(autoFile) ?? [:] }
+    fileprivate static func loadWalls() -> [String: String] { JSONFile.load(wallsFile) ?? [:] }
 
     /// The buddy's background pattern: its own icon unless one was picked.
     static func wall(for sessionId: String?) -> String {
@@ -59,24 +47,11 @@ enum BuddyIcons {
 
     static func setWall(_ id: String, for sessionId: String) {
         book.walls[sessionId] = id
-        if let d = try? JSONEncoder().encode(book.walls) { try? d.write(to: wallsURL, options: .atomic) }
-    }
-
-    fileprivate static func load() -> [String: String] { read(url) }
-    fileprivate static func loadAuto() -> [String: String] { read(autoURL) }
-
-    private static func read(_ url: URL) -> [String: String] {
-        guard let d = try? Data(contentsOf: url),
-              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
-        return m
-    }
-
-    private static func save() {
-        if let d = try? JSONEncoder().encode(book.icons) { try? d.write(to: url, options: .atomic) }
+        JSONFile.save(book.walls, to: wallsFile)
     }
 
     static func icon(for sessionId: String?) -> String {
-        sessionId.flatMap { book.icons[$0] ?? book.auto[$0] } ?? robot
+        sessionId.flatMap { book.icons[$0] ?? book.auto[$0] } ?? IconCatalog.robot
     }
 
     /// Gives a newly named chat a fitting icon, once: the model's emoji if it's one we
@@ -88,7 +63,7 @@ enum BuddyIcons {
         guard let id = emoji.flatMap(IconCatalog.id(forEmoji:))
                 ?? IconTopics.pick(for: "\(title) \(name)", avoiding: taken) else { return }
         book.auto[sessionId] = id
-        if let d = try? JSONEncoder().encode(book.auto) { try? d.write(to: autoURL, options: .atomic) }
+        JSONFile.save(book.auto, to: autoFile)
     }
 
     /// Fits icons to named chats that are still the robot, from their titles and
@@ -102,6 +77,6 @@ enum BuddyIcons {
 
     static func set(_ id: String, for sessionId: String) {
         book.icons[sessionId] = id
-        save()
+        JSONFile.save(book.icons, to: file)
     }
 }

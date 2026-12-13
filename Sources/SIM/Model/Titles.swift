@@ -3,17 +3,10 @@ import Foundation
 /// The app's own buddy titles by session id, kept separately so the agent's
 /// transcripts are never modified.
 enum Titles {
-    private static let url = Paths.appSupport.appendingPathComponent("titles.json")
+    private static let file = "titles.json"
 
-    static func load() -> [String: String] {
-        guard let d = try? Data(contentsOf: url),
-              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
-        return m
-    }
-
-    static func save(_ m: [String: String]) {
-        if let d = try? JSONEncoder().encode(m) { try? d.write(to: url, options: .atomic) }
-    }
+    static func load() -> [String: String] { JSONFile.load(file) ?? [:] }
+    static func save(_ m: [String: String]) { JSONFile.save(m, to: file) }
 
     /// A short title from the opening exchange.
     static func generate(prompt: String, reply: String) async -> String? {

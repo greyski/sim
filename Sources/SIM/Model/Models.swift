@@ -29,17 +29,10 @@ final class ModelBook {
 enum Models {
     static let defaultKey = "defaultModel"
     private static var book: ModelBook { ModelBook.shared }
-    private static let url = Paths.appSupport.appendingPathComponent("models.json")
+    private static let file = "models.json"
 
-    fileprivate static func load() -> [String: String] {
-        guard let d = try? Data(contentsOf: url),
-              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
-        return m
-    }
-
-    private static func save() {
-        if let d = try? JSONEncoder().encode(book.bySession) { try? d.write(to: url, options: .atomic) }
-    }
+    fileprivate static func load() -> [String: String] { JSONFile.load(file) ?? [:] }
+    private static func save() { JSONFile.save(book.bySession, to: file) }
 
     /// The alias to run: the chat's pick, else the default; nil for the CLI's default.
     nonisolated static func resolve(override: String?, fallback: String?) -> String? {
@@ -116,7 +109,8 @@ enum Models {
         save()
     }
 
-    static func resolved(for sessionId: String?) -> String? {
-        resolve(override: override(for: sessionId), fallback: fallback)
+    /// `resolve` against the app's default.
+    static func resolved(_ override: String?) -> String? {
+        resolve(override: override, fallback: fallback)
     }
 }

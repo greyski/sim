@@ -22,8 +22,7 @@ enum SpinnerVerbs {
     }
 
     nonisolated private static func fromBinary() -> [String]? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = [home + "/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+        let candidates = AgentCLI.installFolders.map { $0 + "/claude" }
         guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }),
               let data = try? Data(contentsOf: URL(fileURLWithPath: path).resolvingSymlinksInPath(),
                                    options: .alwaysMapped),

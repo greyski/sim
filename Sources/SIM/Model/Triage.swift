@@ -25,13 +25,10 @@ enum Triage {
 
     /// Answers `message` from a fork of the session; nothing is saved. Nil on failure.
     static func side(_ message: String, sessionId: String, cwd: URL) async -> String? {
-        if Paths.sandbox != nil { return nil }
         let args = AgentCLI.quote(["-p", "--resume", sessionId, "--fork-session", "--no-session-persistence",
                                    "--dangerously-skip-permissions", "--tools", "Read,Grep,Glob,Bash,WebSearch,WebFetch"])
-        let r = await AgentCLI.run(args + " --append-system-prompt \"$SIM_SYSTEM\"", input: Data(message.utf8), cwd: cwd,
-                                   extraEnv: ["SIM_SYSTEM": Choices.systemPrompt + "\n\n" + sidePrompt], timeout: 600)
-        let text = String(decoding: r.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return r.status == 0 && !text.isEmpty ? text : nil
+        return await OneShot.run(args + " --append-system-prompt \"$SIM_SYSTEM\"",
+                                 system: Choices.systemPrompt + "\n\n" + sidePrompt, input: message, cwd: cwd, timeout: 600)
     }
 
     /// Tells the main agent what was asked and answered on the side.

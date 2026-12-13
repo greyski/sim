@@ -5,9 +5,9 @@ import SwiftUI
 struct FormatBar: View {
     let fmt: FormatController
     let enabled: Bool
-    @State private var picking: Picker?
+    @State private var picking: Panel?
 
-    enum Picker: Identifiable { case text, back, smiley; var id: Self { self } }
+    enum Panel: Identifiable { case text, back, smiley; var id: Self { self } }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -58,7 +58,7 @@ struct FormatBar: View {
         .opacity(enabled ? 1 : 0.4)
     }
 
-    @ViewBuilder private func pickerContent(_ p: Picker) -> some View {
+    @ViewBuilder private func panel(_ p: Panel) -> some View {
         switch p {
         case .text: palette { fmt.textColor($0) }
         case .back: palette { fmt.backColor($0) }
@@ -70,7 +70,7 @@ struct FormatBar: View {
         Rectangle().fill(Classic.boxBorder).frame(width: 1, height: 18).padding(.horizontal, 4)
     }
 
-    private func tool<L: View>(_ help: String, on: Bool = false, popover: Picker? = nil,
+    private func tool<L: View>(_ help: String, on: Bool = false, popover: Panel? = nil,
                                action: @escaping () -> Void = {}, @ViewBuilder label: () -> L) -> some View {
         Button { if let popover { picking = popover } else { action() } } label: {
             label()
@@ -84,7 +84,7 @@ struct FormatBar: View {
         .popover(isPresented: Binding(get: { popover != nil && picking == popover },
                                       set: { if !$0, picking == popover { picking = nil } }),
                  arrowEdge: .top) {
-            if let popover { pickerContent(popover) }
+            if let popover { panel(popover) }
         }
     }
 

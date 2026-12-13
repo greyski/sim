@@ -19,7 +19,6 @@ final class ConnectionStore {
     private(set) var disabled: Set<String>
 
     @ObservationIgnored private var probe: AgentLink?
-    /// The status process runs only while the Connections window is open.
     @ObservationIgnored var windowOpen = false
 
     private static let key = "disabledConnections"
@@ -45,7 +44,7 @@ final class ConnectionStore {
                 return
             }
             probe = link
-            for name in disabled { link.request(["subtype": "mcp_toggle", "serverName": name, "enabled": false]) }
+            applyDisabled(to: link)
         }
         for attempt in 0..<10 {
             if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
@@ -78,34 +77,48 @@ final class ConnectionStore {
 
     // MARK: Actions
 
+    /// Turns off the disabled servers in an agent that just started.
+    func applyDisabled(to link: AgentLink) {
+        for name in disabled { link.request(Self.toggleRequest(name, on: false)) }
+    }
+
     func setEnabled(_ name: String, _ on: Bool) {
         if on { disabled.remove(name) } else { disabled.insert(name) }
-        UserDefaults.standard.set(disabled.sorted(), forKey: Self.key)
-        let request: [String: Any] = ["subtype": "mcp_toggle", "serverName": name, "enabled": on]
-        run(name) {
-            for chat in Chat.running { chat.request(request) }
-            if case .failed(let m) = await self.probe?.control(request) ?? .ok(Data()) { return m }
-            return nil
-        }
+        saveDisabled()
+        run(name) { await self.broadcast(Self.toggleRequest(name, on: on)) }
     }
 
     func reconnect(_ name: String) {
-        let request: [String: Any] = ["subtype": "mcp_reconnect", "serverName": name]
-        run(name) {
-            for chat in Chat.running { chat.request(request) }
-            if case .failed(let m) = await self.probe?.control(request) ?? .ok(Data()) { return m }
-            return nil
-        }
+        run(name) { await self.broadcast(Self.reconnectRequest(name)) }
     }
 
     /// Finishes in the browser.
     func signIn(_ name: String) {
         run(name) {
             let out = await Self.cli(["mcp", "login", name])
-            for chat in Chat.running { chat.request(["subtype": "mcp_reconnect", "serverName": name]) }
-            _ = await self.probe?.control(["subtype": "mcp_reconnect", "serverName": name])
+            _ = await self.broadcast(Self.reconnectRequest(name))
             return out.status == 0 ? nil : Self.firstLine(out.output) ?? "Sign-in didn't finish."
         }
+    }
+
+    private static func toggleRequest(_ name: String, on: Bool) -> [String: Any] {
+        ["subtype": "mcp_toggle", "serverName": name, "enabled": on]
+    }
+
+    private static func reconnectRequest(_ name: String) -> [String: Any] {
+        ["subtype": "mcp_reconnect", "serverName": name]
+    }
+
+    /// Sends to every running chat and the status process. Returns the status
+    /// process's error, if any.
+    private func broadcast(_ request: [String: Any]) async -> String? {
+        for chat in Chat.running { chat.request(request) }
+        if case .failed(let m) = await probe?.control(request) ?? .ok(Data()) { return m }
+        return nil
+    }
+
+    private func saveDisabled() {
+        UserDefaults.standard.set(disabled.sorted(), forKey: Self.key)
     }
 
     /// Adds at user scope; open chats see it on their next start. `target` is
@@ -131,7 +144,7 @@ final class ConnectionStore {
             let out = await Self.cli(["mcp", "remove", "--scope", "user", name])
             guard out.status == 0 else { return Self.firstLine(out.output) ?? "Couldn't remove \(name)." }
             self.disabled.remove(name)
-            UserDefaults.standard.set(self.disabled.sorted(), forKey: Self.key)
+            self.saveDisabled()
             self.restartProbe()
             return nil
         }

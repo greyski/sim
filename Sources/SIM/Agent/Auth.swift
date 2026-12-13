@@ -12,7 +12,6 @@ final class Auth {
     private(set) var state: State = .unknown
     /// The signed-in email.
     private(set) var account: String?
-    private(set) var plan: String?
     /// Status or error text for the sign-on window.
     private(set) var message: String?
     /// Scraped from the login output, in case the browser didn't open.
@@ -36,7 +35,6 @@ final class Auth {
             }
             if obj["loggedIn"] as? Bool == true {
                 self.account = obj["email"] as? String
-                self.plan = (obj["subscriptionType"] as? String).map { $0.capitalized }
                 if let a = self.account { self.savedAccount = a }
                 self.state = .signedIn
                 self.message = nil
@@ -56,7 +54,7 @@ final class Auth {
         let e = email.trimmingCharacters(in: .whitespaces)
         if !e.isEmpty { args += ["--email", e] }
 
-        let p = Self.process(args)
+        let p = AgentCLI.process(AgentCLI.quote(args))
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
@@ -133,12 +131,6 @@ final class Auth {
         guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
               let data = String(output[start...end]).data(using: .utf8) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    }
-
-    // MARK: - Process helpers
-
-    private static func process(_ args: [String]) -> Process {
-        AgentCLI.process(AgentCLI.quote(args))
     }
 
     /// Status 127 if the CLI can't start, matching the shell's not-found code.

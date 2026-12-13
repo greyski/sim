@@ -50,8 +50,7 @@ final class AppState {
 
     /// Watches the CLI's session registry so liveness updates between scans.
     private func watchRegistry() {
-        let path = Paths.agentHome.appendingPathComponent("sessions").path
-        let fd = open(path, O_EVTONLY)
+        let fd = open(Paths.sessions.path, O_EVTONLY)
         guard fd >= 0 else { return }
         let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
         src.setEventHandler { MainActor.assumeIsolated { AppState.shared.refreshLive() } }
@@ -62,7 +61,7 @@ final class AppState {
 
     /// Cheap: re-reads the live registry only, not the transcripts.
     func refreshLive() {
-        let elsewhere = Set(AppState.readLiveRegistry().filter { !AgentLink.ownPids.contains($0.pid) }.map(\.sessionId))
+        let elsewhere = Set(AppState.foreignSessions(AppState.readLiveRegistry()).map(\.sessionId))
         if elsewhere != liveElsewhere {
             liveElsewhere = elsewhere
             Log.info("live elsewhere: \(elsewhere.count)")
@@ -78,7 +77,7 @@ final class AppState {
             let live = AppState.readLiveRegistry()
             await MainActor.run {
                 let s = AppState.shared
-                let elsewhere = Set(live.filter { !AgentLink.ownPids.contains($0.pid) }.map(\.sessionId))
+                let elsewhere = Set(AppState.foreignSessions(live).map(\.sessionId))
                 if elsewhere != s.liveElsewhere { s.liveElsewhere = elsewhere }
                 let titled = s.applyTitles(list)
                 if titled != s.buddies { s.buddies = titled }
@@ -90,7 +89,6 @@ final class AppState {
 
     func buddy(_ id: String) -> Buddy? { byId[id] }
 
-    /// Open in SIM or running elsewhere.
     func isOnline(_ id: String) -> Bool { online.contains(id) || liveElsewhere.contains(id) }
 
     private func indexBuddies() {
@@ -205,12 +203,13 @@ final class AppState {
         commit(gs)
     }
 
+    typealias LiveSession = (sessionId: String, pid: Int32, idle: Bool)
+
     /// Live sessions from the CLI's registry. Leftover chat processes from a
     /// previous SIM run are killed, or their sessions would be read-only here.
-    nonisolated static func readLiveRegistry() -> [(sessionId: String, pid: Int32, idle: Bool)] {
-        let dir = Paths.agentHome.appendingPathComponent("sessions")
-        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
-        var out: [(String, Int32, Bool)] = []
+    nonisolated static func readLiveRegistry() -> [LiveSession] {
+        guard let files = try? FileManager.default.contentsOfDirectory(at: Paths.sessions, includingPropertiesForKeys: nil) else { return [] }
+        var out: [LiveSession] = []
         for f in files where f.pathExtension == "json" {
             guard let d = try? Data(contentsOf: f),
                   let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -227,15 +226,27 @@ final class AppState {
         return out
     }
 
+    /// Live sessions whose process isn't one of SIM's own chats.
+    private static func foreignSessions(_ live: [LiveSession]) -> [LiveSession] {
+        live.filter { !AgentLink.ownPids.contains($0.pid) }
+    }
+
     /// The session's process when it's running outside SIM, and whether it's idle.
-    func terminalSession(_ sessionId: String) -> (pid: Int32, idle: Bool)? {
-        AppState.readLiveRegistry()
-            .first { $0.sessionId == sessionId && !AgentLink.ownPids.contains($0.pid) }
+    func elsewhereSession(_ sessionId: String) -> (pid: Int32, idle: Bool)? {
+        AppState.foreignSessions(AppState.readLiveRegistry())
+            .first { $0.sessionId == sessionId }
             .map { ($0.pid, $0.idle) }
     }
 
     /// Reads the registry fresh rather than trusting `liveElsewhere`.
-    func runningElsewhere(_ sessionId: String) -> Bool { terminalSession(sessionId) != nil }
+    func runningElsewhere(_ sessionId: String) -> Bool { elsewhereSession(sessionId) != nil }
+
+    /// Why `b` can't be changed here, or nil. `fresh` reads the registry; the
+    /// cached `liveElsewhere` is enough for a quick check in the UI.
+    func elsewhereProblem(_ b: Buddy, fresh: Bool = true) -> String? {
+        guard fresh ? runningElsewhere(b.id) : liveElsewhere.contains(b.id) else { return nil }
+        return "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
+    }
 
     /// Chats being summarized before they're deleted.
     private(set) var summarizing: Set<String> = []
@@ -243,9 +254,7 @@ final class AppState {
     /// Saves a summary to the project's memory, then trashes the chat.
     /// Nothing is deleted if the summary fails.
     func deleteWithSummary(_ b: Buddy) async -> String? {
-        if runningElsewhere(b.id) {
-            return "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
-        }
+        if let problem = elsewhereProblem(b) { return problem }
         guard !summarizing.contains(b.id) else { return nil }
         summarizing.insert(b.id)
         defer { summarizing.remove(b.id) }
@@ -257,9 +266,7 @@ final class AppState {
     /// transcripts. Returns an error message, or nil.
     @discardableResult
     func delete(_ b: Buddy, permanently: Bool = false) -> String? {
-        if runningElsewhere(b.id) {
-            return "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
-        }
+        if let problem = elsewhereProblem(b) { return problem }
         windows[b.id]?.window?.performClose(nil)
         let fm = FileManager.default
         let helpers = b.path.deletingPathExtension()   // <dir>/<session>/

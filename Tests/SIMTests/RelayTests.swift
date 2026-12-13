@@ -1,0 +1,154 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import SIM
+@testable import SIMCore
+
+@Suite struct RelayCryptoTests {
+    init() { Sandbox.prepare() }
+
+    private let keys = RelayKeys(secret: Pairing.fresh(service: "test").key)
+
+    @Test func sealedFramesRoundTrip() throws {
+        let payload = Data(#"{"hello":{"device":"phone"}}"#.utf8)
+        let up = try keys.seal(payload, from: .phone)
+        #expect(up != payload)
+        #expect(try keys.open(up, as: .mac) == payload)
+        let down = try keys.seal(payload, from: .mac)
+        #expect(try keys.open(down, as: .phone) == payload)
+    }
+
+    @Test func directionKeysDiffer() {
+        let a = keys.sealingKey(from: .mac).withUnsafeBytes { Data($0) }
+        let b = keys.sealingKey(from: .phone).withUnsafeBytes { Data($0) }
+        #expect(a != b)
+    }
+
+    @Test func reflectedFrameFailsToOpen() throws {
+        let frame = try keys.seal(Data("send".utf8), from: .phone)
+        #expect(throws: (any Error).self) { try keys.open(frame, as: .phone) }
+        let back = try keys.seal(Data("update".utf8), from: .mac)
+        #expect(throws: (any Error).self) { try keys.open(back, as: .mac) }
+    }
+
+    @Test func tamperedOrForeignFramesFail() throws {
+        var frame = try keys.seal(Data("hi".utf8), from: .mac)
+        frame[frame.count - 1] ^= 1
+        #expect(throws: (any Error).self) { try keys.open(frame, as: .phone) }
+        let other = RelayKeys(secret: Pairing.fresh(service: "test").key)
+        let foreign = try other.seal(Data("hi".utf8), from: .mac)
+        #expect(throws: (any Error).self) { try keys.open(foreign, as: .phone) }
+    }
+
+    @Test func staleFramesFail() throws {
+        let old = try keys.seal(Data("hi".utf8), from: .mac, at: .now.addingTimeInterval(-3600))
+        #expect(throws: (any Error).self) { try keys.open(old, as: .phone) }
+    }
+
+    @Test func roomIsStablePerKey() {
+        let secret = Pairing.fresh(service: "test").key
+        let room = RelayKeys(secret: secret).room
+        #expect(room == RelayKeys(secret: secret).room)
+        #expect(room != RelayKeys(secret: Pairing.fresh(service: "test").key).room)
+        #expect(room.count == 64 && room.allSatisfy(\.isHexDigit))
+        // The room isn't simply a hash of the key.
+        let plain = SHA256.hash(data: secret).map { String(format: "%02x", $0) }.joined()
+        #expect(room != plain)
+    }
+}
+
+@Suite struct RelayPairingTests {
+    init() { Sandbox.prepare() }
+
+    @Test func linkWithoutRelayUsesDefault() throws {
+        let p = Pairing.fresh(service: "Studio Mac")
+        #expect(!p.url.absoluteString.contains("r="))
+        let back = try #require(Pairing(url: p.url))
+        #expect(back.relay == nil)
+        #expect(back.relayURL == Pairing.defaultRelay)
+    }
+
+    @Test func linkWithRelayRoundTrips() throws {
+        var p = Pairing.fresh(service: "Studio Mac")
+        p.relay = URL(string: "wss://relay.example.com/sim")
+        let back = try #require(Pairing(url: p.url))
+        #expect(back == p)
+        #expect(back.relayURL.absoluteString == "wss://relay.example.com/sim")
+    }
+
+    @Test func unusableRelayFallsBackToDefault() throws {
+        let p = Pairing.fresh(service: "Mac")
+        let link = p.url.absoluteString + "&r=" + "https://example.com".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        let back = try #require(Pairing(url: URL(string: link)!))
+        #expect(back.relay == nil)
+    }
+
+    @Test func oldStoredPairingsDecode() throws {
+        let json = #"{"service":"Mac","key":"\#(Data(repeating: 7, count: 32).base64EncodedString())"}"#
+        let p = try JSONDecoder().decode(Pairing.self, from: Data(json.utf8))
+        #expect(p.relay == nil && p.key.count == 32)
+    }
+}
+
+/// Two channels talking through a running relay. Start one with
+/// `npx wrangler dev --local` in relay/, then run with
+/// `SIM_RELAY_TEST_URL=ws://127.0.0.1:8787 swift test --filter RelayLiveTests`.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIM_RELAY_TEST_URL"] != nil))
+@MainActor struct RelayLiveTests {
+    init() { Sandbox.prepare() }
+
+    private let url = URL(string: ProcessInfo.processInfo.environment["SIM_RELAY_TEST_URL"] ?? "ws://127.0.0.1:8787")!
+
+    @Test func peersExchangeSealedFrames() async throws {
+        let keys = Pairing.fresh(service: "test").relayKeys
+        let mac = RelayChannel(url: url, role: .mac, keys: keys)
+        let phone = RelayChannel(url: url, role: .phone, keys: keys)
+        defer { mac.cancel(); phone.cancel() }
+        var atMac: [Data] = [], atPhone: [Data] = []
+        mac.onMessage = { atMac.append($0) }
+        phone.onMessage = { atPhone.append($0) }
+        mac.start()
+        phone.start()
+        try await until { mac.isReady && phone.isReady }
+
+        phone.send(Wire.Action.hello(device: "test phone"))
+        try await until { !atMac.isEmpty }
+        guard case .hello(let device) = try JSONDecoder().decode(Wire.Action.self, from: atMac[0]) else {
+            Issue.record("wrong action"); return
+        }
+        #expect(device == "test phone")
+
+        // Bigger than the relay's per-message cap, so it goes in pieces.
+        let big = Data((0..<3_000_000).map { UInt8($0 % 251) })
+        mac.send(frame: big)
+        try await until { !atPhone.isEmpty }
+        #expect(atPhone.first == big)
+    }
+
+    @Test func peerLeavingIsNoticed() async throws {
+        let keys = Pairing.fresh(service: "test").relayKeys
+        let mac = RelayChannel(url: url, role: .mac, keys: keys)
+        let phone = RelayChannel(url: url, role: .phone, keys: keys)
+        defer { mac.cancel(); phone.cancel() }
+        mac.start()
+        phone.start()
+        try await until { mac.isReady && phone.isReady }
+        phone.cancel()
+        try await until { !mac.isReady }
+    }
+
+    @Test func wrongKeyNeverMeets() async throws {
+        let mac = RelayChannel(url: url, role: .mac, keys: Pairing.fresh(service: "a").relayKeys)
+        let phone = RelayChannel(url: url, role: .phone, keys: Pairing.fresh(service: "b").relayKeys)
+        defer { mac.cancel(); phone.cancel() }
+        mac.start()
+        phone.start()
+        try await Task.sleep(for: .seconds(2))
+        #expect(!mac.isReady && !phone.isReady)
+    }
+
+    private func until(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(done())
+    }
+}

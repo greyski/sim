@@ -49,7 +49,7 @@ struct BuddyListScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if let mac = link.macName, !link.demo {
-                            Section("Paired with \(mac)") {
+                            Section(link.viaRelay ? "Paired with \(mac), via relay" : "Paired with \(mac)") {
                                 Button("Unpair…", systemImage: "link", role: .destructive) { confirmUnpair = true }
                             }
                         }

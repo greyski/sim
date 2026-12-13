@@ -6,6 +6,8 @@ struct PairPhoneView: View {
     private var bridge = PhoneBridge.shared
     @State private var pairing: Pairing?
     @State private var confirmForget = false
+    @State private var relayText = ""
+    @State private var badRelay = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +21,7 @@ struct PairPhoneView: View {
                         .padding(10)
                         .background(.white, in: RoundedRectangle(cornerRadius: 12))
                 }
-                Text("Open the Camera on your iPhone and point it at this code, then tap the link to open SIM. Both need to be on the same Wi-Fi.")
+                Text("Open the Camera on your iPhone and point it at this code, then tap the link to open SIM. It connects directly on the same Wi-Fi, and through the relay when you're away.")
                     .font(.callout)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -33,6 +35,17 @@ struct PairPhoneView: View {
                     Text(p).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
                 }
                 Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Relay").font(.caption).foregroundStyle(.secondary)
+                    TextField("Default relay", text: $relayText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.callout)
+                        .onSubmit(applyRelay)
+                    if badRelay {
+                        Text("Use a ws:// or wss:// address.").font(.caption).foregroundStyle(.red)
+                    }
+                }
+                .help("Where your phone reaches this Mac when it's away. Leave empty for the default.")
                 Button("Forget Paired Phones…") { confirmForget = true }
                     .help("Makes a new code. Phones paired before will need to scan again.")
             }
@@ -40,9 +53,12 @@ struct PairPhoneView: View {
             .frame(maxHeight: .infinity)
             .background(Theme.body)
         }
-        .frame(width: 340, height: 470)
+        .frame(width: 340, height: 540)
         .simWindow(.utility, filled: false)
-        .onAppear { pairing = bridge.pairingForDisplay() }
+        .onAppear {
+            pairing = bridge.pairingForDisplay()
+            relayText = bridge.relayText
+        }
         .confirmationDialog("Forget paired phones?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) {
                 bridge.forgetPhones()
@@ -51,6 +67,11 @@ struct PairPhoneView: View {
         } message: {
             Text("Phones paired before will disconnect and need to scan the new code.")
         }
+    }
+
+    private func applyRelay() {
+        badRelay = !bridge.setRelay(relayText)
+        if !badRelay { pairing = bridge.pairingForDisplay() }
     }
 
     /// A crisp QR code, one pixel per module (scale it with `.interpolation(.none)`).

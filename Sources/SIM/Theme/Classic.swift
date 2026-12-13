@@ -42,12 +42,18 @@ final class Classic {
 
 extension View {
     /// A box that's white with a thin blue border in Classic Mode, and otherwise
-    /// `fill` with rounded corners. Content is clipped to the box.
-    func classicBox(fill: Color = .clear, radius: CGFloat = 0) -> some View {
+    /// `fill` with rounded corners and an optional `border`. Content is clipped to the box.
+    func classicBox(fill: Color = .clear, radius: CGFloat = 0, border: Color? = nil) -> some View {
         let classic = Classic.shared.on
         let shape = RoundedRectangle(cornerRadius: classic ? 0 : radius)
         return background(classic ? Classic.white : fill, in: shape)
             .clipShape(shape)
-            .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
+            .overlay {
+                if classic {
+                    Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1)
+                } else if let border {
+                    shape.strokeBorder(border, lineWidth: 1)
+                }
+            }
     }
 }

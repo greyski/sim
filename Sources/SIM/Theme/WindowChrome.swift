@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The kind of window `WindowChrome` styles; each has its own non-Classic look.
-enum WindowKind { case buddyList, im(Tint), utility }
+enum WindowKind { case buddyList(Tint), im(Tint), utility }
 
 /// Styles a window's title bar for its `WindowKind` and the current mode.
 /// Re-applies on every SwiftUI update so toggling Classic Mode restyles open windows.
@@ -53,10 +53,10 @@ struct WindowChrome: NSViewRepresentable {
         w.appearance = nil
         w.contentView?.appearance = nil
         switch kind {
-        case .buddyList:
+        case .buddyList(let tint):
             w.styleMask.insert(.fullSizeContentView)
             w.titleVisibility = .visible
-            w.backgroundColor = .windowBackgroundColor
+            w.backgroundColor = tint.platformBody
         case .utility:
             w.styleMask.insert(.fullSizeContentView)
             w.titleVisibility = .hidden
@@ -70,12 +70,17 @@ struct WindowChrome: NSViewRepresentable {
 }
 
 extension View {
-    /// The usual window setup: app background and tint, plus `WindowChrome` for `kind`.
+    /// The usual window setup: background and tint, plus `WindowChrome` for `kind`.
+    /// A tinted kind colors the window with its tint outside Classic Mode.
     /// `filled: false` leaves the window's own background showing, as behind a banner.
     func simWindow(_ kind: WindowKind, filled: Bool = true,
                    onWindow: @escaping (NSWindow) -> Void = { _ in }) -> some View {
-        background(filled ? Theme.body : .clear)
-            .tint(Theme.select)
+        let tint: Tint? = switch kind {
+        case .buddyList(let t), .im(let t): Classic.shared.on ? nil : t
+        case .utility: nil
+        }
+        return background(filled ? (tint?.body ?? Theme.body) : .clear)
+            .tint(tint?.color ?? Theme.select)
             .background(WindowChrome(kind: kind, classic: Classic.shared.on, onWindow: onWindow))
     }
 }

@@ -104,7 +104,7 @@ struct BuddyListView: View {
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
         .navigationTitle("\(Self.screenName)'s Buddy List")
-        .simWindow(.buddyList) { w in
+        .simWindow(.buddyList(BuddyIconBook.shared.tint)) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }
             AppState.shared.openProfile = { openWindow(id: "profile") }
@@ -187,7 +187,8 @@ struct BuddyListView: View {
         let groups = shownGroups
         let collapsed = ui.collapsed
         let classic = Classic.shared.on
-        return FadingScrollView {
+        let me = BuddyIconBook.shared.tint
+        return FadingScrollView(fade: classic ? nil : me.surface) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(groups, id: \.self) { g in
                     let m = state.members[g] ?? []
@@ -199,9 +200,9 @@ struct BuddyListView: View {
             }
             .padding(.vertical, 6)
         }
-        .classicBox()
-        .padding(.horizontal, classic ? 6 : 0)
-        .padding(.top, classic ? 6 : 0)
+        .classicBox(fill: me.surface, radius: 10, border: me.border)
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
     }
 
     // MARK: Bottom bar
@@ -240,7 +241,7 @@ struct BuddyListView: View {
                 }
             }
         }
-        .foregroundStyle(Theme.barIcon)
+        .foregroundStyle(Classic.shared.on ? Color.black : BuddyIconBook.shared.tint.color)
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 10)
@@ -278,7 +279,7 @@ private struct GroupHeader: View {
             HStack(spacing: 4) {
                 Image(systemName: collapsed ? "arrowtriangle.right.fill" : "arrowtriangle.down.fill")
                     .font(.system(size: 8))
-                    .foregroundStyle(Classic.shared.on ? Color.black : Theme.orange)
+                    .foregroundStyle(Classic.shared.on ? Color.black : BuddyIconBook.shared.tint.color)
                 Text("\(name) (\(open)/\(members.count))")
                     .font(.system(size: 13, weight: .bold))
                 Spacer()

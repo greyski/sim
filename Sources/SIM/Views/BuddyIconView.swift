@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// A buddy icon in its frame. Clicking it runs `tap`, or opens the picker when `choose` is set.
+/// A buddy icon in its frame. Clicking it runs `tap`, or opens the buddy's
+/// style panel when `sessionId` is set.
 struct BuddyIconView: View {
     let id: String
     let help: String
-    var choose: ((String) -> Void)?
+    var sessionId: String?
     var tap: (() -> Void)?
     @State private var picking = false
 
@@ -12,7 +13,7 @@ struct BuddyIconView: View {
 
     var body: some View {
         let classic = Classic.shared.on
-        Button { if choose != nil { picking = true } else { tap?() } } label: {
+        Button { if sessionId != nil { picking = true } else { tap?() } } label: {
             Group {
                 if let i = BuddyIcons.image(id) {
                     Image(nsImage: i).resizable().interpolation(.high).padding(6)
@@ -32,10 +33,7 @@ struct BuddyIconView: View {
         .handCursor()
         .help(help)
         .popover(isPresented: $picking, arrowEdge: .trailing) {
-            BuddyIconPicker(selected: id) { new in
-                picking = false
-                choose?(new)
-            }
+            if let sessionId { BuddyStyleView(sessionId: sessionId) }
         }
     }
 }

@@ -59,14 +59,14 @@ struct IconColumn: View {
     let motif: String
     let hue: Double
     let help: String
-    var choose: ((String) -> Void)?
+    var sessionId: String?
     var tap: (() -> Void)?
 
     var body: some View {
         let classic = Classic.shared.on
         ZStack(alignment: .top) {
             Wallpaper(motif: motif, hue: hue)
-            BuddyIconView(id: icon, help: help, choose: choose, tap: tap).padding(6)
+            BuddyIconView(id: icon, help: help, sessionId: sessionId, tap: tap).padding(6)
         }
         .frame(width: BuddyIconView.size + 12)
         .frame(maxHeight: .infinity)

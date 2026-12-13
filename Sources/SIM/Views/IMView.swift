@@ -13,9 +13,9 @@ struct IMView: View {
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 6) {
                 let icon = BuddyIcons.icon(for: chat.sessionId)
-                IconColumn(icon: icon, motif: icon, hue: chat.tint.hue,
-                           help: "\(chat.screenName)'s buddy icon. Click to change it.",
-                           choose: chat.sessionId.map { sid in { BuddyIcons.set($0, for: sid) } })
+                IconColumn(icon: icon, motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue,
+                           help: "Click to change \(chat.screenName)'s icon, color and background.",
+                           sessionId: chat.sessionId)
                     .padding([.leading, .top], classic ? 0 : 6)
                 TranscriptView(chat: chat)
                     .background(classic ? Classic.white : .clear)
@@ -292,6 +292,8 @@ private struct ComposerView: View {
                     .buttonStyle(.plain)
                     .frame(height: 36)
                 }
+                // The art fills its square; lift it so the feet sit inside the box.
+                .padding(.bottom, 6)
             }
         }
         .padding(.horizontal, 2)

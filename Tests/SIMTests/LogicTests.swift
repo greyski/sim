@@ -451,6 +451,23 @@ struct LiveCLITests {
         #expect(BuddyIcons.filter(group: "Food & Drink", query: "").contains { $0.id == "pizza" })
     }
 
+    @Test func backgroundDefaultsToTheBuddysIcon() {
+        let sid = "style-test-\(UUID().uuidString)"
+        #expect(BuddyIcons.wall(for: sid) == BuddyIcons.robot)
+        BuddyIcons.set("cat", for: sid)
+        #expect(BuddyIcons.wall(for: sid) == "cat")
+        BuddyIcons.setWall("", for: sid)
+        #expect(BuddyIcons.wall(for: sid) == "")
+    }
+
+    @Test func buddyColorCanChange() {
+        let sid = "style-test-\(UUID().uuidString)"
+        _ = Tints.tint(for: sid)
+        let other = Tint.all.first { $0.name != Tints.saved(sid)?.name }!
+        Tints.keep(other, for: sid)
+        #expect(Tints.saved(sid)?.name == other.name)
+    }
+
     @Test func buddiesStartAsTheRobot() {
         #expect(BuddyIcons.icon(for: nil) == BuddyIcons.robot)
         #expect(BuddyIcons.image(BuddyIcons.robot) != nil)

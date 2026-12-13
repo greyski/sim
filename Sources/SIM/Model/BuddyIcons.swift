@@ -7,6 +7,8 @@ import SwiftUI
 final class BuddyIconBook {
     static let shared = BuddyIconBook()
     var icons: [String: String] = BuddyIcons.load()
+    /// Each buddy's background pattern, when it isn't its own icon; empty for plain.
+    var walls: [String: String] = BuddyIcons.loadWalls()
     var mine: String = UserDefaults.standard.string(forKey: "myIcon") ?? "sunglasses" {
         didSet { UserDefaults.standard.set(mine, forKey: "myIcon") }
     }
@@ -78,6 +80,24 @@ enum BuddyIcons {
         guard let f = folder, let i = NSImage(contentsOf: f.appendingPathComponent("\(id).png")) else { return nil }
         cache[id] = i
         return i
+    }
+
+    private static let wallsURL = Paths.appSupport.appendingPathComponent("buddywalls.json")
+
+    fileprivate static func loadWalls() -> [String: String] {
+        guard let d = try? Data(contentsOf: wallsURL),
+              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
+        return m
+    }
+
+    /// The buddy's background pattern: its own icon unless one was picked.
+    static func wall(for sessionId: String?) -> String {
+        sessionId.flatMap { book.walls[$0] } ?? icon(for: sessionId)
+    }
+
+    static func setWall(_ id: String, for sessionId: String) {
+        book.walls[sessionId] = id
+        if let d = try? JSONEncoder().encode(book.walls) { try? d.write(to: wallsURL, options: .atomic) }
     }
 
     fileprivate static func load() -> [String: String] {

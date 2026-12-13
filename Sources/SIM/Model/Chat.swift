@@ -60,7 +60,9 @@ final class Chat {
     private(set) var loading = false
     /// Spinner word for the current reply.
     var verb = "Thinking"
-    @ObservationIgnored let tint: Tint
+    /// The tint picked when the window opened, until the chat has a saved one.
+    @ObservationIgnored private let firstTint: Tint
+    var tint: Tint { sessionId.flatMap(Tints.saved) ?? firstTint }
 
 
     init(ref: IMRef) {
@@ -69,7 +71,7 @@ final class Chat {
         title = b?.title ?? "Buddy #\(ref.number ?? 1)"
         cwd = Chat.workingFolder(b?.cwd)
         historyPath = b?.path
-        tint = Tints.tint(for: ref.sessionId)
+        firstTint = Tints.tint(for: ref.sessionId)
         screenName = ScreenNames.name(for: ref.sessionId) ?? Chat.defaultScreenName
         link = AgentLink { [weak self] in self?.handle($0) }
         Chat.all.add(self)
@@ -340,7 +342,7 @@ final class Chat {
             Log.info("started \(sid)")
             if sessionId == nil {
                 sessionId = sid
-                Tints.keep(tint, for: sid)
+                Tints.keep(firstTint, for: sid)
                 if screenName != Chat.defaultScreenName { ScreenNames.keep(screenName, for: sid) }
                 AppState.shared.register(sid, window: window)
                 AppState.shared.setBusy(sid, busy)

@@ -350,6 +350,9 @@ private struct BuddyRow: View {
             dropBuddies(ids, into: group)
         }
         .contextMenu {
+            Button("Copy Screen Name") { NSPasteboard.general.copy(ScreenNameBook.shared.names[b.id] ?? b.title) }
+            Button("Copy Session ID") { NSPasteboard.general.copy(b.id) }
+            Divider()
             Button("Rename…") { ui.rename(b) }
             Menu("Move to") {
                 ForEach(groups, id: \.self) { g in

@@ -43,7 +43,11 @@ public struct Choices: Equatable, Sendable {
     its screen name. When the person mentions another buddy by screen name, that's the session \
     name to use with ListAgents and SendMessage. Only chats open in SIM are running; if a \
     buddy isn't listed, ask the person to open it from the Buddy List. Background helpers you started keep running through \
-    that; stop one (TaskStop) only when the person asks you to cancel it.
+    that; stop one (TaskStop) only when the person asks you to cancel it. \
+    When the person asks for several related but separable tasks at once, split them across \
+    subagents (the Agent tool) running in parallel, each with a clear, self-contained brief \
+    and its own files where possible, then review and combine their results yourself. Do \
+    small or tightly coupled pieces directly.
     """
 
     /// A block with no options is left in the body as plain text.

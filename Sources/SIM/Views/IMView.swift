@@ -315,32 +315,29 @@ private struct ComposerView: View {
     /// Chips for files waiting to go with the next message.
     private var attachments: some View {
         let me = BuddyIconBook.shared.tint
-        return
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(files, id: \.self) { url in
-                    HStack(spacing: 4) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                            .resizable().frame(width: 16, height: 16)
-                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            .frame(maxWidth: 180)
-                        Button { files.removeAll { $0 == url } } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .help("Remove")
+        return FlowLayout(spacing: 6) {
+            ForEach(files, id: \.self) { url in
+                HStack(spacing: 4) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable().frame(width: 16, height: 16)
+                    Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: 180)
+                    Button { files.removeAll { $0 == url } } label: {
+                        Image(systemName: "xmark.circle.fill")
                     }
-                    .font(.callout)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(me.surface))
-                    .overlay(Capsule().strokeBorder(me.border))
-                    .help(url.path)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Remove")
                 }
+                .font(.callout)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(me.surface))
+                .overlay(Capsule().strokeBorder(me.border))
+                .help(url.path)
             }
-            .padding(.horizontal, 4)
         }
+        .padding(.horizontal, 4)
     }
 
     private func add(_ urls: [URL]) {

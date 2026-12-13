@@ -42,20 +42,20 @@ private struct DoingBubble: View {
             if let text = chat.doing {
                 VStack(spacing: 0) {
                     BubbleTail()
-                        .fill(classic ? Classic.white : Color(nsColor: .textBackgroundColor))
+                        .fill(Theme.tile)
                         .frame(width: 12, height: 6)
                     Text(text)
                         .id(text)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
                                                 removal: .opacity))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(classic ? Color.black : Color.primary)
+                        .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center)
                         .lineLimit(5)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity)
-                        .background(classic ? Classic.white : Color(nsColor: .textBackgroundColor),
+                        .background(Theme.tile,
                                     in: RoundedRectangle(cornerRadius: classic ? 0 : 7))
                         .overlay {
                             if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }

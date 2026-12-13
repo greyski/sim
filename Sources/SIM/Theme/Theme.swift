@@ -20,6 +20,8 @@ enum Theme {
     static var surface: Color { c ? Classic.white : Color(light: 0xFFFFFF, dark: 0x242424) }
     /// Tool and status bars.
     static var band: Color { c ? Classic.beige : Color(light: 0xE2E2E2, dark: 0x2A2A2A) }
+    /// Boxes over a wallpaper: the buddy icon and its status bubble.
+    static var tile: Color { c ? Classic.white : band }
     static var border: Color { c ? Classic.boxBorder : Color(light: 0xA8A8A8, dark: 0x3C3C3C) }
 
     // MARK: Roles

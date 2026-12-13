@@ -22,7 +22,7 @@ struct BuddyIconView: View {
                 }
             }
             .frame(width: Self.size, height: Self.size)
-            .background(classic ? Classic.white : Color(nsColor: .windowBackgroundColor).opacity(0.85))
+            .background(Theme.tile)
             .clipShape(RoundedRectangle(cornerRadius: classic ? 0 : 10))
             .overlay {
                 if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }

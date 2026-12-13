@@ -6,7 +6,6 @@ import Testing
 
 extension Sandboxed {
     @Suite struct RelayCryptoTests {
-
         private let keys = RelayKeys(secret: Pairing.fresh(service: "test").key)
 
         @Test func sealedFramesRoundTrip() throws {
@@ -58,7 +57,6 @@ extension Sandboxed {
     }
 
     @Suite struct RelayPairingTests {
-
         @Test func linkWithoutRelayUsesDefault() throws {
             let p = Pairing.fresh(service: "Studio Mac")
             #expect(!p.url.absoluteString.contains("r="))
@@ -94,7 +92,6 @@ extension Sandboxed {
     /// `SIM_RELAY_TEST_URL=ws://127.0.0.1:8787 swift test --filter RelayLiveTests`.
     @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIM_RELAY_TEST_URL"] != nil))
     @MainActor struct RelayLiveTests {
-
         private let url = URL(string: ProcessInfo.processInfo.environment["SIM_RELAY_TEST_URL"] ?? "ws://127.0.0.1:8787")!
 
         @Test func peersExchangeSealedFrames() async throws {

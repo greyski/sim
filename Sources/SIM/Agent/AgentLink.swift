@@ -34,7 +34,8 @@ final class AgentLink {
     }
 
     enum Event {
-        case started(sessionId: String)
+        /// `model` is the full id the CLI runs, e.g. "claude-opus-5-5".
+        case started(sessionId: String, model: String?)
         case assistant([String: Any])
         case finished(isError: Bool, text: String?)
         case exited(status: Int32, stderr: String)
@@ -74,7 +75,8 @@ final class AgentLink {
     var isRunning: Bool { process?.isRunning == true }
 
     /// `name` becomes the session name other sessions see and message it by.
-    func start(cwd: URL, resume sessionId: String?, name: String? = nil) throws {
+    /// A nil `model` leaves the CLI's default.
+    func start(cwd: URL, resume sessionId: String?, name: String? = nil, model: String? = nil) throws {
         stop()
         buffer = Data()
         stderrTail = ""
@@ -89,6 +91,7 @@ final class AgentLink {
                     "--append-system-prompt", Choices.systemPrompt]
         if let sessionId { args += ["--resume", sessionId] }
         if let name { args += ["--name", name] }
+        args += Models.args(model)
         let p = AgentCLI.process(AgentCLI.quote(args))
         p.currentDirectoryURL = cwd
 
@@ -230,7 +233,9 @@ final class AgentLink {
             case "system":
                 switch obj["subtype"] as? String {
                 case "init":
-                    if let sid = obj["session_id"] as? String { onEvent(.started(sessionId: sid)) }
+                    if let sid = obj["session_id"] as? String {
+                        onEvent(.started(sessionId: sid, model: obj["model"] as? String))
+                    }
                 case "task_started":
                     guard let id = obj["task_id"] as? String else { break }
                     if let parent = obj["parent_task_id"] as? String { parentTask[id] = parent }

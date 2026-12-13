@@ -42,6 +42,7 @@ struct SIMCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(Classic.key) private var classic = false
     @AppStorage(BuddyListUI.skipDeleteKey) private var skipDeleteConfirm = false
+    @AppStorage(Models.defaultKey) private var defaultModel = ""
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About SIM") {
@@ -61,6 +62,12 @@ struct SIMCommands: Commands {
             Toggle("Ask Before Moving to Trash", isOn: Binding(
                 get: { !skipDeleteConfirm },
                 set: { skipDeleteConfirm = !$0 }))
+            // New chats start on this; chats with their own pick keep it.
+            Picker("Model", selection: Binding(get: { defaultModel }, set: { Models.setDefault($0) })) {
+                Text("Default").tag("")
+                Divider()
+                ForEach(AgentModel.all) { Text($0.label).tag($0.alias) }
+            }
         }
         CommandGroup(before: .toolbar) {
             Toggle("Classic Mode", isOn: Binding(

@@ -72,7 +72,20 @@ final class Chat {
     /// The tint picked when the window opened, until the chat has a saved one.
     @ObservationIgnored private let firstTint: Tint
     var tint: Tint { sessionId.flatMap(Tints.saved) ?? firstTint }
-
+    /// This chat's own model pick; nil follows the default. A new chat's pick
+    /// is saved once it has a session id.
+    private(set) var modelOverride: String?
+    /// The alias the agent runs, or nil for the CLI's default.
+    var model: String? { Models.resolve(override: modelOverride, fallback: Models.fallback) }
+    /// The full model id the agent last reported running.
+    private(set) var runningModel: String?
+    /// For the icon column: what's running, else what will run; nil for an
+    /// unstarted chat on the CLI's default.
+    var modelLabel: String? { runningModel.map(Models.label(id:)) ?? model.map(Models.label) }
+    /// The model last announced, so each change shows once.
+    @ObservationIgnored private var shownModel: String?
+    /// Set when a live switch fails; the agent restarts on the next idle send.
+    @ObservationIgnored private var restartForModel = false
 
     init(ref: IMRef) {
         sessionId = ref.sessionId
@@ -82,6 +95,8 @@ final class Chat {
         historyPath = b?.path
         firstTint = Tints.tint(for: ref.sessionId)
         screenName = ScreenNames.name(for: ref.sessionId) ?? Chat.defaultScreenName
+        modelOverride = Models.override(for: ref.sessionId)
+        shownModel = model
         link = AgentLink { [weak self] in self?.handle($0) }
         Chat.all.add(self)
     }
@@ -109,11 +124,46 @@ final class Chat {
     /// Dropped if the agent isn't running.
     func request(_ request: [String: Any]) { if link.isRunning { link.request(request) } }
 
+    /// Nil goes back to the default.
+    func setModel(_ alias: String?) {
+        modelOverride = alias
+        if let sessionId { Models.keep(alias, for: sessionId) }
+        modelChanged()
+    }
+
+    static func defaultModelChanged() {
+        for c in all.allObjects where c.modelOverride == nil { c.modelChanged() }
+    }
+
+    /// A running agent switches in place and keeps the conversation; the
+    /// switch takes effect from its next turn, so a reply in progress goes on.
+    private func modelChanged() {
+        let m = model
+        guard !closed, m != shownModel else { return }
+        shownModel = m
+        ChatLine.add([ChatLine(kind: .system, text: "Now using \(m.map(Models.label) ?? "the default model").")],
+                     to: &lines)
+        runningModel = nil   // until the agent says what it moved to
+        guard link.isRunning else { return }   // the next start passes it
+        Task {
+            switch await link.control(["subtype": "set_model", "model": m ?? "default"]) {
+            case .ok(let data):
+                let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if m == model { runningModel = reply?["model"] as? String }
+            case .failed(let why):
+                Log.info("set_model failed (\(why)); restarting on the next send")
+                restartForModel = true
+            }
+        }
+    }
+
     #if DEBUG
     /// A frozen chat for tests and previews; starts no agent, loads no history.
     static func fixture(_ ref: IMRef, lines: [ChatLine], screenName: String,
-                        busy: Bool = false, verb: String = "Thinking", helpers: [String] = []) -> Chat {
+                        busy: Bool = false, verb: String = "Thinking", helpers: [String] = [],
+                        model: String? = nil) -> Chat {
         let c = Chat(ref: ref)
+        c.runningModel = model
         c.historyPath = nil
         c.lines = lines
         c.screenName = screenName
@@ -211,6 +261,8 @@ final class Chat {
 
     /// Sends to an idle agent, with any side answers it hasn't seen yet.
     private func deliver(_ text: String, files: [URL]) {
+        // Background work would die with the process, so the restart waits for it.
+        if restartForModel, sessionId != nil, backgroundTasks == 0 { link.stop() }
         if let problem = startIfNeeded() {
             ChatLine.add([ChatLine(kind: .error, text: problem)], to: &lines)
             return
@@ -326,7 +378,8 @@ final class Chat {
         guard !link.isRunning else { return nil }
         do {
             try link.start(cwd: cwd, resume: sessionId,
-                           name: screenName == Chat.defaultScreenName ? nil : screenName)
+                           name: screenName == Chat.defaultScreenName ? nil : screenName, model: model)
+            restartForModel = false
             for name in ConnectionStore.shared.disabled {
                 link.request(["subtype": "mcp_toggle", "serverName": name, "enabled": false])
             }
@@ -429,11 +482,13 @@ final class Chat {
 
     private func handle(_ e: AgentLink.Event) {
         switch e {
-        case .started(let sid):
+        case .started(let sid, let id):
             Log.info("started \(sid)")
+            if let id { runningModel = id }
             if sessionId == nil {
                 sessionId = sid
                 Tints.keep(firstTint, for: sid)
+                if let modelOverride { Models.keep(modelOverride, for: sid) }
                 if screenName != Chat.defaultScreenName { ScreenNames.keep(screenName, for: sid) }
                 AppState.shared.register(sid, window: window)
                 AppState.shared.setBusy(sid, busy)

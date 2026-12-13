@@ -1,19 +1,20 @@
 import SwiftUI
 
 /// A buddy icon in its frame. Clicking it runs `tap`, or opens the buddy's
-/// style panel when `sessionId` is set.
+/// style panel when it belongs to a chat.
 struct BuddyIconView: View {
     let id: String
     let help: String
     var sessionId: String?
     var tap: (() -> Void)?
+    var chat: Chat?
     @State private var picking = false
 
     static let size: CGFloat = 64
 
     var body: some View {
         let classic = Classic.shared.on
-        Button { if sessionId != nil { picking = true } else { tap?() } } label: {
+        Button { if sessionId != nil || chat != nil { picking = true } else { tap?() } } label: {
             Group {
                 if let i = BuddyIcons.image(id) {
                     Image(nsImage: i).resizable().interpolation(.high).padding(6)
@@ -33,7 +34,7 @@ struct BuddyIconView: View {
         .handCursor()
         .help(help)
         .popover(isPresented: $picking, arrowEdge: .trailing) {
-            if let sessionId { BuddyStyleView(sessionId: sessionId) }
+            BuddyStyleView(sessionId: sessionId, chat: chat)
         }
     }
 }

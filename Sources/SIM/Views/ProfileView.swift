@@ -18,17 +18,43 @@ struct ProfileView: View {
     }
 }
 
-/// A buddy's look, from its icon: icon, window color and background pattern.
+/// A buddy's settings, from its icon: its model, plus icon, window color and
+/// background pattern once the chat is saved.
 struct BuddyStyleView: View {
-    let sessionId: String
+    let sessionId: String?
+    var chat: Chat?
 
     var body: some View {
-        StyleEditor(icon: BuddyIcons.icon(for: sessionId), setIcon: { BuddyIcons.set($0, for: sessionId) },
-                    motif: BuddyIcons.wall(for: sessionId), setMotif: { BuddyIcons.setWall($0, for: sessionId) },
-                    colors: Tint.all.map { ($0.name, $0.hue) },
-                    color: Tints.saved(sessionId)?.name ?? "",
-                    setColor: { if let t = Tints.named($0) { Tints.keep(t, for: sessionId) } })
-            .padding(.top, 10)
+        VStack(alignment: .leading, spacing: 10) {
+            if let chat {
+                ModelPicker(chat: chat)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+            }
+            if let sessionId {
+                StyleEditor(icon: BuddyIcons.icon(for: sessionId), setIcon: { BuddyIcons.set($0, for: sessionId) },
+                            motif: BuddyIcons.wall(for: sessionId), setMotif: { BuddyIcons.setWall($0, for: sessionId) },
+                            colors: Tint.all.map { ($0.name, $0.hue) },
+                            color: Tints.saved(sessionId)?.name ?? "",
+                            setColor: { if let t = Tints.named($0) { Tints.keep(t, for: sessionId) } })
+            }
+        }
+        .padding(.top, 10)
+        .padding(.bottom, sessionId == nil ? 10 : 0)
+    }
+}
+
+/// A chat's model: the default, or a family of its own.
+struct ModelPicker: View {
+    let chat: Chat
+
+    var body: some View {
+        Picker("Model", selection: Binding(get: { chat.modelOverride ?? "" },
+                                           set: { chat.setModel($0.isEmpty ? nil : $0) })) {
+            Text(Models.fallback.map { "Use Default (\(Models.label($0)))" } ?? "Use Default").tag("")
+            Divider()
+            ForEach(AgentModel.all) { Text($0.label).tag($0.alias) }
+        }
     }
 }
 

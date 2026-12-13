@@ -64,7 +64,8 @@ import Testing
             ChatLine(kind: .agent, text: "Here's the plan:\n\n| # | File | Change |\n|---|---|---|\n| 1 | `BuddyRow.swift` | **New** row view |\n| 2 | Components.swift | Fades |\n\nAll set."),
             ChatLine(kind: .me, text: "Sounds good"),
             ChatLine(kind: .agent, text: "Done.\n\n```choices\nWhat next?\n- Add tests (Recommended)\n- Ship it\n```"),
-        ], screenName: Sandbox.buddies[0].name, busy: true, verb: "Befuddling", helpers: ["Check A", "Check B"])
+        ], screenName: Sandbox.buddies[0].name, busy: true, verb: "Befuddling", helpers: ["Check A", "Check B"],
+           model: "claude-opus-5-5")
         try snap(IMView(chat: chat), size: CGSize(width: 520, height: 560), look: look, name: "imWindow")
     }
 
@@ -75,7 +76,7 @@ import Testing
             ChatLine(kind: .me, text: "Can you check the login page?"),
             ChatLine(kind: .step, text: "Used browser batch"),
             ChatLine(kind: .step, text: "Used javascript tool"),
-        ], screenName: Sandbox.buddies[2].name, busy: true, verb: "Pondering")
+        ], screenName: Sandbox.buddies[2].name, busy: true, verb: "Pondering", model: "claude-sonnet-5-5")
         try snap(IMView(chat: chat), size: CGSize(width: 460, height: 360), look: look, name: "doingBubble")
     }
 
@@ -86,7 +87,7 @@ import Testing
             ChatLine(kind: .agent, text: "```choices\nWhich icon snack?\n- A slice of pizza (Recommended)\n- A cup of coffee\n```"),
             ChatLine(kind: .me, text: "A slice of pizza"),
             ChatLine(kind: .agent, text: "```choices multiple\nWhich toppings?\n- Cheese (Recommended)\n- Olives\n- Basil\n```"),
-        ], screenName: Sandbox.buddies[1].name)
+        ], screenName: Sandbox.buddies[1].name, model: "claude-fable-5-2")
         try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
     }
 
@@ -114,7 +115,8 @@ import Testing
             ChatLine(kind: .me, text: "Question number \(i)?"),
             ChatLine(kind: .agent, text: "Answer number \(i), with enough words to wrap onto a second line in a narrow window."),
         ] }
-        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[2].id), lines: lines, screenName: Sandbox.buddies[2].name)
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[2].id), lines: lines, screenName: Sandbox.buddies[2].name,
+                                model: "claude-haiku-5-5")
         try snap(IMView(chat: chat), size: CGSize(width: 420, height: 420), look: look, name: "imWindowScrolled")
     }
 

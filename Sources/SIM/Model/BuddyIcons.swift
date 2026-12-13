@@ -17,6 +17,11 @@ final class BuddyIconBook {
     var wallColor: String = UserDefaults.standard.string(forKey: "myWallColor") ?? "sky" {
         didSet { UserDefaults.standard.set(wallColor, forKey: "myWallColor") }
     }
+    /// Your profile color, which also themes your message box.
+    var tint: Tint {
+        let h = WallColors.hue(wallColor)
+        return Tint(name: wallColor, hue: max(h, 0), gray: h < 0)
+    }
 }
 
 /// Buddy icons are Blobmoji images (Apache 2.0) bundled under Resources/BuddyIcons.

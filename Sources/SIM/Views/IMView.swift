@@ -243,6 +243,7 @@ private struct ComposerView: View {
 
     var body: some View {
         let _ = fmt.chatKey = { [chat] in chat.sessionId }
+        let me = BuddyIconBook.shared.tint
         VStack(alignment: .leading, spacing: 6) {
             if !files.isEmpty { attachments }
             if Classic.shared.on { FormatBar(fmt: fmt, enabled: !live).padding(.horizontal, 2) }
@@ -250,7 +251,7 @@ private struct ComposerView: View {
                 ComposerText(text: $draft, height: $textHeight,
                              placeholder: live ? "Running in another window. Quit it there to chat here." : "Message \(chat.screenName)",
                              enabled: !live,
-                             cursor: chat.tint.nsAccent,
+                             cursor: me.nsAccent,
                              rich: Classic.shared.on,
                              format: fmt,
                              onSubmit: send,
@@ -259,36 +260,38 @@ private struct ComposerView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 12)
-                        .fill(Classic.shared.on ? Classic.white : chat.tint.surface))
+                        .fill(Classic.shared.on ? Classic.white : me.surface))
                     .overlay(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 12)
-                        .strokeBorder(Classic.shared.on ? Classic.boxBorder : chat.tint.border))
+                        .strokeBorder(Classic.shared.on ? Classic.boxBorder : me.border))
 
-                Button(action: pick) {
-                    ActionIcon(name: "attach", fallback: "paperclip", size: 36)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(live ? Color.secondary.opacity(0.4) : chat.tint.color)
-                .disabled(live)
-                .help("Attach Files…")
-
-                Group {
-                    if chat.busy && !hasDraft {
-                        Button { chat.stop() } label: {
-                            ActionIcon(name: "stop", fallback: "stop.circle.fill", size: 40)
-                        }
-                        .foregroundStyle(.secondary)
-                        .help("Stop")
-                    } else {
-                        Button { send() } label: {
-                            ActionIcon(name: "send", fallback: "arrow.up.circle.fill", size: 40)
-                        }
-                        .foregroundStyle(canSend ? chat.tint.color : Color.secondary.opacity(0.4))
-                        .disabled(!canSend)
-                        .help("Send (Return)")
+                VStack(spacing: 6) {
+                    Button(action: pick) {
+                        ActionIcon(name: "attach", fallback: "paperclip", size: 36)
                     }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(live ? Color.secondary.opacity(0.4) : me.color)
+                    .disabled(live)
+                    .help("Attach Files…")
+
+                    Group {
+                        if chat.busy && !hasDraft {
+                            Button { chat.stop() } label: {
+                                ActionIcon(name: "stop", fallback: "stop.circle.fill", size: 40)
+                            }
+                            .foregroundStyle(.secondary)
+                            .help("Stop")
+                        } else {
+                            Button { send() } label: {
+                                ActionIcon(name: "send", fallback: "arrow.up.circle.fill", size: 40)
+                            }
+                            .foregroundStyle(canSend ? me.color : Color.secondary.opacity(0.4))
+                            .disabled(!canSend)
+                            .help("Send (Return)")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(height: 36)
                 }
-                .buttonStyle(.plain)
-                .frame(height: 36)
             }
         }
         .padding(.horizontal, 2)
@@ -297,6 +300,8 @@ private struct ComposerView: View {
 
     /// Chips for files waiting to go with the next message.
     private var attachments: some View {
+        let me = BuddyIconBook.shared.tint
+        return
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(files, id: \.self) { url in
@@ -315,8 +320,8 @@ private struct ComposerView: View {
                     .font(.callout)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Capsule().fill(chat.tint.surface))
-                    .overlay(Capsule().strokeBorder(chat.tint.border))
+                    .background(Capsule().fill(me.surface))
+                    .overlay(Capsule().strokeBorder(me.border))
                     .help(url.path)
                 }
             }

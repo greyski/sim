@@ -7,6 +7,8 @@ struct Tint: Sendable {
     let name: String
     /// Degrees.
     let hue: Double
+    /// No color at all, for a gray profile.
+    var gray = false
 
     /// No blues (the user's own screen-name color) and no orange (the app's).
     static let all: [Tint] = [
@@ -26,7 +28,8 @@ struct Tint: Sendable {
     var border: Color { dynamic((0.35, 0.32), (0.35, 0.74)) }
     var nsBody: NSColor { nsDynamic((0.45, 0.12), (0.45, 0.94)) }
     var nsAccent: NSColor {
-        let (dark, light) = (Tint.readable(hue, 0.70, 0.72, dark: true), Tint.readable(hue, 0.65, 0.40, dark: false))
+        let k = gray ? 0.0 : 1.0
+        let (dark, light) = (Tint.readable(hue, 0.70 * k, 0.72, dark: true), Tint.readable(hue, 0.65 * k, 0.40, dark: false))
         return NSColor(name: nil) { a in
             a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
         }
@@ -54,10 +57,10 @@ struct Tint: Sendable {
         Color(nsColor: nsDynamic(dark, light))
     }
     private func nsDynamic(_ dark: (Double, Double), _ light: (Double, Double)) -> NSColor {
-        let hue = hue
+        let hue = hue, k = gray ? 0.0 : 1.0
         return NSColor(name: nil) { a in
             let d = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return Tint.hsl(hue, d ? dark.0 : light.0, d ? dark.1 : light.1)
+            return Tint.hsl(hue, (d ? dark.0 : light.0) * k, d ? dark.1 : light.1)
         }
     }
 

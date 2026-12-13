@@ -12,6 +12,8 @@ targets:
     platform: iOS
     sources:
       - SIMPhone
+      - path: ../assets/AppIcon.icon
+        buildPhase: resources
     info:
       path: SIMPhone/Info.plist
       properties:

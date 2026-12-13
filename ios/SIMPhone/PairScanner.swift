@@ -17,7 +17,7 @@ struct PairScanner: View {
         NavigationStack {
             content
                 .ignoresSafeArea(edges: .bottom)
-                .navigationTitle("Scan Pairing Code")
+                .navigationTitle("Pair")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

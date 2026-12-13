@@ -52,6 +52,11 @@ private struct ChatHeader: View {
                 .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
             DoingBubble(chat: chat)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // Beside the bubble rather than over it, so the bubble always ends first.
+            ModelTag(chat: chat)
+                .padding(.leading, 6)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .offset(y: 2)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -59,9 +64,6 @@ private struct ChatHeader: View {
         .frame(maxWidth: .infinity)
         .background {
             Wallpaper(motif: icon, hue: tint.hue, moving: link.status[chat]?.busy == true)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            ModelTag(chat: chat).padding(8)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(tint.border).frame(height: 0.5) }
     }
@@ -103,8 +105,6 @@ private struct DoingBubble: View {
                 }
                 .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                 .padding(.leading, 6)
-                // Leaves room for the model tag in the corner.
-                .padding(.trailing, 56)
                 .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
             }
         }

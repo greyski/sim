@@ -146,7 +146,7 @@ struct BuddyListScreen: View {
                 }
                 Button("Sign Off", systemImage: "rectangle.portrait.and.arrow.right") { link.signOff() }
             } label: {
-                BuddyIcon(icon: link.profile.icon, tint: me, size: 30)
+                BuddyIcon(icon: link.profile.icon, tint: me, size: 30, tile: false)
             }
             .accessibilityLabel("Account")
         }

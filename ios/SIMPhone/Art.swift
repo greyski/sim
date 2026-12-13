@@ -22,10 +22,12 @@ struct BuddyIcon: View {
     let icon: String
     let tint: Tint
     var size: CGFloat = 40
+    /// Draws the tinted tile behind the art; off where a button already frames it.
+    var tile = true
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-            .fill(tint.color.opacity(0.35))
+            .fill(tint.color.opacity(tile ? 0.35 : 0))
             .overlay {
                 if let i = IconCatalog.image(icon) {
                     Image(platformImage: i).resizable().interpolation(.high).scaledToFit().padding(size * 0.12)

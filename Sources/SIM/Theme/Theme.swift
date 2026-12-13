@@ -24,7 +24,7 @@ enum Theme {
     static var select: Color { c ? Classic.selection : Color(light: 0xB95232, dark: 0xD97757) }
     static var ink: Color { c ? .black : Color(light: 0x161616, dark: 0xEDEDED) }
     /// The user's own screen name.
-    static var me: Color { c ? Classic.meRed : Color(light: 0x1F7A99, dark: 0x6BC1DE) }
+    static var me: Color { c ? Classic.meRed : BuddyIconBook.shared.tint.color }
     /// The mascot's coral (assets/mascot/make_critter.py), so the wordmark matches it.
     static let brandText = Color(hex: 0xF4A48C)
     static let accent = orange

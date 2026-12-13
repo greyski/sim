@@ -59,7 +59,8 @@ struct ChatScreen: View {
                         .frame(maxWidth: .infinity)
                     }
                     ForEach(all[start...]) { line in
-                        LineView(line: line, me: link.profile.name, buddy: buddy?.screenName ?? "", tint: tint)
+                        LineView(line: line, me: link.profile.name, myColor: link.profile.tint.color,
+                                 buddy: buddy?.screenName ?? "", tint: tint)
                     }
                     if let s = status, s.busy {
                         Text("\(buddy?.screenName ?? "") is \(s.verb.isEmpty ? "typing" : s.verb)…")
@@ -90,7 +91,7 @@ struct ChatScreen: View {
     }
 
     private var composer: some View {
-        let me = WallColors.tint(link.profile.wallColor)
+        let me = link.profile.tint
         let busy = status?.busy == true
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let stop = busy && empty
@@ -127,7 +128,7 @@ struct ChatScreen: View {
         .padding(.vertical, 8)
         .background {
             // Drifts while it's your turn.
-            Wallpaper(motif: link.profile.wallMotif, hue: WallColors.hue(link.profile.wallColor), moving: !busy)
+            Wallpaper(motif: link.profile.wallMotif, hue: link.profile.tint.hue, moving: true)
                 .opacity(0.9)
                 .ignoresSafeArea(edges: .bottom)
         }
@@ -138,13 +139,14 @@ struct ChatScreen: View {
 private struct LineView: View {
     let line: Wire.Line
     let me: String
+    let myColor: Color
     let buddy: String
     let tint: Tint
 
     var body: some View {
         switch line.kind {
         case .me:
-            named(me, Art.me)
+            named(me, myColor)
         case .agent:
             named(buddy, tint.color)
         case .step, .system:

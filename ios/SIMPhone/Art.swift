@@ -4,8 +4,6 @@ import SIMCore
 /// The app's own art (mascot and action icons), copied into the bundle at build time.
 enum Art {
     static let coral = Color(red: 0xF4 / 255, green: 0xA4 / 255, blue: 0x8C / 255)
-    /// The person's own screen-name color.
-    static let me = Color(red: 0.30, green: 0.55, blue: 0.85)
 
     @MainActor private static var cache: [String: Image] = [:]
 

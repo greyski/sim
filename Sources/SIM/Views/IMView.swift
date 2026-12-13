@@ -23,7 +23,7 @@ struct IMView: View {
             if chat.openElsewhere { ElsewhereNote(chat: chat) }
             HStack(alignment: .top, spacing: 6) {
                 let me = BuddyIconBook.shared
-                IconColumn(icon: me.mine, motif: me.wallMotif, hue: WallColors.hue(me.wallColor),
+                IconColumn(icon: me.mine, motif: me.wallMotif, hue: me.tint.hue,
                            help: "Your buddy icon. Change it in My Profile.",
                            tap: { AppState.shared.openProfile?() }, mine: true)
                 ComposerView(chat: chat)

@@ -28,11 +28,13 @@ enum Tints {
     fileprivate static func load() -> Store { JSONFile.load(file) ?? Store() }
     private static func save() { JSONFile.save(Store(bySession: book.bySession, recent: book.recent), to: file) }
 
-    /// A fresh pick is saved only when there's a session id.
+    /// A fresh pick is saved only when there's a session id. It skips the person's own
+    /// color so their name stands apart, though they can still choose it for a buddy.
     static func tint(for sessionId: String?) -> Tint {
         if let id = sessionId, let n = book.bySession[id], let t = Tint.named(n) { return t }
-        let pool = Tint.all.filter { !book.recent.contains($0.name) }
-        let t = (pool.isEmpty ? Tint.all : pool).randomElement()!
+        let choices = Tint.all.filter { $0 != BuddyIconBook.shared.tint }
+        let pool = choices.filter { !book.recent.contains($0.name) }
+        let t = (pool.isEmpty ? choices : pool).randomElement()!
         book.recent = Array(([t.name] + book.recent).prefix(5))
         if let id = sessionId { book.bySession[id] = t.name }
         save()

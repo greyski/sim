@@ -6,12 +6,12 @@ struct ProfileView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            IconColumn(icon: book.mine, motif: book.wallMotif, hue: WallColors.hue(book.wallColor),
+            IconColumn(icon: book.mine, motif: book.wallMotif, hue: book.tint.hue,
                        help: "Your buddy icon")
                 .frame(height: 220)
             StyleEditor(icon: book.mine, setIcon: { book.mine = $0 },
                         motif: book.wallMotif, setMotif: { book.wallMotif = $0 },
-                        colors: WallColors.all, color: book.wallColor, setColor: { book.wallColor = $0 })
+                        color: book.tint, setColor: { book.tint = $0 })
         }
         .padding(16)
         .fixedSize()
@@ -32,9 +32,7 @@ struct BuddyStyleView: View {
             if let sessionId {
                 StyleEditor(icon: BuddyIcons.icon(for: sessionId), setIcon: { BuddyIcons.set($0, for: sessionId) },
                             motif: BuddyIcons.wall(for: sessionId), setMotif: { BuddyIcons.setWall($0, for: sessionId) },
-                            colors: Tint.all.map { ($0.name, $0.hue) },
-                            color: Tints.saved(sessionId)?.name ?? "",
-                            setColor: { if let t = Tint.named($0) { Tints.keep(t, for: sessionId) } })
+                            color: Tints.saved(sessionId), setColor: { Tints.keep($0, for: sessionId) })
             }
         }
         .padding(.top, 10)
@@ -57,14 +55,14 @@ struct ModelPicker: View {
 }
 
 /// Tabs for picking an icon, and a color plus tiled pattern for the background.
+/// Offers every `Tint`, the same set for the person and their buddies.
 struct StyleEditor: View {
     let icon: String
     let setIcon: (String) -> Void
     let motif: String
     let setMotif: (String) -> Void
-    let colors: [(name: String, hue: Double)]
-    let color: String
-    let setColor: (String) -> Void
+    let color: Tint?
+    let setColor: (Tint) -> Void
     @State private var tab = 0
 
     var body: some View {
@@ -79,22 +77,19 @@ struct StyleEditor: View {
             if tab == 0 {
                 BuddyIconPicker(selected: icon, pick: setIcon)
             } else {
-                HStack(spacing: 8) {
-                    ForEach(colors, id: \.name) { c in
-                        Button { setColor(c.name) } label: {
+                HStack(spacing: 6) {
+                    ForEach(Tint.all, id: \.name) { c in
+                        Button { setColor(c) } label: {
                             Wallpaper(motif: "", hue: c.hue)
-                                .frame(width: 26, height: 26)
+                                .frame(width: 22, height: 22)
                                 .clipShape(Circle())
-                                .overlay(Circle().strokeBorder(c.name == color ? Color.accentColor : .secondary.opacity(0.4),
-                                                               lineWidth: c.name == color ? 3 : 1))
+                                .overlay(Circle().strokeBorder(c == color ? Color.accentColor : .secondary.opacity(0.4),
+                                                               lineWidth: c == color ? 3 : 1))
                         }
                         .buttonStyle(.plain)
                         .handCursor()
                         .help(c.name.capitalized)
                     }
-                    Spacer()
-                    Button("Plain") { setMotif("") }
-                        .disabled(motif.isEmpty)
                 }
                 .padding(.horizontal, 10)
                 Text("Pick a pattern to tile behind the icon.")

@@ -55,7 +55,7 @@ struct BuddyListScreen: View {
                         }
                         Button("Sign Off", systemImage: "rectangle.portrait.and.arrow.right") { link.signOff() }
                     } label: {
-                        BuddyIcon(icon: link.profile.icon, tint: WallColors.tint(link.profile.wallColor), size: 30)
+                        BuddyIcon(icon: link.profile.icon, tint: link.profile.tint, size: 30)
                     }
                 }
             }

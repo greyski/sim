@@ -15,15 +15,14 @@ final class BuddyIconBook {
     var mine: String = Paths.defaults.string(forKey: "myIcon") ?? "sunglasses" {
         didSet { Paths.defaults.set(mine, forKey: "myIcon") }
     }
-    /// The icon tiled behind your icon; empty for a plain color.
+    /// The icon tiled behind your icon.
     var wallMotif: String = Paths.defaults.string(forKey: "myWallMotif") ?? "sparkles" {
         didSet { Paths.defaults.set(wallMotif, forKey: "myWallMotif") }
     }
-    var wallColor: String = Paths.defaults.string(forKey: "myWallColor") ?? "sky" {
-        didSet { Paths.defaults.set(wallColor, forKey: "myWallColor") }
+    /// Your profile color: your wallpaper, message box and screen name.
+    var tint: Tint = Tint.named(Paths.defaults.string(forKey: "myWallColor") ?? "") ?? .sky {
+        didSet { Paths.defaults.set(tint.name, forKey: "myWallColor") }
     }
-    /// Your profile color, which also themes your message box.
-    var tint: Tint { WallColors.tint(wallColor) }
 }
 
 /// Buddy icons are Blobmoji images (Apache 2.0) bundled under Resources/BuddyIcons.

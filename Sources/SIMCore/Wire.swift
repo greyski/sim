@@ -55,6 +55,9 @@ public enum Wire {
             self.wallMotif = wallMotif
             self.wallColor = wallColor
         }
+
+        /// The profile color: wallpaper, message box and screen name.
+        public var tint: Tint { Tint.named(wallColor) ?? .sky }
     }
 
     /// A chat's live state.

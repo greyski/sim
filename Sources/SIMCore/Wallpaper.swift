@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A buddy-icon wallpaper: one icon as a one-color silhouette, tiled on a soft
-/// color. `hue` in degrees, negative for gray. `light` forces the light colors.
+/// color. `hue` in degrees. `light` forces the light colors.
 /// While `moving`, the tiles drift slowly up and to the right, easing to a stop
 /// when it turns off (used to show who's active).
 public struct Wallpaper: View {
@@ -26,10 +26,9 @@ public struct Wallpaper: View {
 
     public var body: some View {
         let dark = scheme == .dark && !light
-        let h = max(hue, 0) / 360
-        let gray = hue < 0
-        let base = Color(hue: h, saturation: gray ? 0 : (dark ? 0.45 : 0.2), brightness: dark ? 0.26 : 0.97)
-        let ink = Color(hue: h, saturation: gray ? 0 : (dark ? 0.5 : 0.45), brightness: dark ? 0.42 : 0.8)
+        let h = hue / 360
+        let base = Color(hue: h, saturation: dark ? 0.45 : 0.2, brightness: dark ? 0.26 : 0.97)
+        let ink = Color(hue: h, saturation: dark ? 0.5 : 0.45, brightness: dark ? 0.42 : 0.8)
         let image = motif.isEmpty ? nil : IconCatalog.image(motif)
         let animate = motion && !reduceMotion && image != nil
         // Only this closure and its Canvas run per frame.

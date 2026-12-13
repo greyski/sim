@@ -15,11 +15,10 @@ struct IMView: View {
                 let icon = BuddyIcons.icon(for: chat.sessionId)
                 IconColumn(icon: icon, motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue,
                            help: "Click to change \(chat.screenName)'s model, icon, color and background.",
-                           sessionId: chat.sessionId, chat: chat, turn: chat)
+                           chat: chat, turn: chat)
                     .padding([.leading, .top], classic ? 0 : 6)
                 TranscriptView(chat: chat)
-                    .background(classic ? Classic.white : .clear)
-                    .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
+                    .classicBox()
             }
             if chat.openElsewhere { ElsewhereNote(chat: chat) }
             HStack(alignment: .top, spacing: 6) {
@@ -72,8 +71,7 @@ struct ElsewhereNote: View {
                 .disabled(moving)
         }
         .foregroundStyle(Theme.ink)
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
+        .noteBackground()
         .padding(.horizontal, Classic.shared.on ? 0 : 6)
         .confirmationDialog("Move \(chat.screenName) into SIM?", isPresented: $confirming) {
             Button("Move Here") {
@@ -148,9 +146,7 @@ private struct TranscriptView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.openURL, OpenURLAction { LinkOpener.open($0) })
             }
-            .overlay {
-                if chat.loading { ProgressView().controlSize(.regular) }
-            }
+            .overlay { LoadingSpinner(chat: chat) }
             .onAppear { TranscriptView.scrollToEnd(proxy) }
             .onChange(of: chat.lines.count) { TranscriptView.scrollToEnd(proxy) }
             .onChange(of: chat.sent) { TranscriptView.scrollToEnd(proxy) }
@@ -165,6 +161,16 @@ private struct TranscriptView: View {
     }
 }
 
+/// A spinner over the transcript while history loads. Reads `loading` itself, so the
+/// transcript doesn't redraw when loading finishes.
+private struct LoadingSpinner: View {
+    let chat: Chat
+
+    var body: some View {
+        if chat.loading { ProgressView().controlSize(.regular) }
+    }
+}
+
 /// The "<buddy> is <verb>..." line shown while a reply is in progress or its messages
 /// are still arriving. As the main reader of `typing`, it's the only row that redraws
 /// when a reply starts or ends.
@@ -174,9 +180,8 @@ private struct TypingRow: View {
 
     var body: some View {
         if chat.typing {
-            ActivityText(chat.naming ? "Your buddy is signing on" : "\(chat.screenName) is \(chat.verb.lowercased())")
-            .onAppear(perform: scroll)
-            .onDisappear(perform: scroll)
+            ActivityText(chat.naming ? "Your buddy is signing on" : "\(chat.screenName) is \(chat.verb.lowercased())",
+                         scroll: scroll)
         }
     }
 }
@@ -190,24 +195,25 @@ private struct HelpersRow: View {
     var body: some View {
         let n = chat.helpers.count
         if n > 0 {
-            ActivityText("\(chat.screenName) has \(n) background task\(n == 1 ? "" : "s") running")
+            ActivityText("\(chat.screenName) has \(n) background task\(n == 1 ? "" : "s") running", scroll: scroll)
                 .help(chat.helpers.joined(separator: "\n"))
-                .onAppear(perform: scroll)
-                .onDisappear(perform: scroll)
         }
         if chat.sideAnswers > 0 {
-            ActivityText("\(chat.screenName) is answering you on the side")
+            ActivityText("\(chat.screenName) is answering you on the side", scroll: scroll)
                 .help("Your message didn't stop the work. A copy of this chat is answering it.")
-                .onAppear(perform: scroll)
-                .onDisappear(perform: scroll)
         }
     }
 }
 
 /// A bold status line ending in cycling dots; unfilled dots are drawn clear so the width holds.
+/// Runs `scroll` as it comes and goes, so the transcript keeps its end in view.
 private struct ActivityText: View {
     let base: String
-    init(_ base: String) { self.base = base }
+    let scroll: () -> Void
+    init(_ base: String, scroll: @escaping () -> Void) {
+        self.base = base
+        self.scroll = scroll
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.45)) { ctx in
@@ -218,6 +224,8 @@ private struct ActivityText: View {
         .font(.callout.weight(.bold))
         .foregroundStyle(.secondary)
         .lineLimit(1)
+        .onAppear(perform: scroll)
+        .onDisappear(perform: scroll)
     }
 }
 
@@ -242,13 +250,9 @@ private struct ComposerView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty
     }
 
-    private var canSend: Bool {
-        !live && !chat.openElsewhere &&
-            (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty)
-    }
+    private var canSend: Bool { !live && !chat.openElsewhere && hasDraft }
 
     var body: some View {
-        let _ = fmt.chatKey = { [chat] in chat.sessionId }
         let me = BuddyIconBook.shared.tint
         VStack(alignment: .leading, spacing: 6) {
             if !files.isEmpty { attachments }
@@ -304,6 +308,7 @@ private struct ComposerView: View {
         }
         .padding(.horizontal, 2)
         .padding(.top, 4)
+        .onChange(of: chat.sessionId, initial: true) { fmt.chatKey = { [chat] in chat.sessionId } }
     }
 
     /// Chips for files waiting to go with the next message.
@@ -501,8 +506,7 @@ struct ChoiceOption: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let checked {
-                    Image(systemName: checked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(checked ? accent : .secondary)
+                    Checkbox(on: checked, tint: accent)
                 }
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
             }

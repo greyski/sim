@@ -38,7 +38,7 @@ struct ActionIcon: View {
     var body: some View {
         Group {
             if let img = Self.image(name) {
-                Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
+                Image.art(img)
             } else {
                 Image(systemName: fallback).resizable().scaledToFit().padding(size * 0.15)
             }
@@ -50,7 +50,7 @@ struct ActionIcon: View {
 
     @MainActor private static func image(_ n: String) -> NSImage? {
         if let i = cache[n] { return i }
-        let i = NSImage(named: "Icon-\(n)") ?? RepoAssets.image("icons/\(n).png")
+        let i = RepoAssets.image(named: "Icon-\(n)", path: "icons/\(n).png")
         cache[n] = i
         return i
     }
@@ -89,11 +89,10 @@ struct LogoBanner: View {
 /// The app mascot from the bundle, with an SF Symbol fallback.
 struct MascotImage: View {
     let size: CGFloat
-    @MainActor private static let image = NSImage(named: "Mascot") ?? RepoAssets.image("mascot/banner.png")
+    @MainActor private static let image = RepoAssets.image(named: "Mascot", path: "mascot/banner.png")
     var body: some View {
         if let img = Self.image {
-            Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
-                .frame(width: size, height: size)
+            Image.art(img).frame(width: size, height: size)
         } else {
             Image(systemName: "bubble.left.and.bubble.right.fill")
                 .font(.system(size: size * 0.7))
@@ -105,16 +104,16 @@ struct MascotImage: View {
 
 private let fadingScrollSpace = "FadingScrollView"
 
-/// Which edges of a scroll view have content beyond them.
 /// How far above the bottom still counts as "at the bottom" for following new rows.
 private let followSlack: CGFloat = 60
 
+/// Which edges of a scroll view have content beyond them.
 private struct ScrollOverflow: Equatable { var above = false, below = false }
 
 /// A vertical scroll view whose edges fade into `fade` while more content lies beyond them.
-/// A nil `fade` draws no fades.
+/// A nil `fade` draws no fades; by default it fades into the window background.
 struct FadingScrollView<Content: View>: View {
-    var fade: Color?
+    var fade: Color? = Classic.shared.on ? nil : Theme.body
     /// Called when the content grows while scrolled to (or near) the bottom, so the
     /// caller can keep the newest rows in view (rows can finish sizing after a scroll).
     var onGrowAtBottom: (() -> Void)? = nil
@@ -172,5 +171,28 @@ enum RepoAssets {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../assets/\(path)").standardized
         return NSImage(contentsOf: url)
+    }
+
+    /// The bundle image `name`, or the repo's copy at `path` when there's no bundle.
+    static func image(named name: String, path: String) -> NSImage? {
+        NSImage(named: name) ?? image(path)
+    }
+}
+
+extension Image {
+    /// Bundle art scaled smoothly to fit its frame.
+    static func art(_ image: NSImage) -> some View {
+        Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+    }
+}
+
+/// A checkbox symbol, filled with `tint` when on.
+struct Checkbox: View {
+    let on: Bool
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: on ? "checkmark.square.fill" : "square")
+            .foregroundStyle(on ? tint : .secondary)
     }
 }

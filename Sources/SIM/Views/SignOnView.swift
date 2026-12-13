@@ -62,9 +62,8 @@ struct SignOnView: View {
             .background(Theme.body)
         }
         .frame(width: 320, height: 430)
-        .tint(Theme.select)
         .navigationTitle("Sign On")
-        .background(WindowChrome(kind: .signOn, classic: Classic.shared.on))
+        .simWindow(.utility, filled: false)
         .onAppear { email = auth.savedAccount ?? "" }
         .onChange(of: auth.state) {
             if auth.state == .signedIn {

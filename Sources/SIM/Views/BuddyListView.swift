@@ -15,7 +15,7 @@ final class BuddyListUI {
     var deletePermanently = false
     var summarizing: Buddy?
     var problem: String?
-    /// Result of Check for Updates when there's nothing to install.
+    /// Result of Check for Updates when it can't offer an in-app update.
     var notice: String?
 
     func checkForUpdates() {
@@ -103,15 +103,13 @@ struct BuddyListView: View {
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
-        .background(Theme.body)
-        .tint(Theme.select)
         .navigationTitle("\(Self.screenName)'s Buddy List")
-        .background(WindowChrome(kind: .buddyList, classic: Classic.shared.on) { w in
+        .simWindow(.buddyList) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }
             AppState.shared.openProfile = { openWindow(id: "profile") }
             w.setFrameAutosaveName("BuddyList")
-        })
+        }
         .task(id: state.buddies.count) {
             let buddies = state.buddies.map { ($0.id, $0.title) }
             ScreenNames.backfill(buddies)
@@ -189,7 +187,7 @@ struct BuddyListView: View {
         let groups = shownGroups
         let collapsed = ui.collapsed
         let classic = Classic.shared.on
-        return FadingScrollView(fade: classic ? nil : Theme.body) {
+        return FadingScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(groups, id: \.self) { g in
                     let m = state.members[g] ?? []
@@ -201,8 +199,7 @@ struct BuddyListView: View {
             }
             .padding(.vertical, 6)
         }
-        .background(classic ? Theme.surface : .clear)
-        .overlay { if classic { Rectangle().strokeBorder(Theme.border, lineWidth: 1) } }
+        .classicBox()
         .padding(.horizontal, classic ? 6 : 0)
         .padding(.top, classic ? 6 : 0)
     }
@@ -391,33 +388,11 @@ struct PhoneNote: View {
 
     var body: some View {
         let phone = PhoneAccess.shared
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("Chats aren't reaching your phone", systemImage: "iphone.slash")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                Spacer(minLength: 4)
-                Button { phone.dismiss() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless)
-                    .help("Hide until SIM is next opened")
-            }
-            Text(problem)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
-                Button("Set Up…") { phone.setUp() }
-                Button("Try Again") { phone.retry() }
-            }
-            .buttonStyle(.link)
-            .font(.caption)
+        NoteCard(title: "Chats aren't reaching your phone", symbol: "iphone.slash", message: problem,
+                 lineLimit: 3, closeHelp: "Hide until SIM is next opened", close: phone.dismiss) {
+            Button("Set Up…") { phone.setUp() }
+            Button("Try Again") { phone.retry() }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
-        .padding(.horizontal, 8)
-        .padding(.bottom, 6)
     }
 }
 
@@ -427,34 +402,59 @@ struct UpdateNote: View {
 
     var body: some View {
         let updater = Updater.shared
+        NoteCard(title: "SIM \(version) is available", symbol: "arrow.down.circle",
+                 message: updater.problem ?? "SIM restarts to update; open chats come back.",
+                 closeHelp: "Remind me next time", close: updater.dismiss) {
+            Button(updater.working ? "Downloading…" : "Update") { updater.update() }
+                .disabled(updater.working)
+            if let notes = updater.notesURL {
+                Button("What's New") { LinkOpener.openNow(notes) }
+            }
+        }
+    }
+}
+
+/// A note above the Buddy List's bottom bar: a title with a close button,
+/// a short message, and a row of link buttons.
+struct NoteCard<Actions: View>: View {
+    let title: String
+    let symbol: String
+    let message: String
+    var lineLimit: Int?
+    let closeHelp: String
+    let close: () -> Void
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Label("SIM \(version) is available", systemImage: "arrow.down.circle")
+                Label(title, systemImage: symbol)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 4)
-                Button { updater.dismiss() } label: { Image(systemName: "xmark") }
+                Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
-                    .help("Remind me next time")
+                    .help(closeHelp)
             }
-            Text(updater.problem ?? "SIM restarts to update; open chats come back.")
+            Text(message)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(lineLimit)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
-                Button(updater.working ? "Downloading…" : "Update") { updater.update() }
-                    .disabled(updater.working)
-                if let notes = updater.notesURL {
-                    Button("What's New") { LinkOpener.openNow(notes) }
-                }
-            }
-            .buttonStyle(.link)
-            .font(.caption)
+            HStack(spacing: 12) { actions }
+                .buttonStyle(.link)
+                .font(.caption)
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
+        .noteBackground()
         .padding(.horizontal, 8)
         .padding(.bottom, 6)
+    }
+}
+
+extension View {
+    /// The padded, softly shaded panel behind a note.
+    func noteBackground() -> some View {
+        padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
     }
 }

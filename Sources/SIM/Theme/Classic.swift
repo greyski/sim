@@ -27,7 +27,6 @@ final class Classic {
         NSApp?.appearance = on ? NSAppearance(named: .aqua) : nil
     }
 
-    // Classic palette.
     static let beige = Color(hex: 0xECE9D8)
     static let white = Color.white
     static let boxBorder = Color(hex: 0x7F9DB9)
@@ -36,9 +35,19 @@ final class Classic {
     /// Your own screen name; the buddy's is `buddyBlue`.
     static let meRed = Color(hex: 0xCC0000)
     static let buddyBlue = Color(hex: 0x0000CC)
-    /// Online buddy color.
     static let online = Color(hex: 0x1FA824)
     /// Solid title-bar blue.
     static let xpBlue = Color(hex: 0x0A5FD8)
-    /// Message text font.
+}
+
+extension View {
+    /// A box that's white with a thin blue border in Classic Mode, and otherwise
+    /// `fill` with rounded corners. Content is clipped to the box.
+    func classicBox(fill: Color = .clear, radius: CGFloat = 0) -> some View {
+        let classic = Classic.shared.on
+        let shape = RoundedRectangle(cornerRadius: classic ? 0 : radius)
+        return background(classic ? Classic.white : fill, in: shape)
+            .clipShape(shape)
+            .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
+    }
 }

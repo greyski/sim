@@ -18,7 +18,7 @@ struct ConnectionsView: View {
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 10)
 
-            FadingScrollView(fade: Classic.shared.on ? nil : Theme.body) {
+            FadingScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if store.servers.isEmpty {
                         Text(store.loading ? "Checking…" : "No connections yet.").foregroundStyle(.secondary)
@@ -45,10 +45,8 @@ struct ConnectionsView: View {
             .padding(16)
         }
         .frame(minWidth: 380, idealWidth: 420, minHeight: 320, idealHeight: 440)
-        .background(Theme.body)
-        .tint(Theme.select)
         .navigationTitle("Connections")
-        .background(WindowChrome(kind: .signOn, classic: Classic.shared.on))
+        .simWindow(.utility)
         .sheet(isPresented: $adding) { AddConnectionSheet(store: store) }
         .task {
             store.windowOpen = true

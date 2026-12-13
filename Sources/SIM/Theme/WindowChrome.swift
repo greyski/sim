@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The kind of window `WindowChrome` styles; each has its own non-Classic look.
-enum WindowKind { case buddyList, im(Tint), signOn }
+enum WindowKind { case buddyList, im(Tint), utility }
 
 /// Styles a window's title bar for its `WindowKind` and the current mode.
 /// Re-applies on every SwiftUI update so toggling Classic Mode restyles open windows.
@@ -57,7 +57,7 @@ struct WindowChrome: NSViewRepresentable {
             w.styleMask.insert(.fullSizeContentView)
             w.titleVisibility = .visible
             w.backgroundColor = .windowBackgroundColor
-        case .signOn:
+        case .utility:
             w.styleMask.insert(.fullSizeContentView)
             w.titleVisibility = .hidden
             w.backgroundColor = .windowBackgroundColor
@@ -69,6 +69,16 @@ struct WindowChrome: NSViewRepresentable {
     }
 }
 
+extension View {
+    /// The usual window setup: app background and tint, plus `WindowChrome` for `kind`.
+    /// `filled: false` leaves the window's own background showing, as behind a banner.
+    func simWindow(_ kind: WindowKind, filled: Bool = true,
+                   onWindow: @escaping (NSWindow) -> Void = { _ in }) -> some View {
+        background(filled ? Theme.body : .clear)
+            .tint(Theme.select)
+            .background(WindowChrome(kind: kind, classic: Classic.shared.on, onWindow: onWindow))
+    }
+}
 
 /// Classic Mode's title bar: a solid blue layer inside AppKit's title-bar view.
 /// Re-hides AppKit's title label on every layout because SwiftUI can re-enable it.
@@ -107,7 +117,7 @@ final class ClassicBar: NSView {
         super.init(frame: frame)
         addSubview(label)
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { fatalError("not used") }
 
     /// Starts after the traffic lights, vertically centered like AppKit's title.
     fileprivate func layoutLabel(_ w: NSWindow) {

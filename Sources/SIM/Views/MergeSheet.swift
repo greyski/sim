@@ -37,7 +37,7 @@ struct MergeSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Search chats", text: $search)
                 .textFieldStyle(.roundedBorder)
-            FadingScrollView(fade: Classic.shared.on ? nil : Theme.body) {
+            FadingScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(shown) { b in
                         MergeRow(buddy: b, name: names[b.id], picked: picked.contains(b.id), kept: keep == b.id,
@@ -117,8 +117,7 @@ private struct MergeRow: View {
         HStack(spacing: 8) {
             Button(action: toggle) {
                 HStack(spacing: 8) {
-                    Image(systemName: picked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(picked ? Theme.select : .secondary)
+                    Checkbox(on: picked, tint: Theme.select)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name ?? buddy.title).foregroundStyle(Theme.ink).lineLimit(1)
                         if name != nil {

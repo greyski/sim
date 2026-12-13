@@ -41,8 +41,7 @@ struct PairPhoneView: View {
             .background(Theme.body)
         }
         .frame(width: 340, height: 470)
-        .tint(Theme.select)
-        .background(WindowChrome(kind: .signOn, classic: Classic.shared.on))
+        .simWindow(.utility, filled: false)
         .onAppear { pairing = bridge.pairingForDisplay() }
         .confirmationDialog("Forget paired phones?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) {

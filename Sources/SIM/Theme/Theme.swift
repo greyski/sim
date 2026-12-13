@@ -7,10 +7,6 @@ import SwiftUI
 enum Theme {
     // MARK: Brand
     static let orange = Color(hex: 0xD97757)
-    static let orangeLight = Color(hex: 0xF0A68C)
-    static let orangeDark = Color(hex: 0xB95232)
-    static let charcoal = Color(hex: 0x2A2A2A)
-    static let black = Color(hex: 0x161616)
 
     // MARK: Surfaces
     private static var c: Bool { Classic.shared.on }
@@ -25,19 +21,14 @@ enum Theme {
     static var border: Color { c ? Classic.boxBorder : Color(light: 0xA8A8A8, dark: 0x3C3C3C) }
 
     // MARK: Roles
-    /// Tint and selection.
     static var select: Color { c ? Classic.selection : Color(light: 0xB95232, dark: 0xD97757) }
-    /// Group headers.
     static var ink: Color { c ? .black : Color(light: 0x161616, dark: 0xEDEDED) }
     static var barIcon: Color { c ? .black : Color(light: 0xB95232, dark: 0xE8957A) }
-    /// Primary actions such as Sign On and Send.
-    static let go = orange
     /// The user's own screen name.
     static var me: Color { c ? Classic.meRed : Color(light: 0x1F7A99, dark: 0x6BC1DE) }
     /// The mascot's coral (assets/mascot/make_critter.py), so the wordmark matches it.
-    static let brandText = Color(light: 0xF4A48C, dark: 0xF4A48C)
+    static let brandText = Color(hex: 0xF4A48C)
     static let accent = orange
-
 }
 
 extension Color {

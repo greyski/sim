@@ -6,11 +6,11 @@ struct IconColumn: View {
     let motif: String
     let hue: Double
     let help: String
-    var sessionId: String?
     var tap: (() -> Void)?
     /// Wider than the icon, so the status bubble has room.
     static let width: CGFloat = 100
-    /// Shows what this chat's agent is doing in a bubble under the icon.
+    /// A buddy's chat: shows what its agent is doing in a bubble under the icon,
+    /// and clicking the icon opens the buddy's style panel.
     var chat: Chat?
     /// The chat whose turn this column shows: the wallpaper drifts while it's
     /// this side's turn (the agent's while it works, yours while it waits).
@@ -18,11 +18,10 @@ struct IconColumn: View {
     var mine = false
 
     var body: some View {
-        let classic = Classic.shared.on
         ZStack(alignment: .top) {
             TurnWallpaper(motif: motif, hue: hue, turn: turn, mine: mine)
             VStack(spacing: 0) {
-                BuddyIconView(id: icon, help: help, sessionId: sessionId, tap: tap, chat: chat).padding(6)
+                BuddyIconView(id: icon, help: help, tap: tap, chat: chat).padding(6)
                 if let chat { DoingBubble(chat: chat) }
             }
         }
@@ -31,10 +30,7 @@ struct IconColumn: View {
         }
         .frame(width: IconColumn.width)
         .frame(maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: classic ? 0 : 10))
-        .overlay {
-            if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
-        }
+        .classicBox(radius: 10)
     }
 }
 
@@ -75,11 +71,7 @@ private struct DoingBubble: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity)
-                        .background(Theme.tile,
-                                    in: RoundedRectangle(cornerRadius: classic ? 0 : 7))
-                        .overlay {
-                            if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
-                        }
+                        .classicBox(fill: Theme.tile, radius: 7)
                 }
                 .shadow(color: .black.opacity(classic ? 0 : 0.18), radius: 2, y: 1)
                 .padding(.horizontal, 6)
@@ -107,11 +99,7 @@ private struct ModelTag: View {
                     .lineLimit(1)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Theme.tile.opacity(classic ? 1 : 0.9),
-                                in: RoundedRectangle(cornerRadius: classic ? 0 : 8))
-                    .overlay {
-                        if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
-                    }
+                    .classicBox(fill: Theme.tile.opacity(0.9), radius: 8)
                     .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
             }
             .menuStyle(.button)

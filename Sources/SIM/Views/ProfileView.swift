@@ -21,16 +21,14 @@ struct ProfileView: View {
 /// A buddy's settings, from its icon: its model, plus icon, window color and
 /// background pattern once the chat is saved.
 struct BuddyStyleView: View {
-    let sessionId: String?
-    var chat: Chat?
+    let chat: Chat
+    private var sessionId: String? { chat.sessionId }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let chat {
-                ModelPicker(chat: chat)
-                    .fixedSize()
-                    .padding(.horizontal, 10)
-            }
+            ModelPicker(chat: chat)
+                .fixedSize()
+                .padding(.horizontal, 10)
             if let sessionId {
                 StyleEditor(icon: BuddyIcons.icon(for: sessionId), setIcon: { BuddyIcons.set($0, for: sessionId) },
                             motif: BuddyIcons.wall(for: sessionId), setMotif: { BuddyIcons.setWall($0, for: sessionId) },

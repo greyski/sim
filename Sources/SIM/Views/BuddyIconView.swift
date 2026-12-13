@@ -5,7 +5,6 @@ import SwiftUI
 struct BuddyIconView: View {
     let id: String
     let help: String
-    var sessionId: String?
     var tap: (() -> Void)?
     var chat: Chat?
     @State private var picking = false
@@ -13,8 +12,7 @@ struct BuddyIconView: View {
     static let size: CGFloat = 64
 
     var body: some View {
-        let classic = Classic.shared.on
-        Button { if sessionId != nil || chat != nil { picking = true } else { tap?() } } label: {
+        Button { if chat != nil { picking = true } else { tap?() } } label: {
             Group {
                 if let i = BuddyIcons.image(id) {
                     Image(nsImage: i).resizable().interpolation(.high).padding(6)
@@ -23,18 +21,14 @@ struct BuddyIconView: View {
                 }
             }
             .frame(width: Self.size, height: Self.size)
-            .background(Theme.tile)
-            .clipShape(RoundedRectangle(cornerRadius: classic ? 0 : 10))
-            .overlay {
-                if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
-            }
+            .classicBox(fill: Theme.tile, radius: 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .handCursor()
         .help(help)
         .popover(isPresented: $picking, arrowEdge: .trailing) {
-            BuddyStyleView(sessionId: sessionId, chat: chat)
+            if let chat { BuddyStyleView(chat: chat) }
         }
     }
 }
@@ -47,7 +41,7 @@ struct BuddyIconPicker: View {
     @State private var query = ""
 
     private static let columns = 9
-    /// A symbol per emoji category, in catalog order.
+    /// A symbol per emoji category.
     private static let symbols: [String: String] = [
         "Smileys & Emotion": "face.smiling", "People & Body": "hand.wave", "Animals & Nature": "pawprint",
         "Food & Drink": "fork.knife", "Travel & Places": "car", "Activities": "soccerball",
@@ -64,8 +58,7 @@ struct BuddyIconPicker: View {
                         Button { group = g } label: {
                             Image(systemName: Self.symbols[g] ?? "square.grid.2x2")
                                 .frame(width: 30, height: 24)
-                                .background(RoundedRectangle(cornerRadius: 6)
-                                    .fill(g == group ? Color.accentColor.opacity(0.25) : .clear))
+                                .pickedBackground(g == group)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -83,8 +76,7 @@ struct BuddyIconPicker: View {
                                 if let i = BuddyIcons.image(e.id) { Image(nsImage: i).resizable().padding(4) }
                             }
                             .frame(width: 40, height: 40)
-                            .background(RoundedRectangle(cornerRadius: 6)
-                                .fill(e.id == selected ? Color.accentColor.opacity(0.25) : .clear))
+                            .pickedBackground(e.id == selected)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -100,6 +92,13 @@ struct BuddyIconPicker: View {
         }
         .padding(10)
         .frame(width: CGFloat(Self.columns) * 44 + 16)
+    }
+}
+
+private extension View {
+    /// The highlight behind the chosen tab or icon in the picker.
+    func pickedBackground(_ on: Bool) -> some View {
+        background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor.opacity(0.25) : .clear))
     }
 }
 

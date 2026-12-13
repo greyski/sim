@@ -41,6 +41,7 @@ struct SIMApp: App {
 struct SIMCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(Classic.key) private var classic = false
+    @AppStorage(BuddyListUI.skipDeleteKey) private var skipDeleteConfirm = false
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About SIM") {
@@ -53,6 +54,13 @@ struct SIMCommands: Commands {
                 ])
                 NSApp.activate()
             }
+        }
+        CommandGroup(after: .appInfo) {
+            Divider()
+            // Only the recoverable Delete; Delete Permanently always asks.
+            Toggle("Ask Before Moving to Trash", isOn: Binding(
+                get: { !skipDeleteConfirm },
+                set: { skipDeleteConfirm = !$0 }))
         }
         CommandGroup(before: .toolbar) {
             Toggle("Classic Mode", isOn: Binding(

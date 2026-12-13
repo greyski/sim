@@ -207,46 +207,52 @@ struct BuddyListView: View {
 
     // MARK: Bottom bar
 
+    /// Eight actions in two even rows of four; the window is too narrow for one.
     private var bottomBar: some View {
-        HStack(spacing: 6) {
-            Button { IMWindows.show(IMRef.fresh()) } label: {
-                BarLabel(title: "IM", icon: "im", fallback: "square.and.pencil")
+        Grid(horizontalSpacing: 0, verticalSpacing: 6) {
+            GridRow {
+                barButton("IM", icon: "im", fallback: "square.and.pencil", help: "New IM") {
+                    IMWindows.show(IMRef.fresh())
+                }
+                barButton("Group", icon: "group", fallback: "folder.badge.plus", help: "New Group") {
+                    ui.newGroup()
+                }
+                barButton("Merge", icon: "merge", fallback: "arrow.triangle.merge", help: "Merge Chats") {
+                    ui.merge()
+                }
+                barButton("Profile", icon: "profile", fallback: "person.crop.circle", help: "My Profile") {
+                    openWindow(id: "profile")
+                }
             }
-            .buttonStyle(.plain)
-            Menu {
-                Button("New Group…") { ui.newGroup() }
-                Button("Merge Chats…") { ui.merge() }
-            } label: {
-                BarLabel(title: "Group", icon: "group", fallback: "folder.badge.plus")
+            GridRow {
+                barButton("Connect", icon: "connect", fallback: "powerplug", help: "Connections") {
+                    openWindow(id: "connections")
+                }
+                barButton("Pair", icon: "pair", fallback: "iphone", help: "Pair iPhone") {
+                    openWindow(id: "pair")
+                }
+                barButton("Update", icon: "update", fallback: "arrow.triangle.2.circlepath",
+                          help: "Check for Updates") {
+                    ui.checkForUpdates()
+                }
+                barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
+                          help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {
+                    auth.signOff()
+                }
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            Menu {
-                Button("My Profile…") { openWindow(id: "profile") }
-                Button("Connections…") { openWindow(id: "connections") }
-                Button("Pair iPhone…") { openWindow(id: "pair") }
-                Button("Check for Updates…") { ui.checkForUpdates() }
-                Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },
-                                                            set: { skipDeleteConfirm = !$0 }))
-                Divider()
-                if let a = auth.account { Text("Signed on as \(a)") }
-                Button("Sign Off") { auth.signOff() }
-            } label: {
-                BarLabel(title: "Setup", icon: "setup", fallback: "wrench.adjustable.fill")
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            Spacer()
         }
         .foregroundStyle(Theme.barIcon)
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity)
+    }
+
+    private func barButton(_ title: String, icon: String, fallback: String, help: String,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) { BarLabel(title: title, icon: icon, fallback: fallback) }
+            .buttonStyle(.plain)
+            .help(help)
     }
 }
 
@@ -361,7 +367,7 @@ private struct BuddyRow: View {
     }
 }
 
-/// An icon over a caption in a fixed-width box, so icons of different shapes
+/// An icon over a caption filling its grid cell, so icons of different shapes
 /// share a center line and captions share a baseline.
 private struct BarLabel: View {
     let title: String
@@ -370,9 +376,9 @@ private struct BarLabel: View {
     var body: some View {
         VStack(spacing: 2) {
             ActionIcon(name: icon, fallback: fallback, size: 34)
-            Text(title).font(.caption)
+            Text(title).font(.caption).lineLimit(1)
         }
-        .frame(width: 52)
+        .frame(minWidth: 52, maxWidth: .infinity)
         .contentShape(Rectangle())
     }
 }

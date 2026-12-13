@@ -139,6 +139,24 @@ final class PhoneLink {
         channel?.send(Wire.Action.stop(chat: chat))
     }
 
+    func rename(_ chat: String, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        if demo { edit(chat) { $0.screenName = n }; return }
+        channel?.send(Wire.Action.rename(chat: chat, name: n))
+    }
+
+    func move(_ chat: String, to group: String) {
+        if demo { edit(chat) { $0.group = group }; return }
+        channel?.send(Wire.Action.move(chat: chat, group: group))
+    }
+
+    /// Changes a demo buddy in place, as the Mac would and then resend the list.
+    private func edit(_ chat: String, _ change: (inout Wire.Buddy) -> Void) {
+        guard let i = buddies.firstIndex(where: { $0.id == chat }) else { return }
+        change(&buddies[i])
+    }
+
     func buddy(_ id: String) -> Wire.Buddy? { buddies.first { $0.id == id } }
 
     /// Groups in first-seen order, each with its buddies.
@@ -348,14 +366,14 @@ enum PairingStore {
 enum Sample {
     static let buddies: [Wire.Buddy] = {
         func b(_ id: String, _ name: String, _ title: String, _ group: String, _ tint: String, _ icon: String,
-               online: Bool = true) -> Wire.Buddy {
-            Wire.Buddy(id: id, screenName: name, title: title, group: group, online: online, busy: false,
+               online: Bool = true, busy: Bool = false) -> Wire.Buddy {
+            Wire.Buddy(id: id, screenName: name, title: title, group: group, online: online, busy: busy,
                        tint: tint, icon: icon)
         }
         return [
-            b("s1", "ScriptGoblin", "Fix the flaky upload test", "Buddies", "forest", "jack_o_lantern"),
+            b("s1", "ScriptGoblin", "Fix the flaky upload test", "Buddies", "forest", "pumpkin"),
             b("s2", "ChatWizard_Ghost", "Plan the spring garden", "Buddies", "plum", "ghost"),
-            b("s3", "TruckHaggler99", "Compare dealer quotes", "Buddies", "rust", "pickup_truck"),
+            b("s3", "TruckHaggler99", "Compare dealer quotes", "Buddies", "rust", "pickup_truck", busy: true),
             b("s4", "PixelPal", "Sprite cleanup", "Side Projects", "indigo", "artist_palette"),
             b("s5", "OldNotes", "Recipe ideas", "Offline", "olive", "cooking", online: false),
         ]

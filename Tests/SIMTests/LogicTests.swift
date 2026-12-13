@@ -585,6 +585,27 @@ struct LiveCLITests {
         #expect(Models.resolve(override: nil, fallback: nil) == nil)
     }
 
+    @Test func lastModelReadsTheNewestRecordedModel() throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("model-\(UUID().uuidString).jsonl")
+        try [#"{"message":{"model":"claude-sonnet-5-5"}}"#, #"{"message":{"model":"<synthetic>"}}"#,
+             #"{"message":{"model":"claude-opus-5-5"}}"#, #"{"type":"user"}"#]
+            .joined(separator: "\n").write(to: f, atomically: true, encoding: .utf8)
+        #expect(Models.lastModel(in: f) == "claude-opus-5-5")
+        #expect(Models.lastModel(in: f.appendingPathExtension("missing")) == nil)
+    }
+
+    @Test func cliDefaultPrefersSettingsThenRecentChat() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cli-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let settings = dir.appendingPathComponent("settings.json")
+        let recent = dir.appendingPathComponent("recent.jsonl")
+        try #"{"message":{"model":"claude-haiku-5-5"}}"#.write(to: recent, atomically: true, encoding: .utf8)
+        #expect(Models.cliDefault(settings: settings, recent: recent) == "claude-haiku-5-5")
+        try #"{"model":"sonnet"}"#.write(to: settings, atomically: true, encoding: .utf8)
+        #expect(Models.cliDefault(settings: settings, recent: recent) == "sonnet")
+        #expect(Models.cliDefault(settings: dir.appendingPathComponent("none.json"), recent: nil) == nil)
+    }
+
     @Test func argsOmitTheFlagForTheDefault() {
         #expect(Models.args("sonnet") == ["--model", "sonnet"])
         #expect(Models.args(Models.resolve(override: nil, fallback: "")) == [])

@@ -72,6 +72,31 @@ enum Models {
 
     static var fallback: String? { book.fallback.isEmpty ? nil : book.fallback }
 
+    /// The last model id a saved chat recorded, read from the end of its file.
+    nonisolated static func lastModel(in file: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        let tail: UInt64 = 256 * 1024
+        try? h.seek(toOffset: size > tail ? size - tail : 0)
+        guard let d = try? h.readToEnd() else { return nil }
+        let text = String(decoding: d, as: UTF8.self)
+        let marker = #""model":"claude-"#
+        guard let r = text.range(of: marker, options: .backwards) else { return nil }
+        let start = text.index(r.upperBound, offsetBy: -"claude-".count)
+        guard let end = text[start...].firstIndex(of: "\"") else { return nil }
+        return String(text[start..<end])
+    }
+
+    /// Best guess at what the CLI runs with no `--model`: its settings file,
+    /// else whatever the most recent chat used.
+    nonisolated static func cliDefault(settings: URL, recent: URL?) -> String? {
+        if let d = try? Data(contentsOf: settings),
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let m = obj["model"] as? String, !m.isEmpty { return m }
+        return recent.flatMap(lastModel(in:))
+    }
+
     /// Every open chat without its own pick switches over.
     static func setDefault(_ alias: String) {
         guard alias != book.fallback else { return }

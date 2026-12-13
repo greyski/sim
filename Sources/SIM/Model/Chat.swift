@@ -83,7 +83,16 @@ final class Chat {
     private(set) var runningModel: String?
     /// For the icon column: what's running, else what will run; nil for an
     /// unstarted chat on the CLI's default.
-    var modelLabel: String? { runningModel.map(Models.label(id:)) ?? model.map(Models.label) }
+    /// What this chat last ran, or the CLI's default for a new one, until the agent reports.
+    private(set) var lastModel: String?
+    /// For the icon column: what's running, else what will run. Always something to click.
+    var modelLabel: String? {
+        runningModel.map(Models.label(id:)) ?? model.map(Models.label)
+            ?? lastModel.map { last in
+                AgentModel.all.contains { $0.alias == last } ? Models.label(last) : Models.label(id: last)
+            }
+            ?? "Default"
+    }
     /// The model last announced, so each change shows once.
     @ObservationIgnored private var shownModel: String?
     /// Set when a live switch fails; the agent restarts on the next idle send.
@@ -182,6 +191,7 @@ final class Chat {
 
     /// Call from `.task`. Also names a saved chat that has no screen name yet.
     func load() async {
+        await guessModel()
         guard let path = historyPath, lines.isEmpty else { return }
         historyPath = nil
         loading = true
@@ -197,6 +207,17 @@ final class Chat {
                 BuddyIcons.autoPick(for: sid, emoji: n.emoji, title: t, name: n.name)
             }
         }
+    }
+
+    /// Fills `lastModel` so the model tag names a real model before the agent starts.
+    private func guessModel() async {
+        guard lastModel == nil else { return }
+        let path = historyPath ?? sessionId.flatMap { AppState.shared.buddy($0)?.path }
+        let recent = AppState.shared.buddies.max { $0.modified < $1.modified }?.path
+        let settings = Paths.agentHome.appendingPathComponent("settings.json")
+        lastModel = await Task.detached(priority: .utility) {
+            path.flatMap(Models.lastModel(in:)) ?? Models.cliDefault(settings: settings, recent: recent)
+        }.value
     }
 
     /// Marks choice questions followed by a reply from the person.

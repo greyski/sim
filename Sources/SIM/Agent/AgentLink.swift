@@ -100,22 +100,8 @@ final class AgentLink {
         p.standardOutput = outPipe
         p.standardError = errPipe
 
-        outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let d = h.availableData
-            guard !d.isEmpty else { return }
-            Task { @MainActor in
-                guard let self, self.generation == gen else { return }
-                self.consume(d)
-            }
-        }
-        errPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let d = h.availableData
-            guard !d.isEmpty else { return }
-            Task { @MainActor in
-                guard let self, self.generation == gen else { return }
-                self.appendStderr(d)
-            }
-        }
+        read(outPipe, generation: gen) { $0.consume($1) }
+        read(errPipe, generation: gen) { $0.appendStderr($1) }
         p.terminationHandler = { [weak self] proc in
             outPipe.fileHandleForReading.readabilityHandler = nil
             errPipe.fileHandleForReading.readabilityHandler = nil
@@ -140,6 +126,19 @@ final class AgentLink {
         stdin = inPipe.fileHandleForWriting
     }
 
+    /// Hands each chunk from `pipe` to `sink` on the main actor, while `gen` is current.
+    private func read(_ pipe: Pipe, generation gen: Int,
+                      _ sink: @escaping @MainActor @Sendable (AgentLink, Data) -> Void) {
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            guard !d.isEmpty else { return }
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                sink(self, d)
+            }
+        }
+    }
+
     /// `content` is a string or an array of content blocks. Returns the
     /// message id its echo will carry.
     @discardableResult
@@ -159,14 +158,14 @@ final class AgentLink {
     }
 
     /// Ends the current turn but keeps the process running.
-    func interrupt() { write(control: ["subtype": "interrupt"], id: UUID().uuidString) }
+    func interrupt() { request(["subtype": "interrupt"]) }
 
     func rename(_ name: String) {
-        write(control: ["subtype": "rename_session", "title": name, "source": "host"], id: UUID().uuidString)
+        request(["subtype": "rename_session", "title": name, "source": "host"])
     }
 
     /// Fire-and-forget; see `control` to await the reply.
-    func request(_ request: [String: Any]) { write(control: request, id: UUID().uuidString) }
+    func request(_ request: [String: Any]) { write(control: request) }
 
     /// Fails if the process isn't running or exits before replying.
     func control(_ request: [String: Any]) async -> ControlReply {
@@ -178,13 +177,13 @@ final class AgentLink {
         }
     }
 
-    private func write(control request: [String: Any], id: String) {
+    private func write(control request: [String: Any], id: String = UUID().uuidString) {
         let req: [String: Any] = ["type": "control_request", "request_id": id, "request": request]
         guard let data = try? JSONSerialization.data(withJSONObject: req) else { return }
         writeLine(data)
     }
 
-    /// Throws rather than crashing if the process has gone (SIGPIPE is ignored app-wide).
+    /// Fails quietly if the process has gone; SIGPIPE is ignored app-wide, so it can't crash.
     private func writeLine(_ data: Data) {
         guard let handle = stdin else { return }
         writer.async { try? handle.write(contentsOf: data + Data("\n".utf8)) }
@@ -278,15 +277,7 @@ final class AgentLink {
         if let id = obj["uuid"] as? String, sentIds.remove(id) != nil { return nil }
         guard (obj["origin"] as? [String: Any])?["kind"] as? String == "human",
               let message = obj["message"] as? [String: Any] else { return nil }
-        let text: String
-        if let s = message["content"] as? String {
-            text = s
-        } else {
-            let blocks = message["content"] as? [[String: Any]] ?? []
-            text = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
-                .joined(separator: "\n")
-        }
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = Transcript.textParts(message).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t
     }
 

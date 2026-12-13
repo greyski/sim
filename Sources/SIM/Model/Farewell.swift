@@ -5,13 +5,25 @@ import Foundation
 enum Farewell {
     /// Returns an error message, or nil. Callers delete only on nil.
     static func save(_ b: Buddy) async -> String? {
-        let text = await Task.detached(priority: .userInitiated) { transcriptText(b.path) }.value
-        guard !text.isEmpty else { return "There's nothing in \"\(b.title)\" to summarize." }
         let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        switch await summarize(b, system: system, preamble: "Today: \(today)\n") {
+        case .empty: return "There's nothing in \"\(b.title)\" to summarize."
+        case .failed: return "Couldn't summarize \"\(b.title)\", so it wasn't deleted."
+        case .done(let reply):
+            return write(reply, title: b.title, dir: b.path.deletingLastPathComponent().appendingPathComponent("memory"))
+        }
+    }
+
+    enum Summary { case empty, failed, done(String) }
+
+    /// Sends the chat's transcript to the model with `system`, after `preamble`.
+    static func summarize(_ b: Buddy, system: String, preamble: String = "") async -> Summary {
+        let text = await Task.detached(priority: .userInitiated) { transcriptText(b.path) }.value
+        guard !text.isEmpty else { return .empty }
         guard let reply = await OneShot.ask(system: system, model: "sonnet",
-                                          input: "Today: \(today)\nChat title: \(b.title)\n\nTranscript:\n\(text)")
-        else { return "Couldn't summarize \"\(b.title)\", so it wasn't deleted." }
-        return write(reply, title: b.title, dir: b.path.deletingLastPathComponent().appendingPathComponent("memory"))
+                                          input: "\(preamble)Chat title: \(b.title)\n\nTranscript:\n\(text)")
+        else { return .failed }
+        return .done(reply)
     }
 
     /// Plain text; long transcripts keep only the start and the end.

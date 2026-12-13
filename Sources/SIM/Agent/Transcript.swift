@@ -193,19 +193,23 @@ enum Transcript {
         return lines
     }
 
+    /// `load`, off the main thread.
+    static func loadDetached(_ url: URL) async -> [ChatLine] {
+        await Task.detached(priority: .userInitiated) { load(url) }.value
+    }
+
+    /// A message's text: its string content, or each of its text blocks.
+    static func textParts(_ message: [String: Any]) -> [String] {
+        if let s = message["content"] as? String { return [s] }
+        let blocks = message["content"] as? [[String: Any]] ?? []
+        return blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+    }
+
     /// The person's own words; nil for tool results, harness notes and command echoes.
     static func userText(_ obj: [String: Any]) -> String? {
         if obj["isMeta"] as? Bool == true || obj["isSidechain"] as? Bool == true { return nil }
         guard let msg = obj["message"] as? [String: Any] else { return nil }
-        var parts: [String] = []
-        if let s = msg["content"] as? String {
-            parts = [s]
-        } else if let blocks = msg["content"] as? [[String: Any]] {
-            for b in blocks where b["type"] as? String == "text" {
-                if let t = b["text"] as? String { parts.append(t) }
-            }
-        }
-        let text = parts
+        let text = textParts(msg)
             .filter { !$0.hasPrefix("<") && !$0.hasPrefix("[Request interrupted") && !$0.hasPrefix("Caveat:") }
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)

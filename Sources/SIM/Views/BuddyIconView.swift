@@ -14,7 +14,7 @@ struct BuddyIconView: View {
     var body: some View {
         Button { if chat != nil { picking = true } else { tap?() } } label: {
             Group {
-                if let i = BuddyIcons.image(id) {
+                if let i = IconCatalog.image(id) {
                     Image(nsImage: i).resizable().interpolation(.high).padding(6)
                 } else {
                     Color.clear
@@ -37,7 +37,7 @@ struct BuddyIconView: View {
 struct BuddyIconPicker: View {
     let selected: String
     let pick: (String) -> Void
-    @State private var group = BuddyIcons.groups.first ?? ""
+    @State private var group = IconCatalog.groups.first ?? ""
     @State private var query = ""
 
     private static let columns = 9
@@ -54,7 +54,7 @@ struct BuddyIconPicker: View {
                 .textFieldStyle(.roundedBorder)
             if query.isEmpty {
                 HStack(spacing: 2) {
-                    ForEach(BuddyIcons.groups, id: \.self) { g in
+                    ForEach(IconCatalog.groups, id: \.self) { g in
                         Button { group = g } label: {
                             Image(systemName: Self.symbols[g] ?? "square.grid.2x2")
                                 .frame(width: 30, height: 24)
@@ -67,13 +67,13 @@ struct BuddyIconPicker: View {
                     }
                 }
             }
-            let items = BuddyIcons.filter(group: group, query: query)
+            let items = IconCatalog.filter(group: group, query: query)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 4), count: Self.columns), spacing: 4) {
                     ForEach(items, id: \.id) { e in
                         Button { pick(e.id) } label: {
                             Group {
-                                if let i = BuddyIcons.image(e.id) { Image(nsImage: i).resizable().padding(4) }
+                                if let i = IconCatalog.image(e.id) { Image(nsImage: i).resizable().padding(4) }
                             }
                             .frame(width: 40, height: 40)
                             .pickedBackground(e.id == selected)

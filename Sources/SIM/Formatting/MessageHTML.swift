@@ -14,6 +14,13 @@ enum MessageHTML {
         (sizes.enumerated().min { abs($0.element - pt) < abs($1.element - pt) }?.offset ?? 1) + 1
     }
 
+    /// Points for a 1-based SIZE, clamped to the seven sizes.
+    static func points(_ size: Int) -> CGFloat { sizes[max(0, min(6, size - 1))] }
+
+    static func isUnderlined(_ a: [NSAttributedString.Key: Any]) -> Bool {
+        ((a[.underlineStyle] as? Int) ?? 0) != 0
+    }
+
     // MARK: Composer → message
 
     /// Nil when nothing is formatted, so the message goes as plain text.
@@ -34,15 +41,15 @@ enum MessageHTML {
             let traits = f.map { fm.traits(of: $0) } ?? []
             if traits.contains(.boldFontMask) { wrap("<B>", "</B>") }
             if traits.contains(.italicFontMask) { wrap("<I>", "</I>") }
-            if ((a[.underlineStyle] as? Int) ?? 0) != 0 { wrap("<U>", "</U>") }
+            if isUnderlined(a) { wrap("<U>", "</U>") }
             if !open.isEmpty { styled = true }
             out += open + escape(text).replacingOccurrences(of: "\n", with: "<BR>") + close
         }
         return styled ? open + out + close : nil
     }
 
-    /// Nil for system colors, which resolve per appearance rather than being chosen.
-    private static func hex(_ v: Any?) -> String? {
+    /// "#RRGGBB". Nil for system colors, which resolve per appearance rather than being chosen.
+    static func hex(_ v: Any?) -> String? {
         guard let raw = v as? NSColor, raw.type != .catalog,
               let c = raw.usingColorSpace(.sRGB) else { return nil }
         func h(_ x: CGFloat) -> String { String(format: "%02X", Int((x * 255).rounded())) }
@@ -96,11 +103,11 @@ enum MessageHTML {
             let back = fonts.last { $0.back != nil }?.back
             let size = fonts.last { $0.size != nil }?.size
             if let size, size != normal {
-                var f = Font.custom("Times New Roman", size: sizes[max(0, min(6, size - 1))])
+                var f = Font.custom("Times New Roman", size: points(size))
                 if b > 0 { f = f.bold() }
                 if i > 0 { f = f.italic() }
                 a.font = f
-                a[FontSizeAttribute.self] = sizes[max(0, min(6, size - 1))]
+                a[FontSizeAttribute.self] = points(size)
             } else {
                 var intent: InlinePresentationIntent = []
                 if b > 0 { intent.insert(.stronglyEmphasized) }

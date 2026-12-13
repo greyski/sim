@@ -277,7 +277,7 @@ import Testing
         let (p, sid) = try terminalSession(status: "idle")
         defer { if p.isRunning { p.terminate() } }
         let chat = Chat.fixture(IMRef(key: sid), lines: [], screenName: "Mover")
-        #expect(AppState.shared.terminalSession(sid)?.idle == true)
+        #expect(AppState.shared.elsewhereSession(sid)?.idle == true)
         #expect(await chat.moveHere() == nil)
         #expect(!p.isRunning)
     }
@@ -468,20 +468,20 @@ struct LiveCLITests {
     init() { Sandbox.prepare() }
 
     @Test func catalogShipsWithImages() {
-        #expect(BuddyIcons.entries.count > 1300)
-        #expect(BuddyIcons.groups.count == 8)
-        #expect(BuddyIcons.catalog.allSatisfy { BuddyIcons.image($0) != nil })
+        #expect(IconCatalog.entries.count > 1300)
+        #expect(IconCatalog.groups.count == 8)
+        #expect(IconCatalog.ids.allSatisfy { IconCatalog.image($0) != nil })
     }
 
     @Test func searchMatchesNamesAndIds() {
-        #expect(BuddyIcons.filter(group: "", query: "lollipop").map(\.id) == ["lollipop"])
-        #expect(BuddyIcons.filter(group: "", query: "pickup").map(\.id).contains("pickup_truck"))
-        #expect(BuddyIcons.filter(group: "Food & Drink", query: "").contains { $0.id == "pizza" })
+        #expect(IconCatalog.filter(group: "", query: "lollipop").map(\.id) == ["lollipop"])
+        #expect(IconCatalog.filter(group: "", query: "pickup").map(\.id).contains("pickup_truck"))
+        #expect(IconCatalog.filter(group: "Food & Drink", query: "").contains { $0.id == "pizza" })
     }
 
     @Test func backgroundDefaultsToTheBuddysIcon() {
         let sid = "style-test-\(UUID().uuidString)"
-        #expect(BuddyIcons.wall(for: sid) == BuddyIcons.robot)
+        #expect(BuddyIcons.wall(for: sid) == IconCatalog.robot)
         BuddyIcons.set("cat", for: sid)
         #expect(BuddyIcons.wall(for: sid) == "cat")
         BuddyIcons.setWall("", for: sid)
@@ -497,8 +497,8 @@ struct LiveCLITests {
     }
 
     @Test func buddiesStartAsTheRobot() {
-        #expect(BuddyIcons.icon(for: nil) == BuddyIcons.robot)
-        #expect(BuddyIcons.image(BuddyIcons.robot) != nil)
+        #expect(BuddyIcons.icon(for: nil) == IconCatalog.robot)
+        #expect(IconCatalog.image(IconCatalog.robot) != nil)
     }
 }
 
@@ -620,7 +620,7 @@ struct LiveCLITests {
         let id = Sandbox.buddies[3].id
         Models.keep("haiku", for: id)
         #expect(Models.override(for: id) == "haiku")
-        #expect(Models.resolved(for: id) == "haiku")
+        #expect(Models.resolved(Models.override(for: id)) == "haiku")
         #expect(Models.override(for: Sandbox.buddies[4].id) == nil)
         let file = Paths.appSupport.appendingPathComponent("models.json")
         let saved = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))

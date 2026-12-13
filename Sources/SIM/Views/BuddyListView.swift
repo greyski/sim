@@ -53,8 +53,8 @@ final class BuddyListUI {
 
     /// Opens the delete confirmation, or reports why the chat can't be deleted.
     func askDelete(_ b: Buddy, permanently: Bool) {
-        if AppState.shared.liveElsewhere.contains(b.id) {
-            problem = "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
+        if let p = AppState.shared.elsewhereProblem(b, fresh: false) {
+            problem = p
             return
         }
         deletePermanently = permanently
@@ -66,8 +66,8 @@ final class BuddyListUI {
 
     /// Starts Delete with Summary, confirming first unless the user opted out.
     func askSummaryDelete(_ b: Buddy) {
-        if AppState.shared.liveElsewhere.contains(b.id) {
-            problem = "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
+        if let p = AppState.shared.elsewhereProblem(b, fresh: false) {
+            problem = p
             return
         }
         if UserDefaults.standard.bool(forKey: Self.skipDeleteKey) { summaryDelete(b) } else { summarizing = b }

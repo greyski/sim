@@ -89,26 +89,24 @@ private struct ModelTag: View {
 
     var body: some View {
         let classic = Classic.shared.on
-        if let label = chat.modelLabel {
-            Menu {
-                ModelPicker(chat: chat).pickerStyle(.inline)
-            } label: {
-                Text(label)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .classicBox(fill: Theme.tile.opacity(0.9), radius: 8)
-                    .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .handCursor()
-            .help("The model \(chat.screenName) is using. Click to change it.")
+        Menu {
+            ModelPicker(chat: chat).pickerStyle(.inline)
+        } label: {
+            Text(chat.modelLabel)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .classicBox(fill: Theme.tile.opacity(0.9), radius: 8)
+                .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .handCursor()
+        .help("The model \(chat.screenName) is using. Click to change it.")
     }
 }
 

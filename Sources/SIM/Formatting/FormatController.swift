@@ -17,8 +17,8 @@ final class FormatController {
     private(set) var underline = false
 
     static var baseFont: NSFont {
-        NSFont(name: "Times New Roman", size: MessageHTML.sizes[MessageHTML.normal - 1])
-            ?? .systemFont(ofSize: MessageHTML.sizes[MessageHTML.normal - 1])
+        let pt = MessageHTML.points(MessageHTML.normal)
+        return NSFont(name: "Times New Roman", size: pt) ?? .systemFont(ofSize: pt)
     }
 
     /// Attributes at the start of the selection, or what typing will use.
@@ -36,7 +36,7 @@ final class FormatController {
         let a = current
         let traits = (a[.font] as? NSFont).map { NSFontManager.shared.traits(of: $0) } ?? []
         let b = traits.contains(.boldFontMask), i = traits.contains(.italicFontMask)
-        let u = ((a[.underlineStyle] as? Int) ?? 0) != 0
+        let u = MessageHTML.isUnderlined(a)
         if b != bold { bold = b }
         if i != italic { italic = i }
         if u != underline { underline = u }
@@ -93,7 +93,7 @@ final class FormatController {
         edit { a in
             let f = Self.font(a)
             let i = step.map { max(1, min(7, MessageHTML.sizeIndex(f.pointSize) + $0)) } ?? MessageHTML.normal
-            a[.font] = NSFontManager.shared.convert(f, toSize: MessageHTML.sizes[i - 1])
+            a[.font] = NSFontManager.shared.convert(f, toSize: MessageHTML.points(i))
         }
     }
 
@@ -148,16 +148,11 @@ final class FormatController {
             "size": f.pointSize,
             "bold": traits.contains(.boldFontMask),
             "italic": traits.contains(.italicFontMask),
-            "underline": ((a[.underlineStyle] as? Int) ?? 0) != 0,
+            "underline": MessageHTML.isUnderlined(a),
         ]
-        func hex(_ v: Any?) -> String? {
-            guard let raw = v as? NSColor, raw.type != .catalog,
-                  let c = raw.usingColorSpace(.sRGB) else { return nil }
-            return String(format: "%02X%02X%02X", Int((c.redComponent * 255).rounded()),
-                          Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
-        }
-        d["color"] = hex(a[.foregroundColor])
-        d["back"] = hex(a[.backgroundColor])
+        // Saved without the leading "#".
+        d["color"] = MessageHTML.hex(a[.foregroundColor]).map { String($0.dropFirst()) }
+        d["back"] = MessageHTML.hex(a[.backgroundColor]).map { String($0.dropFirst()) }
         UserDefaults.standard.set(d, forKey: Self.defaultsKey(id))
     }
 

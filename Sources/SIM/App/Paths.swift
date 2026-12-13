@@ -20,6 +20,27 @@ enum Paths {
     nonisolated static let agentHome: URL = sandbox?.appendingPathComponent(".claude", isDirectory: true)
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true)
 
+    /// The CLI's registry of live sessions, one JSON file per process.
+    nonisolated static var sessions: URL { agentHome.appendingPathComponent("sessions") }
+
     nonisolated static let log: URL = sandbox?.appendingPathComponent("SIM.log")
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/SIM.log")
+}
+
+/// A small JSON file in `Paths.appSupport`, like `titles.json`.
+enum JSONFile {
+    /// Nil if the file is missing or doesn't decode.
+    static func load<T: Decodable>(_ name: String) -> T? {
+        guard let d = try? Data(contentsOf: Paths.appSupport.appendingPathComponent(name)) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: d)
+    }
+
+    /// `pretty` writes indented output with sorted keys.
+    static func save<T: Encodable>(_ value: T, to name: String, pretty: Bool = false) {
+        let enc = JSONEncoder()
+        if pretty { enc.outputFormatting = [.prettyPrinted, .sortedKeys] }
+        if let d = try? enc.encode(value) {
+            try? d.write(to: Paths.appSupport.appendingPathComponent(name), options: .atomic)
+        }
+    }
 }

@@ -44,18 +44,20 @@ enum ScreenNames {
         }
     }
 
-    private static let url = Paths.appSupport.appendingPathComponent("screennames.json")
+    private static let file = "screennames.json"
 
-    fileprivate static func load() -> [String: String] {
-        guard let d = try? Data(contentsOf: url),
-              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
-        return m
+    fileprivate static func load() -> [String: String] { JSONFile.load(file) ?? [:] }
+
+    private static func store(_ name: String, for sessionId: String) {
+        names[sessionId] = name
+        JSONFile.save(names, to: file)
     }
 
     static func name(for sessionId: String?) -> String? { sessionId.flatMap { names[$0] } }
 
-    /// For a chat with no session id yet; `keep` saves it once the id arrives.
-    static func generate(topic: String) async -> Named? {
+    /// A name and emoji for a chat about `topic`. Saves nothing, so a chat with
+    /// no session id yet can `keep` it once the id arrives.
+    static func ask(topic: String) async -> Named? {
         guard let raw = await OneShot.ask(system: system, input: "Chat: \(topic.prefix(1200))") else { return nil }
         return parse(raw)
     }
@@ -63,31 +65,23 @@ enum ScreenNames {
     /// False if `raw` isn't a valid screen name.
     static func rename(_ sessionId: String, to raw: String) -> Bool {
         guard let n = valid(raw) else { return false }
-        names[sessionId] = n
-        save()
+        store(n, for: sessionId)
         return true
-    }
-
-    private static func save() {
-        if let d = try? JSONEncoder().encode(names) { try? d.write(to: url, options: .atomic) }
     }
 
     /// No-op if the chat already has a name.
     static func keep(_ name: String, for sessionId: String) {
         guard names[sessionId] == nil else { return }
-        names[sessionId] = name
-        save()
+        store(name, for: sessionId)
     }
 
-    /// Nil if the chat already has a name or a request is in flight.
+    /// Asks and saves. Nil if the chat already has a name or a request is in flight.
     static func make(for sessionId: String, topic: String) async -> Named? {
         guard names[sessionId] == nil, !asking.contains(sessionId) else { return nil }
         asking.insert(sessionId)
         defer { asking.remove(sessionId) }
-        guard let raw = await OneShot.ask(system: system, input: "Chat: \(topic.prefix(1200))"),
-              let n = parse(raw) else { return nil }
-        names[sessionId] = n.name
-        save()
+        guard let n = await ask(topic: topic) else { return nil }
+        store(n.name, for: sessionId)
         return n
     }
 

@@ -112,16 +112,25 @@ private struct ScrollOverflow: Equatable { var above = false, below = false }
 /// A nil `fade` draws no fades.
 struct FadingScrollView<Content: View>: View {
     var fade: Color?
+    /// Called when the content grows while scrolled to the bottom, so the caller
+    /// can keep the newest rows in view (rows can finish sizing after a scroll).
+    var onGrowAtBottom: (() -> Void)? = nil
     @ViewBuilder var content: Content
     @State private var height: CGFloat = 0
     @State private var more = ScrollOverflow()
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         ScrollView {
-            content.onGeometryChange(for: ScrollOverflow.self) { [height] in
-                let f = $0.frame(in: .named(fadingScrollSpace))
-                return ScrollOverflow(above: f.minY < -1, below: f.maxY > height + 1)
-            } action: { more = $0 }
+            content.onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(fadingScrollSpace))
+            } action: { f in
+                let wasAtBottom = !more.below
+                let grew = f.height > contentHeight + 0.5
+                contentHeight = f.height
+                more = ScrollOverflow(above: f.minY < -1, below: f.maxY > height + 1)
+                if grew && wasAtBottom { onGrowAtBottom?() }
+            }
         }
         .coordinateSpace(.named(fadingScrollSpace))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }

@@ -148,7 +148,7 @@ import Testing
         Classic.shared.on = look == .classic
         NSApp.appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
         defer { Classic.shared.on = false; NSApp.appearance = nil }
-        let host = NSHostingView(rootView: view)
+        let host = NSHostingView(rootView: view.environment(\.wallpaperMotion, false))
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

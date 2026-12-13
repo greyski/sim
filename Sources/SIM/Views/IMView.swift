@@ -15,7 +15,7 @@ struct IMView: View {
                 let icon = BuddyIcons.icon(for: chat.sessionId)
                 IconColumn(icon: icon, motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue,
                            help: "Click to change \(chat.screenName)'s icon, color and background.",
-                           sessionId: chat.sessionId, chat: chat)
+                           sessionId: chat.sessionId, chat: chat, turn: chat)
                     .padding([.leading, .top], classic ? 0 : 6)
                 TranscriptView(chat: chat)
                     .background(classic ? Classic.white : .clear)
@@ -26,7 +26,7 @@ struct IMView: View {
                 let me = BuddyIconBook.shared
                 IconColumn(icon: me.mine, motif: me.wallMotif, hue: WallColors.hue(me.wallColor),
                            help: "Your buddy icon. Change it in My Profile.",
-                           tap: { AppState.shared.openProfile?() })
+                           tap: { AppState.shared.openProfile?() }, turn: chat, mine: true)
                 ComposerView(chat: chat)
             }
             .fixedSize(horizontal: false, vertical: true)

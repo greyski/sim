@@ -122,7 +122,8 @@ struct ChatScreen: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background {
-            Wallpaper(motif: link.profile.wallMotif, hue: WallColors.hue(link.profile.wallColor))
+            // Drifts while it's your turn.
+            Wallpaper(motif: link.profile.wallMotif, hue: WallColors.hue(link.profile.wallColor), moving: !busy)
                 .opacity(0.9)
                 .ignoresSafeArea(edges: .bottom)
         }

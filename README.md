@@ -90,4 +90,4 @@ as its session name.
 
 ## Credits
 
-Buddy icons are from [Blobmoji](https://github.com/C1710/blobmoji), based on Noto Emoji, used under the Apache License 2.0 (see `assets/buddy-icons/LICENSE`).
+Buddy icons are from [Blobmoji](https://github.com/C1710/blobmoji), based on Noto Emoji, used under the Apache License 2.0 (see `assets/buddy-icons/LICENSE` and `NOTICE`; SIM resizes them to 96×96).

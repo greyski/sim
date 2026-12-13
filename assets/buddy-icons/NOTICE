@@ -1,0 +1,8 @@
+Buddy icons
+
+These images come from Blobmoji (https://github.com/C1710/blobmoji), which is
+based on Noto Emoji. They are used under the Apache License 2.0; see LICENSE
+in this folder.
+
+Changes made for SIM: the images were resized to 96x96 pixels. catalog.tsv and
+keywords.tsv are SIM's own lists of names, groups and search words for them.

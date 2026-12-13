@@ -54,6 +54,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>6</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>SIM shares your chats with your paired iPhone over your Wi-Fi.</string>
+  <key>NSBonjourServices</key><array><string>_sim._tcp</string></array>
 </dict></plist>
 PLIST
 codesign --force --sign - "$APP"

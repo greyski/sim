@@ -3,11 +3,14 @@ import SwiftUI
 @main
 struct SIMPhoneApp: App {
     private var link = PhoneLink.shared
+    @Environment(\.scenePhase) private var phase
 
     init() {
-        // `-signedOn YES` or `-open <chat>` at launch skip Sign On (for screenshots).
+        // With `-demo YES`, `-signedOn YES` or `-open <chat>` skip Sign On (for screenshots).
         let d = UserDefaults.standard
-        if d.bool(forKey: "signedOn") || d.string(forKey: "open") != nil { PhoneLink.shared.signOn(as: d.string(forKey: "screenName") ?? "Me") }
+        if d.bool(forKey: "demo"), d.bool(forKey: "signedOn") || d.string(forKey: "open") != nil {
+            PhoneLink.shared.signOn()
+        }
     }
 
     var body: some Scene {
@@ -23,6 +26,8 @@ struct SIMPhoneApp: App {
             }
             .animation(.easeInOut(duration: 0.25), value: link.signedOn)
             .tint(Art.coral)
+            .onOpenURL { _ = link.pair(with: $0) }
+            .onChange(of: phase) { if phase == .active { link.resume() } }
         }
     }
 }

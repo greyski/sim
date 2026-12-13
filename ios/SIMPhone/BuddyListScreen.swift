@@ -27,6 +27,16 @@ struct BuddyListScreen: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .safeAreaInset(edge: .top) {
+                if let p = link.problem {
+                    Label(p, systemImage: "wifi.exclamationmark")
+                        .font(.footnote)
+                        .padding(10)
+                        .frame(maxWidth: .infinity)
+                        .background(.yellow.opacity(0.25))
+                        .onTapGesture { link.resume() }
+                }
+            }
             .navigationTitle(link.profile.name)
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { ChatScreen(chat: $0) }

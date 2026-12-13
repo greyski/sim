@@ -33,6 +33,7 @@ struct ChatScreen: View {
             }
         }
         .onAppear { link.open(chat) }
+        .onDisappear { link.close(chat) }
     }
 
     private var transcript: some View {

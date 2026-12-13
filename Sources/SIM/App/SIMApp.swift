@@ -29,6 +29,11 @@ struct SIMApp: App {
             ProfileView()
         }
         .windowResizability(.contentSize)
+
+        Window("Pair iPhone", id: "pair") {
+            PairPhoneView()
+        }
+        .windowResizability(.contentSize)
     }
 }
 
@@ -62,6 +67,7 @@ struct SIMCommands: Commands {
             Button("Buddy List") { openWindow(id: "buddies") }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
             Button("Sign On…") { openWindow(id: "signon") }
+            Button("Pair iPhone…") { openWindow(id: "pair") }
         }
     }
 }
@@ -80,8 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.start()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
-        Task { @MainActor in Auth.shared.check()
-        SpinnerVerbs.loadInBackground() }
+        Task { @MainActor in
+            Auth.shared.check()
+            SpinnerVerbs.loadInBackground()
+            PhoneBridge.shared.start()
+        }
     }
     /// Quitting stops every chat, so confirm while any is working.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

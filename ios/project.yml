@@ -12,6 +12,14 @@ targets:
     platform: iOS
     sources:
       - SIMPhone
+    info:
+      path: SIMPhone/Info.plist
+      properties:
+        NSLocalNetworkUsageDescription: SIM connects to SIM on your Mac over your Wi-Fi.
+        NSBonjourServices: [_sim._tcp]
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.greyski.sim.pair
+            CFBundleURLSchemes: [sim-pair]
     dependencies:
       - package: SIM
         product: SIMCore

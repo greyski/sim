@@ -226,6 +226,7 @@ struct BuddyListView: View {
             Menu {
                 Button("My Profile…") { openWindow(id: "profile") }
                 Button("Connections…") { openWindow(id: "connections") }
+                Button("Pair iPhone…") { openWindow(id: "pair") }
                 Button("Check for Updates…") { ui.checkForUpdates() }
                 Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },
                                                             set: { skipDeleteConfirm = !$0 }))

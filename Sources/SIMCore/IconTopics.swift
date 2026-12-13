@@ -12,11 +12,6 @@ public enum IconTopics {
         return (close.first { !avoiding.contains($0.id) } ?? best).id
     }
 
-    /// Scored icons, best first; for tests and tuning.
-    public static func ranked(for text: String) -> [(id: String, score: Double)] {
-        table.rank(tokens(text)).map { ($0.id, $0.score) }
-    }
-
     /// One rare exact keyword scores about 7; a word shared by dozens of icons about 3.
     static let minScore = 2.5
     static let nearTie = 0.9

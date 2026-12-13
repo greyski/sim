@@ -25,18 +25,26 @@ struct SignOnScreen: View {
                 }
             }
             .frame(height: 80)
+            .animation(.smooth(duration: 0.25), value: link.connecting)
+            .animation(.smooth(duration: 0.25), value: link.problem)
             Spacer()
-            if link.demo {
-                signOn
-            } else if let mac = link.macName {
-                HStack(spacing: 56) {
-                    ArtButton(art: "computer", title: "Unpair") { confirmUnpair = true }
-                        .unpairDialog(from: mac, isPresented: $confirmUnpair, confirm: "Unpair")
+            // Crossfades, so the buttons ease in and out as the pairing changes.
+            ZStack {
+                if link.demo {
                     signOn
+                } else if let mac = link.macName {
+                    HStack(spacing: 56) {
+                        ArtButton(art: "computer", title: "Unpair") { confirmUnpair = true }
+                            .unpairDialog(from: mac, isPresented: $confirmUnpair, confirm: "Unpair")
+                        signOn
+                    }
+                    .transition(Self.swap)
+                } else {
+                    ArtButton(art: "pair", title: "Pair") { scanning = true }
+                        .transition(Self.swap)
                 }
-            } else {
-                ArtButton(art: "pair", title: "Pair") { scanning = true }
             }
+            .animation(.smooth(duration: 0.35), value: link.macName)
             Spacer().frame(height: 40)
         }
         .frame(maxWidth: .infinity)
@@ -48,6 +56,8 @@ struct SignOnScreen: View {
             }
         }
     }
+
+    private static let swap = AnyTransition.opacity.combined(with: .scale(scale: 0.85))
 
     private var signOn: some View {
         ArtButton(art: "signon", title: "Sign On", action: link.signOn)

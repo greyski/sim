@@ -327,13 +327,12 @@ private struct BuddyRow: View {
             IMWindows.show(IMRef(key: b.id))
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: p.busy ? "ellipsis.bubble.fill" : (p.elsewhere ? "terminal.fill" : "person.fill"))
+                let lit = Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent)
+                Image(systemName: "person.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(p.isOn || p.busy
-                                     ? (Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent))
-                                     : Color.gray.opacity(0.5))
+                    .foregroundStyle(p.isOn || p.busy ? lit : Color.gray.opacity(0.5))
                     .frame(width: 14)
-                Text(ScreenNameBook.shared.names[b.id] ?? b.title)
+                MarqueeText(text: ScreenNameBook.shared.names[b.id] ?? b.title, color: lit, active: p.busy)
                     .font(.system(size: 13, weight: p.isOn ? .semibold : .regular))
                     .foregroundStyle(p.isOn ? Color.primary : Color.secondary)
                     .lineLimit(1)

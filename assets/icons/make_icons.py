@@ -134,9 +134,9 @@ icons["setup"] = svg(wrench(hand[0] + 70, hand[1] - 190, 35, 330) + c)
 # Attach: critter hugging a big paperclip.
 c, hand = critter(40, 520, 1.15, lean=6, arm_angle=-50)
 icons["attach"] = svg(paperclip(hand[0] + 120, hand[1] - 250, 25, 300) + c)
-# Send: critter dashing with an envelope held out front, speed lines behind.
-c, hand = critter(230, 500, 1.1, lean=14, arm_angle=-30)
-icons["send"] = svg(speed_lines(20, 560) + c + envelope(hand[0] + 90, hand[1] - 120, 300, 200, -12))
+# Send: critter holding an envelope up and out front.
+c, hand = critter(40, 520, 1.15, lean=6, arm_angle=-50)
+icons["send"] = svg(c + envelope(hand[0] + 90, hand[1] - 140, 300, 200, -14))
 
 # Stop: critter planted, holding up a stop sign.
 c, hand = critter(40, 560, 1.15, lean=-4, arm_angle=-75,

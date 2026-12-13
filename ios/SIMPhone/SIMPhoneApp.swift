@@ -6,9 +6,14 @@ struct SIMPhoneApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
-        // With `-demo YES`, `-signedOn YES` or `-open <chat>` skip Sign On (for screenshots).
+        // `-signedOn YES` or `-open <chat>` skip Sign On (for screenshots).
         let d = UserDefaults.standard
-        if d.bool(forKey: "demo"), d.bool(forKey: "signedOn") || d.string(forKey: "open") != nil {
+        #if DEBUG
+        // `-pair <link>` pairs at launch, for testing in the simulator.
+        if let s = d.string(forKey: "pair"), let url = URL(string: s) { _ = PhoneLink.shared.pair(with: url) }
+        #endif
+        if d.string(forKey: "pair") == nil, d.bool(forKey: "signedOn") || d.string(forKey: "open") != nil,
+           d.bool(forKey: "demo") || PhoneLink.shared.pairing != nil {
             PhoneLink.shared.signOn()
         }
     }

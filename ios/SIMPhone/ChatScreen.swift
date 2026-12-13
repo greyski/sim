@@ -7,6 +7,7 @@ struct ChatScreen: View {
     private var link = PhoneLink.shared
     @State private var draft = ""
     @FocusState private var typing: Bool
+    @State private var shown = ChatScreen.page
 
     init(chat: String) { self.chat = chat }
 
@@ -43,11 +44,22 @@ struct ChatScreen: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { proxy in
+        // Steps show in the status bubble, not here.
+        let all = (link.lines[chat] ?? []).filter { $0.kind != .step }
+        let start = max(0, all.count - shown)
+        return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    // Steps show in the status bubble, not here.
-                    ForEach((link.lines[chat] ?? []).filter { $0.kind != .step }) { line in
+                VStack(alignment: .leading, spacing: 10) {
+                    if start > 0 {
+                        Button("Show earlier messages (\(start))") {
+                            let anchor = all[start].id
+                            shown += ChatScreen.page
+                            Task { @MainActor in proxy.scrollTo(anchor, anchor: .top) }
+                        }
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity)
+                    }
+                    ForEach(all[start...]) { line in
                         LineView(line: line, me: link.profile.name, buddy: buddy?.screenName ?? "", tint: tint)
                     }
                     if let s = status, s.busy {
@@ -61,11 +73,14 @@ struct ChatScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
-            .onChange(of: link.lines[chat]?.count) { scrollToEnd(proxy) }
+            .onChange(of: all.count) { scrollToEnd(proxy) }
             .onChange(of: status?.busy) { scrollToEnd(proxy) }
             .onChange(of: typing) { if typing { scrollToEnd(proxy) } }
         }
     }
+
+    /// Messages shown at first, and added per "Show earlier".
+    static let page = 80
 
     private func scrollToEnd(_ proxy: ScrollViewProxy) {
         Task { @MainActor in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) } }

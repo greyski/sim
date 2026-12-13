@@ -204,7 +204,8 @@ enum PairingStore {
         var q = query
         q[kSecValueData as String] = d
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
+        let status = SecItemAdd(q as CFDictionary, nil)
+        if status != errSecSuccess { print("pairing: keychain save failed (\(status))") }
     }
 }
 

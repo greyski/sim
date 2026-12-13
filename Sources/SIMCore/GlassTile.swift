@@ -2,13 +2,14 @@ import SwiftUI
 
 public extension View {
     /// A frosted rounded tile behind the view: Liquid Glass where the OS has it,
-    /// a blur material before that.
-    @ViewBuilder func glassTile(radius: CGFloat) -> some View {
+    /// a blur material before that. `clear` is the see-through variant, meant for
+    /// bold content over a busy background.
+    @ViewBuilder func glassTile(radius: CGFloat, clear: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if #available(macOS 26, iOS 26, *) {
-            glassEffect(.regular, in: shape)
+            glassEffect(clear ? .clear : .regular, in: shape)
         } else {
-            background(.ultraThinMaterial, in: shape)
+            background(clear ? .ultraThinMaterial : .thinMaterial, in: shape)
         }
     }
 }

@@ -117,7 +117,7 @@ private struct IconTile: ViewModifier {
         if Classic.shared.on {
             content.classicBox()
         } else {
-            content.glassTile(radius: 10)
+            content.glassTile(radius: 10, clear: true)
         }
     }
 }

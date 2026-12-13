@@ -71,6 +71,10 @@ struct ChatScreen: View {
                 }
                 .padding(16)
             }
+            .overlay {
+                // History hasn't arrived from the Mac yet.
+                if link.lines[chat] == nil { ProgressView().controlSize(.large) }
+            }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onChange(of: all.count) { scrollToEnd(proxy) }

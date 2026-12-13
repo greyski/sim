@@ -4,6 +4,8 @@ import Testing
 @testable import SIM
 
 @Suite struct PairingTests {
+    init() { Sandbox.prepare() }
+
     @Test func linkRoundTrips() {
         let p = Pairing.fresh(service: "Studio Mac")
         #expect(p.key.count == 32)
@@ -22,6 +24,8 @@ import Testing
 }
 
 @Suite struct WireTests {
+    init() { Sandbox.prepare() }
+
     @Test func updatesRoundTrip() throws {
         let u = Wire.Update.tail(chat: "c", from: 2, lines: [Wire.Line(id: "1", kind: .step, text: "Reading")])
         let back = try JSONDecoder().decode(Wire.Update.self, from: JSONEncoder().encode(u))
@@ -39,6 +43,8 @@ import Testing
 
 /// A real TLS connection over loopback with the shared key, and one without it.
 @Suite(.serialized) @MainActor struct ChannelTests {
+    init() { Sandbox.prepare() }
+
     @Test func pairedPeersExchangeMessages() async throws {
         let p = Pairing.fresh(service: "test")
         let got = try await echo(server: p, client: p)

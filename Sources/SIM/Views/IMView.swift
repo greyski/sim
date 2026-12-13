@@ -123,9 +123,6 @@ private struct TranscriptView: View {
             FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body,
                              onGrowAtBottom: { TranscriptView.scrollToEnd(proxy) }) {
                 VStack(alignment: .leading, spacing: 8) {
-                    if chat.loading {
-                        Text("Loading history…").font(.callout).foregroundStyle(.secondary)
-                    }
                     if start > 0 {
                         Button("Show earlier messages (\(start))") {
                             let anchor = all[start].id
@@ -150,6 +147,9 @@ private struct TranscriptView: View {
                 .padding([.horizontal, .top], 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.openURL, OpenURLAction { LinkOpener.open($0) })
+            }
+            .overlay {
+                if chat.loading { ProgressView().controlSize(.regular) }
             }
             .onAppear { TranscriptView.scrollToEnd(proxy) }
             .onChange(of: chat.lines.count) { TranscriptView.scrollToEnd(proxy) }

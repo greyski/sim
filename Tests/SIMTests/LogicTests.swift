@@ -50,6 +50,8 @@ import Testing
 }
 
 @Suite struct ChoicesTests {
+    init() { Sandbox.prepare() }
+
     @Test func splitsTrailingBlock() throws {
         let text = "Pick one.\n\n```choices\nWhich color?\n- Red (Recommended)\n- Blue\n```"
         let (body, c) = Choices.split(text)
@@ -78,6 +80,8 @@ import Testing
 
 /// Replays stream-json events through `AgentLink` to check helper tracking.
 @Suite @MainActor struct HelperTrackingTests {
+    init() { Sandbox.prepare() }
+
     private func replay(_ lines: [String]) -> [[String]] {
         var seen: [[String]] = []
         let link = AgentLink { if case .backgroundTasks(let agents, _) = $0 { seen.append(agents) } }
@@ -119,6 +123,8 @@ import Testing
 }
 
 @Suite struct SessionTitleTests {
+    init() { Sandbox.prepare() }
+
     private func header(_ records: [String]) throws -> Buddy {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -148,6 +154,8 @@ import Testing
 }
 
 @Suite struct ConnectionTests {
+    init() { Sandbox.prepare() }
+
     @Test func decodesStatusReply() throws {
         let json = Data(#"{"mcpServers":[{"name":"claude-in-chrome","status":"failed","error":"Extension not reachable","scope":"dynamic"},{"name":"docs","status":"connected","config":{"type":"x"}}]}"#.utf8)
         let list = try #require(MCPServer.list(from: json))
@@ -165,6 +173,8 @@ import Testing
 }
 
 @Suite struct TableTests {
+    init() { Sandbox.prepare() }
+
     private func cells(_ text: String) -> [TableCell: String] {
         let a = ChatLine.markdown(text)
         var out: [TableCell: String] = [:]
@@ -187,6 +197,8 @@ import Testing
 
 /// A message's text view drops its selection when focus moves elsewhere.
 @Suite @MainActor struct MessageSelectionTests {
+    init() { Sandbox.prepare() }
+
     @Test func selectionClearsWhenFocusMoves() {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 200),
@@ -212,6 +224,8 @@ import Testing
 
 /// Replayed user messages: our own are dropped, one typed on the phone becomes `remoteMessage`.
 @Suite @MainActor struct RemoteMessageTests {
+    init() { Sandbox.prepare() }
+
     @Test func dropsOwnEchoesAndPassesPhoneMessages() {
         var seen: [String] = []
         let link = AgentLink { if case .remoteMessage(let t) = $0 { seen.append(t) } }
@@ -229,6 +243,8 @@ import Testing
 
 /// The catch-up message a merge sends, and the short line shown for it.
 @Suite struct MergeTests {
+    init() { Sandbox.prepare() }
+
     @Test func catchUpReadsBackAsShortLine() {
         let d = Date(timeIntervalSince1970: 1_796_000_000)
         let text = Merger.catchUp([("Truck trade-in", d, "- **Decided** keep the XLT"),
@@ -277,6 +293,8 @@ import Testing
 
 /// Sign-in status still parses when a shell profile prints around the JSON.
 @Suite struct AuthStatusTests {
+    init() { Sandbox.prepare() }
+
     @Test func skipsShellNoise() {
         let out = "Welcome back!\n{\n  \"loggedIn\": true,\n  \"email\": \"me@example.com\"\n}\n"
         #expect(Auth.jsonObject(in: out)?["loggedIn"] as? Bool == true)
@@ -287,6 +305,8 @@ import Testing
 /// Talks to the real CLI. Opt in with `SIM_LIVE=1 swift test --filter LiveCLITests`.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["SIM_LIVE"] == "1")) @MainActor
 struct LiveCLITests {
+    init() { Sandbox.prepare() }
+
     @Test func oneOffCallReturns() async {
         let r = await AgentCLI.run("--version", timeout: 30)
         #expect(r.status == 0)
@@ -350,6 +370,8 @@ struct LiveCLITests {
 
 /// Version comparison and the bundle swap behind in-app updates.
 @Suite struct UpdaterTests {
+    init() { Sandbox.prepare() }
+
     @Test func comparesVersionsNumerically() {
         #expect(Updater.isNewer("0.3.2", than: "0.3.1"))
         #expect(Updater.isNewer("0.10.0", than: "0.9.9"))
@@ -380,6 +402,8 @@ struct LiveCLITests {
 
 /// Work steps show while a reply is on its way, then give way to it.
 @Suite struct StepLineTests {
+    init() { Sandbox.prepare() }
+
     private func assistant(_ blocks: String) -> String {
         #"{"type":"assistant","message":{"role":"assistant","content":["# + blocks + "]}}"
     }
@@ -420,6 +444,8 @@ struct LiveCLITests {
 
 /// Replies arrive as one message per paragraph, like separate IMs.
 @Suite struct ParagraphTests {
+    init() { Sandbox.prepare() }
+
     @Test func blankLinesSplitMessages() {
         #expect(Transcript.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
     }
@@ -439,6 +465,8 @@ struct LiveCLITests {
 }
 
 @Suite @MainActor struct BuddyIconTests {
+    init() { Sandbox.prepare() }
+
     @Test func catalogShipsWithImages() {
         #expect(BuddyIcons.entries.count > 1300)
         #expect(BuddyIcons.groups.count == 8)
@@ -501,6 +529,8 @@ struct LiveCLITests {
 
 /// A wallpaper eases up to speed and back down to a full stop, never jumping.
 @Suite struct WallpaperDriftTests {
+    init() { Sandbox.prepare() }
+
     private func run(_ d: inout WallpaperDrift, seconds: Double, moving: Bool, record: (Double) -> Void = { _ in }) {
         for _ in 0..<Int(seconds * 60) {
             d.advance(by: 1.0 / 60, moving: moving)
@@ -592,6 +622,8 @@ struct LiveCLITests {
 
 /// Reply messages that arrive together show one at a time.
 @Suite @MainActor struct PacingTests {
+    init() { Sandbox.prepare() }
+
     private func chat(pace: Double) -> Chat {
         let c = Chat.fixture(IMRef(key: "new:98:pacing-\(UUID().uuidString)"), lines: [], screenName: "Pacer")
         c.pace = pace

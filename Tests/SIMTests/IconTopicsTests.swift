@@ -5,6 +5,8 @@ import Testing
 
 /// Picking a buddy icon from a chat's title and screen name.
 @Suite struct IconTopicsTests {
+    init() { Sandbox.prepare() }
+
     @Test(arguments: [
         ("Ford F150 work, Gmail drafts TruckHaggler99", ["pickup_truck"]),
         ("TruckHaggler99", ["pickup_truck", "delivery_truck"]),
@@ -74,6 +76,8 @@ import Testing
 
 /// The emoji that comes back with a screen name, and turning it into an icon.
 @Suite struct EmojiIconTests {
+    init() { Sandbox.prepare() }
+
     @Test func everyIconMapsBackFromItsEmoji() {
         let byCode = Dictionary(IconCatalog.entries.map { ($0.codepoints, $0.id) }, uniquingKeysWith: { a, _ in a })
         #expect(IconCatalog.entries.allSatisfy { !$0.codepoints.isEmpty })

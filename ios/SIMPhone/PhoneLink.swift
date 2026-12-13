@@ -212,7 +212,7 @@ final class PhoneLink {
 
     // MARK: Connection
 
-    /// Tries for about a minute before giving up: the local network first, then
+    /// Tries for 20 seconds before giving up: the local network first, then
     /// the relay too if that's slow. The first local try can fail while iOS asks
     /// for local network access, so later tries pick up the answer.
     private func connect() {
@@ -226,9 +226,9 @@ final class PhoneLink {
         }
         timeout?.cancel()
         timeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.sleep(for: .seconds(20))
             guard let self, !Task.isCancelled, self.connecting else { return }
-            self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open.")
+            self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open, or pair again.")
         }
     }
 

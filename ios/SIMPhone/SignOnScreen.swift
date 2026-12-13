@@ -15,11 +15,18 @@ struct SignOnScreen: View {
                 Text("SIM").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Art.coral)
                 Text("Slop Instant Messenger").font(.subheadline).foregroundStyle(.secondary)
             }
-            Spacer()
-            if let p = link.problem {
-                Text(p).font(.callout).foregroundStyle(.red)
-                    .multilineTextAlignment(.center).padding(.horizontal, 28).padding(.bottom, 16)
+            // Same height either way, so the logo never moves.
+            ZStack {
+                if link.connecting {
+                    ProgressView().controlSize(.large)
+                } else if let p = link.problem {
+                    Text(p).font(.callout).foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                }
             }
+            .frame(height: 80)
+            Spacer()
             if link.demo {
                 signOn
             } else if let mac = link.macName {
@@ -49,9 +56,6 @@ struct SignOnScreen: View {
     private var signOn: some View {
         ArtButton(art: "signon", title: "Sign On", action: link.signOn)
             .disabled(link.connecting)
-            .overlay(alignment: .trailing) {
-                if link.connecting { ProgressView().offset(x: 36) }
-            }
     }
 
     private var unpaired: some View {

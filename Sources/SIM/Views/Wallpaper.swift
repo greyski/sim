@@ -22,9 +22,12 @@ struct IconColumn: View {
         ZStack(alignment: .top) {
             TurnWallpaper(motif: motif, hue: hue, turn: turn, mine: mine)
             VStack(spacing: 0) {
-                BuddyIconView(id: icon, help: help, sessionId: sessionId, tap: tap).padding(6)
+                BuddyIconView(id: icon, help: help, sessionId: sessionId, tap: tap, chat: chat).padding(6)
                 if let chat { DoingBubble(chat: chat) }
             }
+        }
+        .overlay(alignment: .bottom) {
+            if let chat { ModelTag(chat: chat).padding(.bottom, 6) }
         }
         .frame(width: IconColumn.width)
         .frame(maxHeight: .infinity)
@@ -85,6 +88,39 @@ private struct DoingBubble: View {
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: chat.doing)
+    }
+}
+
+/// The model this chat runs, pinned under the wallpaper; click to change it.
+private struct ModelTag: View {
+    let chat: Chat
+
+    var body: some View {
+        let classic = Classic.shared.on
+        if let label = chat.modelLabel {
+            Menu {
+                ModelPicker(chat: chat).pickerStyle(.inline)
+            } label: {
+                Text(label)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Theme.tile.opacity(classic ? 1 : 0.9),
+                                in: RoundedRectangle(cornerRadius: classic ? 0 : 8))
+                    .overlay {
+                        if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
+                    }
+                    .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .handCursor()
+            .help("The model \(chat.screenName) is using. Click to change it.")
+        }
     }
 }
 

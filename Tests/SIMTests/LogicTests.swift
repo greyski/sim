@@ -309,7 +309,7 @@ struct LiveCLITests {
         var reply: String?, sessionId: String?
         let link = AgentLink {
             if case .finished(_, let text) = $0 { reply = text }
-            if case .started(let sid) = $0 { sessionId = sid }
+            if case .started(let sid, _) = $0 { sessionId = sid }
         }
         try link.start(cwd: FileManager.default.temporaryDirectory, resume: nil)
         link.send("Reply with just the word: pong")
@@ -542,5 +542,50 @@ struct LiveCLITests {
         var d = WallpaperDrift(throttle: 1)
         d.advance(by: 60, moving: true)
         #expect(d.offset <= WallpaperDrift.speed * 0.1 + 1e-9)
+    }
+}
+
+@Suite @MainActor struct ModelTests {
+    init() { Sandbox.prepare() }
+
+    @Test func overrideWinsOverDefault() {
+        #expect(Models.resolve(override: "haiku", fallback: "opus") == "haiku")
+        #expect(Models.resolve(override: nil, fallback: "opus") == "opus")
+        #expect(Models.resolve(override: nil, fallback: "") == nil)
+        #expect(Models.resolve(override: nil, fallback: nil) == nil)
+    }
+
+    @Test func argsOmitTheFlagForTheDefault() {
+        #expect(Models.args("sonnet") == ["--model", "sonnet"])
+        #expect(Models.args(Models.resolve(override: nil, fallback: "")) == [])
+    }
+
+    @Test(arguments: [("claude-opus-5-5", "Opus 5.5"), ("claude-fable-5-2", "Fable 5.2"),
+                      ("claude-haiku-5-5-20261001", "Haiku 5.5"), ("claude-sonnet-5-5[1m]", "Sonnet 5.5"),
+                      ("claude-opus-5", "Opus 5"), ("opus", "Opus"), ("1234", "1234")])
+    func labelsFromIds(_ id: String, _ label: String) { #expect(Models.label(id: id) == label) }
+
+    @Test func overridePersistsBySessionId() throws {
+        let id = Sandbox.buddies[3].id
+        Models.keep("haiku", for: id)
+        #expect(Models.override(for: id) == "haiku")
+        #expect(Models.resolved(for: id) == "haiku")
+        #expect(Models.override(for: Sandbox.buddies[4].id) == nil)
+        let file = Paths.appSupport.appendingPathComponent("models.json")
+        let saved = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
+        #expect(saved[id] == "haiku")
+        #expect(Chat(ref: IMRef(key: id)).modelOverride == "haiku")
+        Models.keep(nil, for: id)
+        #expect(Models.override(for: id) == nil)
+    }
+
+    @Test func newChatUsesTheDefaultUntilPicked() {
+        let chat = Chat(ref: IMRef(key: "new:98:model-test"))
+        #expect(chat.modelOverride == nil)
+        #expect(chat.model == Models.fallback)
+        chat.setModel("sonnet")
+        #expect(chat.model == "sonnet")
+        #expect(chat.modelLabel == "Sonnet")
+        #expect(chat.lines.last?.text == "Now using Sonnet.")
     }
 }

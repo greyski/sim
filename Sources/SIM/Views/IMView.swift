@@ -14,7 +14,7 @@ struct IMView: View {
             HStack(alignment: .top, spacing: 6) {
                 let icon = BuddyIcons.icon(for: chat.sessionId)
                 IconColumn(icon: icon, motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue,
-                           help: "Click to change \(chat.screenName)'s icon, color and background.",
+                           help: "Click to change \(chat.screenName)'s model, icon, color and background.",
                            sessionId: chat.sessionId, chat: chat, turn: chat)
                     .padding([.leading, .top], classic ? 0 : 6)
                 TranscriptView(chat: chat)

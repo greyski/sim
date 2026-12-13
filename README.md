@@ -34,6 +34,10 @@ conversation opens in its own **IM window**.
   claude.ai connectors. Turn one off or on for all chats, reconnect one that
   dropped, sign in, or add and remove servers. Chats start with Claude in
   Chrome turned on.
+- **Models.** SIM > Model picks the model new chats use (Default leaves
+  Claude Code's own choice). Click a buddy's icon, or the model label under
+  it, to give that chat its own; a running chat switches without losing the
+  conversation.
 - **Classic Mode** (View > Classic Mode, Shift-Cmd-K) switches to a
   turn-of-the-millennium look with a formatting toolbar.
 - **Sign On.** If Claude Code isn't signed in, SIM shows a Sign On window

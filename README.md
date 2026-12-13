@@ -29,7 +29,7 @@ conversation opens in its own **IM window**.
 - **Buddies can talk to each other.** Each chat's session is named after its
   screen name, so you can tell one buddy to send something to another by
   name ("hand this bug to ChatWizard_Ghost") while both chats are open.
-- **Connections** (Setup > Connections…, or send `/mcp` in a chat) shows the
+- **Connections** (the Connect button, or send `/mcp` in a chat) shows the
   MCP connections every chat shares, such as Claude in Chrome and your
   claude.ai connectors. Turn one off or on for all chats, reconnect one that
   dropped, sign in, or add and remove servers. Chats start with Claude in

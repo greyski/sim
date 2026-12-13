@@ -117,12 +117,15 @@ def door(x, y, w, h):
 
 
 def merge_badge(cx, cy, r):
-    """Mint badge with two lines joining into one, pointing up."""
-    w = r * 0.18
-    d = (f"M {cx-r*0.45},{cy+r*0.5} L {cx},{cy+r*0.02} M {cx+r*0.45},{cy+r*0.5} L {cx},{cy+r*0.02} "
-         f"M {cx},{cy+r*0.02} L {cx},{cy-r*0.5} M {cx-r*0.28},{cy-r*0.26} L {cx},{cy-r*0.55} L {cx+r*0.28},{cy-r*0.26}")
+    """Mint badge with two lines joining into one upward arrow."""
+    w = r * 0.2
+    j = cy + r * 0.24                                   # where the two lines meet
+    d = (f"M {cx-r*0.38},{cy+r*0.6} L {cx},{j} L {cx+r*0.38},{cy+r*0.6} "
+         f"M {cx},{j} L {cx},{cy-r*0.25}")
+    head = f"M {cx-r*0.3},{cy-r*0.2} L {cx},{cy-r*0.62} L {cx+r*0.3},{cy-r*0.2} Z"
     return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{MINT}"/>'
-            f'<path d="{d}" fill="none" stroke="{WHITE}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>')
+            f'<path d="{d}" fill="none" stroke="{WHITE}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<path d="{head}" fill="{WHITE}" stroke="{WHITE}" stroke-width="{r*0.08}" stroke-linejoin="round"/>')
 
 
 def id_card(cx, cy, w, h, ang):
@@ -148,16 +151,24 @@ def phone(cx, cy, w, h, ang):
 
 
 def refresh_badge(cx, cy, r):
-    """Mint badge with a circular arrow."""
-    a0, a1 = math.radians(-60), math.radians(220)
-    rr = r * 0.5
-    x0, y0 = cx + rr * math.cos(a0), cy + rr * math.sin(a0)
-    x1, y1 = cx + rr * math.cos(a1), cy + rr * math.sin(a1)
-    head = f"M {x0-r*0.26},{y0-r*0.06} L {x0+r*0.02},{y0+r*0.02} L {x0+r*0.04},{y0-r*0.3}"
+    """Mint badge with a clockwise circular arrow and a solid head."""
+    rr, w = r * 0.5, r * 0.2
+    a0, a1 = math.radians(-50), math.radians(200)    # arc runs clockwise from a0 to a1
+    pt = lambda a, k=rr: (cx + k * math.cos(a), cy + k * math.sin(a))
+    x0, y0 = pt(a0)
+    x1, y1 = pt(a1)
+    tx, ty = -math.sin(a1), math.cos(a1)               # direction of travel at the end
+    hl, hw = r * 0.42, r * 0.34
+    bx, by = x1 - tx * hl * 0.25, y1 - ty * hl * 0.25
+    tip = (bx + tx * hl, by + ty * hl)
+    o1, o2 = pt(a1, rr + hw), pt(a1, rr - hw)
+    o1 = (o1[0] - tx * hl * 0.25, o1[1] - ty * hl * 0.25)
+    o2 = (o2[0] - tx * hl * 0.25, o2[1] - ty * hl * 0.25)
+    head = f"M {o1[0]:.1f},{o1[1]:.1f} L {tip[0]:.1f},{tip[1]:.1f} L {o2[0]:.1f},{o2[1]:.1f} Z"
     return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{MINT}"/>'
-            f'<path d="M {x1:.1f},{y1:.1f} A {rr},{rr} 0 1 1 {x0:.1f},{y0:.1f}" fill="none" stroke="{WHITE}" '
-            f'stroke-width="{r*0.18}" stroke-linecap="round"/>'
-            f'<path d="{head}" fill="none" stroke="{WHITE}" stroke-width="{r*0.18}" stroke-linecap="round" stroke-linejoin="round"/>')
+            f'<path d="M {x0:.1f},{y0:.1f} A {rr},{rr} 0 1 1 {x1:.1f},{y1:.1f}" fill="none" stroke="{WHITE}" '
+            f'stroke-width="{w}" stroke-linecap="round"/>'
+            f'<path d="{head}" fill="{WHITE}" stroke="{WHITE}" stroke-width="{r*0.07}" stroke-linejoin="round"/>')
 
 
 def svg(body):
@@ -195,10 +206,10 @@ icons["connect"] = svg(plug(hand[0] + 50, hand[1] - 175, 15, (860, 840)) + c)
 c, _ = critter(60, 480, 1.2, lean=8, arm_angle=-20)
 icons["signon"] = svg(door(600, 200, 250, 540) + c)
 
-# Merge: two critters bumping together under a joining-arrows badge.
-left, _ = critter(-60, 520, 0.95, lean=10, arm_angle=-10)
-right, _ = critter(560, 520, 0.95, lean=-10, color=BODY2, arm_angle=-10, flip=True)
-icons["merge"] = svg(left + right + merge_badge(500, 250, 150))
+# Merge: two critters nose to nose, holding up a badge where two lines become one.
+left, _ = critter(0, 560, 0.9, lean=8, arm_angle=-70)
+right, _ = critter(400, 560, 0.9, lean=-8, color=BODY2, arm_angle=-70, flip=True)
+icons["merge"] = svg(merge_badge(390, 330, 230) + left + right)
 
 # Profile: critter holding up its ID card.
 c, hand = critter(40, 540, 1.1, lean=4, arm_angle=-55)
@@ -208,9 +219,9 @@ icons["profile"] = svg(c + id_card(hand[0] + 110, hand[1] - 150, 360, 250, -10))
 c, hand = critter(40, 540, 1.1, lean=4, arm_angle=-55)
 icons["pair"] = svg(c + phone(hand[0] + 70, hand[1] - 190, 230, 400, 12))
 
-# Update: critter next to a refresh badge.
-c, _ = critter(40, 520, 1.15, lean=6, arm_angle=-30)
-icons["update"] = svg(c + refresh_badge(800, 230, 170))
+# Update: critter holding up a refresh badge.
+c, hand = critter(40, 560, 1.15, lean=4, arm_angle=-55)
+icons["update"] = svg(refresh_badge(hand[0] + 90, hand[1] - 200, 210) + c)
 
 # Sign Off: critter heading out the doorway, the other way.
 c, _ = critter(380, 480, 1.2, lean=-8, arm_angle=-20, flip=True)

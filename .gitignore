@@ -13,3 +13,4 @@ ios/*.xcodeproj/
 *.mobileprovision
 *.keychain-db
 *.env
+.claude/

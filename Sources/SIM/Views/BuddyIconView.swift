@@ -21,7 +21,7 @@ struct BuddyIconView: View {
                 }
             }
             .frame(width: Self.size, height: Self.size)
-            .classicBox(fill: Theme.tile, radius: 10)
+            .modifier(IconTile())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -107,6 +107,17 @@ extension View {
     func handCursor() -> some View {
         onContinuousHover { phase in
             if case .active = phase { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
+    }
+}
+
+/// Classic Mode boxes the icon; the modern looks float it on a glass tile over the wallpaper.
+private struct IconTile: ViewModifier {
+    func body(content: Content) -> some View {
+        if Classic.shared.on {
+            content.classicBox()
+        } else {
+            content.glassTile(radius: 10)
         }
     }
 }

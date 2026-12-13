@@ -17,3 +17,4 @@ ios/*.xcodeproj/
 # Relay worker
 relay/node_modules/
 .wrangler/
+build-sim/

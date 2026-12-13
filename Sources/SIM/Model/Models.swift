@@ -1,20 +1,6 @@
 import Foundation
 import Observation
 
-/// A model family, by the CLI alias that always means its latest version.
-struct AgentModel: Hashable, Identifiable {
-    let alias: String
-    let label: String
-    var id: String { alias }
-
-    static let all = [
-        AgentModel(alias: "fable", label: "Fable"),
-        AgentModel(alias: "opus", label: "Opus"),
-        AgentModel(alias: "sonnet", label: "Sonnet"),
-        AgentModel(alias: "haiku", label: "Haiku"),
-    ]
-}
-
 /// The app-wide default model and each chat's override, by session id.
 /// An empty default means the CLI's own default (no `--model`).
 @MainActor

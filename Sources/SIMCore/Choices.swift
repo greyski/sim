@@ -3,7 +3,7 @@ import Foundation
 /// A multiple-choice question the agent ends a message with, as a fenced
 /// `choices` block (question lines, then `- ` option lines). `systemPrompt`
 /// teaches the agent the format.
-public struct Choices: Equatable, Sendable {
+public struct Choices: Codable, Hashable, Sendable {
     public var question: String
     public var options: [String]
     public var multiple = false

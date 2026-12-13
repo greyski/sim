@@ -199,6 +199,8 @@ final class PhoneBridge {
             Task { await self.chat(chat)?.send(text) }
         case .stop(let chat):
             Chat.live(chat)?.stop()
+        case .setModel, .rename, .move, .acceptSplit:
+            Log.info("phone bridge: \(a) isn't handled yet")
         }
     }
 

@@ -14,9 +14,13 @@ public enum Wire {
         public var busy: Bool
         public var tint: String
         public var icon: String
+        /// The model's label, like "Sonnet 5.5", or nil before the chat has said.
+        public var model: String?
+        /// The chat's own model alias, or nil for the default.
+        public var modelOverride: String?
 
         public init(id: String, screenName: String, title: String, group: String, online: Bool, busy: Bool,
-                    tint: String, icon: String) {
+                    tint: String, icon: String, model: String? = nil, modelOverride: String? = nil) {
             self.id = id
             self.screenName = screenName
             self.title = title
@@ -25,20 +29,30 @@ public enum Wire {
             self.busy = busy
             self.tint = tint
             self.icon = icon
+            self.model = model
+            self.modelOverride = modelOverride
         }
     }
 
-    /// One transcript line.
+    /// One transcript line. Agent text is Markdown with any choices or split block taken out.
     public struct Line: Codable, Hashable, Identifiable, Sendable {
         public enum Kind: String, Codable, Sendable { case me, agent, system, step, error }
         public var id: String
         public var kind: Kind
         public var text: String
+        public var choices: Choices?
+        public var split: SplitOffer?
+        /// The person has answered this line's choices or split offer.
+        public var answered: Bool?
 
-        public init(id: String, kind: Kind, text: String) {
+        public init(id: String, kind: Kind, text: String, choices: Choices? = nil, split: SplitOffer? = nil,
+                    answered: Bool? = nil) {
             self.id = id
             self.kind = kind
             self.text = text
+            self.choices = choices
+            self.split = split
+            self.answered = answered
         }
     }
 
@@ -90,5 +104,11 @@ public enum Wire {
         case close(chat: String)
         case send(chat: String, text: String)
         case stop(chat: String)
+        /// Nil goes back to the default model.
+        case setModel(chat: String, alias: String?)
+        case rename(chat: String, name: String)
+        case move(chat: String, group: String)
+        /// Starts the new chat a line's split offer suggested.
+        case acceptSplit(chat: String, line: String)
     }
 }

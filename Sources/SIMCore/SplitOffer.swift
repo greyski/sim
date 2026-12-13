@@ -3,7 +3,7 @@ import Foundation
 /// The agent's offer to move a separate goal into a new chat, as a fenced
 /// `split` block with a `topic:` line and a `brief:` that may run over
 /// several lines. `Choices.systemPrompt` teaches the agent the format.
-public struct SplitOffer: Equatable, Sendable {
+public struct SplitOffer: Codable, Hashable, Sendable {
     public var topic: String
     /// What the new chat needs to carry on without this one.
     public var brief: String

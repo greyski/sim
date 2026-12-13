@@ -128,7 +128,9 @@ final class PhoneLink {
 
     // MARK: Connection
 
-    private func connect() {
+    /// Tries for about a minute before giving up. The first try can fail while
+    /// iOS asks for local network access, so later tries pick up the answer.
+    private func connect(attempt: Int = 0) {
         guard let pairing, channel == nil else { return }
         connecting = true
         let endpoint = NWEndpoint.service(name: pairing.service, type: Pairing.serviceType, domain: "local.", interface: nil)
@@ -143,7 +145,9 @@ final class PhoneLink {
                 c.send(Wire.Action.hello(device: UIDevice.current.name))
                 for chat in self.openChats { c.send(Wire.Action.open(chat: chat)) }
             case .failed(let e):
-                self.dropped("Lost SIM on \(pairing.service). (\(e.localizedDescription))")
+                if self.connecting, attempt < 5 { self.retry(attempt) } else {
+                    self.dropped("Lost SIM on \(pairing.service). (\(e.localizedDescription))")
+                }
             case .cancelled:
                 self.dropped(nil)
             case .waiting(let e):
@@ -161,7 +165,19 @@ final class PhoneLink {
         timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(12))
             guard let self, !Task.isCancelled, self.connecting else { return }
-            self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open and on the same Wi-Fi.")
+            if attempt < 5 { self.retry(attempt) } else {
+                self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open and on the same Wi-Fi.")
+            }
+        }
+    }
+
+    private func retry(_ attempt: Int) {
+        disconnect()
+        connecting = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, self.wantsOn, self.channel == nil else { return }
+            self.connect(attempt: attempt + 1)
         }
     }
 

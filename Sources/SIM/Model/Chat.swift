@@ -450,7 +450,6 @@ final class Chat {
         interrupting = 0
         link.stop()
         setBusy(false)
-        post(ChatLine(kind: .system, text: "stopped. Send a message to carry on."))
         connect()   // stay reachable from the phone
     }
 

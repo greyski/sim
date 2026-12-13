@@ -126,7 +126,7 @@ final class PhoneLink {
     func stop(_ chat: String) {
         if demo {
             Sample.cancel(chat)
-            apply(.status(chat: chat, Wire.Status(busy: false, verb: "", background: [])))
+            apply(.status(chat: chat, Wire.Status(busy: false, verb: "")))
             return
         }
         channel?.send(Wire.Action.stop(chat: chat))
@@ -277,18 +277,17 @@ enum PairingStore {
 @MainActor
 enum Sample {
     static let buddies: [Wire.Buddy] = {
-        let now = Date()
-        func b(_ id: String, _ name: String, _ title: String, _ group: String, _ tint: String, _ wall: String,
-               online: Bool = true, ago: Double) -> Wire.Buddy {
+        func b(_ id: String, _ name: String, _ title: String, _ group: String, _ tint: String, _ icon: String,
+               online: Bool = true) -> Wire.Buddy {
             Wire.Buddy(id: id, screenName: name, title: title, group: group, online: online, busy: false,
-                       tint: tint, icon: wall, wall: wall, lastActive: now - ago)
+                       tint: tint, icon: icon)
         }
         return [
-            b("s1", "ScriptGoblin", "Fix the flaky upload test", "Buddies", "forest", "jack_o_lantern", ago: 60),
-            b("s2", "ChatWizard_Ghost", "Plan the spring garden", "Buddies", "plum", "ghost", ago: 600),
-            b("s3", "TruckHaggler99", "Compare dealer quotes", "Buddies", "rust", "pickup_truck", ago: 3600),
-            b("s4", "PixelPal", "Sprite cleanup", "Side Projects", "indigo", "artist_palette", ago: 86_400),
-            b("s5", "OldNotes", "Recipe ideas", "Offline", "olive", "cooking", online: false, ago: 600_000),
+            b("s1", "ScriptGoblin", "Fix the flaky upload test", "Buddies", "forest", "jack_o_lantern"),
+            b("s2", "ChatWizard_Ghost", "Plan the spring garden", "Buddies", "plum", "ghost"),
+            b("s3", "TruckHaggler99", "Compare dealer quotes", "Buddies", "rust", "pickup_truck"),
+            b("s4", "PixelPal", "Sprite cleanup", "Side Projects", "indigo", "artist_palette"),
+            b("s5", "OldNotes", "Recipe ideas", "Offline", "olive", "cooking", online: false),
         ]
     }()
 
@@ -305,7 +304,7 @@ enum Sample {
     static func reply(to text: String, in chat: String, link: PhoneLink) {
         pending[chat]?.cancel()
         pending[chat] = Task { @MainActor in
-            link.apply(.status(chat: chat, Wire.Status(busy: true, verb: "pondering", background: [])))
+            link.apply(.status(chat: chat, Wire.Status(busy: true, verb: "pondering")))
             for s in ["Reading notes.md", "Checking the latest changes"] {
                 try? await Task.sleep(for: .milliseconds(900))
                 if Task.isCancelled { return }
@@ -319,7 +318,7 @@ enum Sample {
             link.apply(.transcript(chat: chat, lines: kept + [
                 Wire.Line(id: UUID().uuidString, kind: .agent, text: "On it. Here's where things stand after \"\(text)\"."),
             ]))
-            link.apply(.status(chat: chat, Wire.Status(busy: false, verb: "", background: [])))
+            link.apply(.status(chat: chat, Wire.Status(busy: false, verb: "")))
         }
     }
 

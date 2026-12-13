@@ -158,8 +158,7 @@ final class PhoneBridge {
             (s.members[g] ?? []).map { b in
                 Wire.Buddy(id: b.id, screenName: ScreenNames.name(for: b.id) ?? Chat.defaultScreenName, title: b.title,
                            group: g, online: s.isOnline(b.id), busy: s.busy.contains(b.id),
-                           tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id),
-                           wall: BuddyIcons.wall(for: b.id), lastActive: b.modified)
+                           tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id))
             }
         }
     }
@@ -201,7 +200,7 @@ final class PhoneBridge {
         push(c, id)
         guard !watched.contains(id) else { return }
         watched.insert(id)
-        observe { _ = c.lines; _ = c.typing; _ = c.verb; _ = c.helpers } changed: { [weak self, weak c] in
+        observe { _ = c.lines; _ = c.typing; _ = c.verb } changed: { [weak self, weak c] in
             guard let self, let c else { return }
             Task { @MainActor in self.push(c, id) }
         }
@@ -210,7 +209,7 @@ final class PhoneBridge {
     /// Sends each phone with the chat open what changed since it last heard.
     private func push(_ c: Chat, _ id: String) {
         let lines = c.lines.map(Self.wire)
-        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased(), background: c.helpers)
+        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased())
         for phone in phones.values where phone.open.contains(id) {
             if let old = phone.sent[id] {
                 let same = zip(old, lines).prefix { $0.id == $1.id }.count

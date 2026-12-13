@@ -14,11 +14,9 @@ public enum Wire {
         public var busy: Bool
         public var tint: String
         public var icon: String
-        public var wall: String
-        public var lastActive: Date
 
         public init(id: String, screenName: String, title: String, group: String, online: Bool, busy: Bool,
-                    tint: String, icon: String, wall: String, lastActive: Date) {
+                    tint: String, icon: String) {
             self.id = id
             self.screenName = screenName
             self.title = title
@@ -27,8 +25,6 @@ public enum Wire {
             self.busy = busy
             self.tint = tint
             self.icon = icon
-            self.wall = wall
-            self.lastActive = lastActive
         }
     }
 
@@ -65,12 +61,10 @@ public enum Wire {
     public struct Status: Codable, Hashable, Sendable {
         public var busy: Bool
         public var verb: String
-        public var background: [String]
 
-        public init(busy: Bool, verb: String, background: [String]) {
+        public init(busy: Bool, verb: String) {
             self.busy = busy
             self.verb = verb
-            self.background = background
         }
     }
 

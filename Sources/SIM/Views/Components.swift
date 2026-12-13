@@ -106,37 +106,52 @@ struct MascotImage: View {
 private let fadingScrollSpace = "FadingScrollView"
 
 /// Which edges of a scroll view have content beyond them.
+/// How far above the bottom still counts as "at the bottom" for following new rows.
+private let followSlack: CGFloat = 60
+
 private struct ScrollOverflow: Equatable { var above = false, below = false }
 
 /// A vertical scroll view whose edges fade into `fade` while more content lies beyond them.
 /// A nil `fade` draws no fades.
 struct FadingScrollView<Content: View>: View {
     var fade: Color?
-    /// Called when the content grows while scrolled to the bottom, so the caller
-    /// can keep the newest rows in view (rows can finish sizing after a scroll).
+    /// Called when the content grows while scrolled to (or near) the bottom, so the
+    /// caller can keep the newest rows in view (rows can finish sizing after a scroll).
     var onGrowAtBottom: (() -> Void)? = nil
     @ViewBuilder var content: Content
     @State private var height: CGFloat = 0
+    @State private var frame: CGRect = .zero
     @State private var more = ScrollOverflow()
-    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         ScrollView {
             content.onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .named(fadingScrollSpace))
             } action: { f in
-                let wasAtBottom = !more.below
-                let grew = f.height > contentHeight + 0.5
-                contentHeight = f.height
-                more = ScrollOverflow(above: f.minY < -1, below: f.maxY > height + 1)
-                if grew && wasAtBottom { onGrowAtBottom?() }
+                let wasNearBottom = frame.maxY <= height + followSlack
+                let grew = f.height > frame.height + 0.5
+                frame = f
+                update()
+                if grew && wasNearBottom { onGrowAtBottom?() }
             }
         }
         .coordinateSpace(.named(fadingScrollSpace))
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        // The visible area changes too (the composer grows and shrinks), so the fades
+        // are rechecked against it, not just when the content moves.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+            let wasNearBottom = frame.maxY <= height + followSlack
+            height = h
+            update()
+            if wasNearBottom { onGrowAtBottom?() }
+        }
         .overlay(alignment: .top) { edge(more.above, toward: .top) }
         .overlay(alignment: .bottom) { edge(more.below, toward: .bottom) }
         .animation(.easeOut(duration: 0.2), value: more)
+    }
+
+    private func update() {
+        let m = ScrollOverflow(above: frame.minY < -1, below: frame.maxY > height + 1)
+        if m != more { more = m }
     }
 
     /// A gradient that darkens toward `end`, shown only when `on`.

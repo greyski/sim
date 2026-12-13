@@ -152,9 +152,6 @@ private struct TranscriptView: View {
                 .environment(\.openURL, OpenURLAction { LinkOpener.open($0) })
             }
             .onAppear { TranscriptView.scrollToEnd(proxy) }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
-                TranscriptView.scrollToEnd(proxy)
-            }
             .onChange(of: chat.lines.count) { TranscriptView.scrollToEnd(proxy) }
             .onChange(of: chat.sent) { TranscriptView.scrollToEnd(proxy) }
         }

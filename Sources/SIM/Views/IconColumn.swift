@@ -113,18 +113,3 @@ private struct ModelTag: View {
         .help("The model \(chat.screenName) is using. Click to change it.")
     }
 }
-
-/// The little point on top of the bubble, aimed at the icon.
-private struct BubbleTail: Shape {
-    /// Open leaves out the base, for outlining just the two sides.
-    var closed = true
-
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.midX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-        if closed { p.closeSubpath() }
-        return p
-    }
-}

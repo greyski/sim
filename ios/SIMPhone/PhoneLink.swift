@@ -122,8 +122,8 @@ final class PhoneLink {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         if demo {
-            let n = lines[chat]?.count ?? 0
-            apply(.tail(chat: chat, from: n, lines: [Wire.Line(id: UUID().uuidString, kind: .me, text: t)]))
+            apply(.transcript(chat: chat, lines: Sample.answering(lines[chat] ?? [])
+                + [Wire.Line(id: UUID().uuidString, kind: .me, text: t)]))
             Sample.reply(to: t, in: chat, link: self)
             return
         }
@@ -137,6 +137,32 @@ final class PhoneLink {
             return
         }
         channel?.send(Wire.Action.stop(chat: chat))
+    }
+
+    /// Nil goes back to the default model.
+    func setModel(_ alias: String?, for chat: String) {
+        if demo {
+            apply(.buddies(buddies.map { b in
+                guard b.id == chat else { return b }
+                var b = b
+                b.modelOverride = alias
+                b.model = alias.flatMap { a in AgentModel.all.first { $0.alias == a }?.label }
+                return b
+            }))
+            return
+        }
+        channel?.send(Wire.Action.setModel(chat: chat, alias: alias))
+    }
+
+    /// Starts the new chat that `line`'s split offer suggested.
+    func acceptSplit(_ line: String, in chat: String) {
+        if demo {
+            let moved = lines[chat]?.first { $0.id == line }?.split.map { "Moved \($0.topic) to a new chat." }
+            apply(.transcript(chat: chat, lines: Sample.answering(lines[chat] ?? [])
+                + [Wire.Line(id: UUID().uuidString, kind: .system, text: moved ?? "Moved to a new chat.")]))
+            return
+        }
+        channel?.send(Wire.Action.acceptSplit(chat: chat, line: line))
     }
 
     func buddy(_ id: String) -> Wire.Buddy? { buddies.first { $0.id == id } }
@@ -366,7 +392,50 @@ enum Sample {
             Wire.Line(id: "\(chat)-1", kind: .me, text: "hey, where did we leave off?"),
             Wire.Line(id: "\(chat)-2", kind: .agent, text: "We'd narrowed it down to two options. I wrote both up in the notes file."),
             Wire.Line(id: "\(chat)-3", kind: .agent, text: "Want me to keep going with the first one?"),
+            Wire.Line(id: "\(chat)-4", kind: .me, text: "yes. what's left on it?"),
+            Wire.Line(id: "\(chat)-5", kind: .agent, text: "", choices: Choices(
+                question: "Which fix should go in first?",
+                options: ["Retry with backoff (Recommended)", "Longer timeout", "Mock the server"]), answered: true),
+            Wire.Line(id: "\(chat)-6", kind: .me, text: "Retry with backoff"),
+            Wire.Line(id: "\(chat)-7", kind: .agent, text: formatted),
+            Wire.Line(id: "\(chat)-8", kind: .me, text: "nice. also, can you plan my spring garden beds?"),
+            Wire.Line(id: "\(chat)-9", kind: .agent, text: "That sounds like a separate goal from the upload test.",
+                      split: SplitOffer(topic: "Spring garden beds",
+                                        brief: "Plan the raised beds for spring: layout, what to plant, and when."),
+                      answered: false),
+            Wire.Line(id: "\(chat)-10", kind: .agent, text: "Meanwhile, for the test:", choices: Choices(
+                question: "Which checks should the retry test keep?",
+                options: ["Upload completes", "Progress reaches 100%", "No duplicate requests"], multiple: true),
+                      answered: false),
         ]
+    }
+
+    /// A reply that uses most of the Markdown an agent sends.
+    private static let formatted = """
+    ### Upload test
+    The flaky run is **fixed**: 20 of 20 passed with *retry and backoff*.
+    - Retries up to `3` times
+    - Waits 0.5 s, then 1 s, then 2 s
+
+    | Run | Before | After |
+    |---|---|---|
+    | Local | 14/20 | 20/20 |
+    | CI | 11/20 | 20/20 |
+
+    ```swift
+    try await upload(file, retries: 3)
+    ```
+    Details are in [the notes](https://example.com/notes).
+    """
+
+    /// Marks cards as answered once the person replies, as the Mac does.
+    static func answering(_ lines: [Wire.Line]) -> [Wire.Line] {
+        lines.map { l in
+            guard l.answered == false else { return l }
+            var l = l
+            l.answered = true
+            return l
+        }
     }
 
     private static var pending: [String: Task<Void, Never>] = [:]

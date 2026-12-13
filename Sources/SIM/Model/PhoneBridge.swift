@@ -199,8 +199,22 @@ final class PhoneBridge {
             Task { await self.chat(chat)?.send(text) }
         case .stop(let chat):
             Chat.live(chat)?.stop()
-        case .setModel, .rename, .move, .acceptSplit:
-            Log.info("phone bridge: \(a) isn't handled yet")
+        case .setModel(let chat, let alias):
+            if let c = Chat.live(chat) { c.setModel(alias) } else { Models.keep(alias, for: chat) }
+            queueBuddies()
+        case .rename(let chat, let name):
+            if !ScreenNames.rename(chat, to: name) { Log.info("phone bridge: \(name) isn't a valid screen name") }
+            queueBuddies()
+        case .move(let chat, let group):
+            AppState.shared.move(chat, to: group)
+            queueBuddies()
+        case .acceptSplit(let chat, let line):
+            Task {
+                guard let c = await self.chat(chat),
+                      let l = c.lines.first(where: { $0.id.uuidString == line }), let offer = l.split else { return }
+                TopicSplit.accept(offer, line: l, in: c)
+                self.queueBuddies()
+            }
         }
     }
 
@@ -217,26 +231,38 @@ final class PhoneBridge {
             (s.members[g] ?? []).map { b in
                 Wire.Buddy(id: b.id, screenName: ScreenNames.name(for: b.id) ?? Chat.defaultScreenName, title: b.title,
                            group: g, online: s.isOnline(b.id), busy: s.busy.contains(b.id),
-                           tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id))
+                           tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id),
+                           model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id))
             }
         }
     }
 
-    /// Sends the buddy list to every phone whenever it changes.
+    /// The open chat's model tag, else what a closed chat would run.
+    private static func modelLabel(_ id: String) -> String? {
+        Chat.live(id)?.modelLabel ?? Models.resolved(Models.override(for: id)).map(Models.label)
+    }
+
+    /// Sends the buddy list to every phone whenever it changes. Open chats'
+    /// models are read through `buddies`, so a model switch pushes too.
     private func watchBuddies() {
         guard !watchingBuddies else { return }
         watchingBuddies = true
         observe { [weak self] in _ = self?.buddies; _ = self?.profile } changed: { [weak self] in
-            guard let self, !self.buddiesQueued else { return }
-            self.buddiesQueued = true
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(200))
-                self.buddiesQueued = false
-                let p = self.profile, b = self.buddies
-                for phone in self.phones.values {
-                    phone.channel.send(Wire.Update.profile(p))
-                    phone.channel.send(Wire.Update.buddies(b))
-                }
+            self?.queueBuddies()
+        }
+    }
+
+    /// Sends the profile and buddy list to every phone shortly, once per burst of changes.
+    private func queueBuddies() {
+        guard !buddiesQueued else { return }
+        buddiesQueued = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(200))
+            buddiesQueued = false
+            let p = profile, b = buddies
+            for phone in phones.values {
+                phone.channel.send(Wire.Update.profile(p))
+                phone.channel.send(Wire.Update.buddies(b))
             }
         }
     }
@@ -259,7 +285,8 @@ final class PhoneBridge {
         push(c, id)
         guard !watched.contains(id) else { return }
         watched.insert(id)
-        observe { _ = c.lines; _ = c.typing; _ = c.verb } changed: { [weak self, weak c] in
+        queueBuddies()   // the buddy list now reads this chat's model
+        observe { _ = c.lines; _ = c.answered; _ = c.typing; _ = c.verb } changed: { [weak self, weak c] in
             guard let self, let c else { return }
             Task { @MainActor in self.push(c, id) }
         }
@@ -267,7 +294,7 @@ final class PhoneBridge {
 
     /// Sends each phone with the chat open what changed since it last heard.
     private func push(_ c: Chat, _ id: String) {
-        let lines = c.lines.map(Self.wire)
+        let lines = c.lines.map { Self.wire($0, answered: c.answered.contains($0.id)) }
         let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased())
         for phone in phones.values where phone.open.contains(id) {
             if let old = phone.sent[id] {
@@ -286,7 +313,8 @@ final class PhoneBridge {
         }
     }
 
-    private static func wire(_ l: ChatLine) -> Wire.Line {
+    /// `answered` is the chat's own mark, as the Mac's cards show it.
+    static func wire(_ l: ChatLine, answered: Bool) -> Wire.Line {
         let kind: Wire.Line.Kind = switch l.kind {
         case .me: .me
         case .agent: .agent
@@ -294,7 +322,9 @@ final class PhoneBridge {
         case .step: .step
         case .error: .error
         }
-        return Wire.Line(id: l.id.uuidString, kind: kind, text: l.kind == .me ? MessageHTML.plain(l.text) : l.text)
+        let card = l.choices != nil || l.split != nil
+        return Wire.Line(id: l.id.uuidString, kind: kind, text: l.kind == .me ? MessageHTML.plain(l.text) : l.body,
+                         choices: l.choices, split: l.split, answered: card ? answered : nil)
     }
 
     /// Calls `changed` after anything `read` touches changes, for as long as `read` runs.

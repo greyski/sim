@@ -11,6 +11,8 @@ struct ChatLine: Identifiable, Equatable {
     let id = UUID()
     let kind: Kind
     let text: String
+    /// `text` without its choices or split block, still Markdown for `.agent`.
+    let body: String
     /// For `.agent` the view adds the screen name, which can arrive later.
     /// Nil when the message was only a choices or split block.
     let rendered: AttributedString?
@@ -24,6 +26,7 @@ struct ChatLine: Identifiable, Equatable {
         self.text = text
         switch kind {
         case .me:
+            body = text
             rendered = MessageHTML.decode(text) ?? ChatLine.markdown(text)
             choices = nil
             split = nil
@@ -32,8 +35,10 @@ struct ChatLine: Identifiable, Equatable {
             let offer = SplitOffer.split(parts.body)
             choices = parts.choices
             split = offer.offer
+            body = offer.body
             rendered = offer.body.isEmpty ? nil : ChatLine.markdown(offer.body)
         case .system, .note, .step, .error:
+            body = text
             rendered = nil
             choices = nil
             split = nil

@@ -3,3 +3,13 @@ build/
 .DS_Store
 assets/icons/sheet.png
 ios/*.xcodeproj/
+# Signing material never belongs in the repo.
+*.p8
+*.p12
+*.cer
+*.csr
+*.key
+*.pem
+*.mobileprovision
+*.keychain-db
+*.env

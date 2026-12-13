@@ -4,6 +4,14 @@
 # Re-record snapshots after an intended visual change:
 #   SNAPSHOT_RECORD=1 swift test --filter SnapshotTests
 cd "$(git rev-parse --show-toplevel)" || exit 1
+# Block staged secrets (keys, tokens). Uses gitleaks when installed: brew install gitleaks
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --no-banner --redact >/dev/null 2>&1 || {
+    gitleaks git --staged --no-banner --redact
+    echo "pre-commit: possible secret staged; commit blocked."
+    exit 1
+  }
+fi
 if ! out=$(swift test 2>&1); then
   echo "$out" | grep -E "✘|error:" | head -40
   echo "pre-commit: tests failed; commit blocked. Snapshot diffs are listed above."

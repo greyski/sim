@@ -12,6 +12,8 @@ public enum Wire {
         public var group: String
         public var online: Bool
         public var busy: Bool
+        /// How fast its busy motion runs; see `Pace`. Nil means normal.
+        public var pace: Double?
         public var tint: String
         public var icon: String
         /// The model's label, like "Sonnet 5.5", or nil before the chat has said.
@@ -20,8 +22,10 @@ public enum Wire {
         public var modelOverride: String?
 
         public init(id: String, screenName: String, title: String, group: String, online: Bool, busy: Bool,
-                    tint: String, icon: String, model: String? = nil, modelOverride: String? = nil) {
+                    tint: String, icon: String, model: String? = nil, modelOverride: String? = nil,
+                    pace: Double? = nil) {
             self.id = id
+            self.pace = pace
             self.screenName = screenName
             self.title = title
             self.group = group
@@ -78,10 +82,13 @@ public enum Wire {
     public struct Status: Codable, Hashable, Sendable {
         public var busy: Bool
         public var verb: String
+        /// How fast busy motion runs; see `Pace`. Nil means normal.
+        public var pace: Double?
 
-        public init(busy: Bool, verb: String) {
+        public init(busy: Bool, verb: String, pace: Double? = nil) {
             self.busy = busy
             self.verb = verb
+            self.pace = pace
         }
     }
 

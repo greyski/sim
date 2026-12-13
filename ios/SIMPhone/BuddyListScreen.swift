@@ -129,9 +129,6 @@ struct BuddyListScreen: View {
 
     @ToolbarContentBuilder
     private func toolbar(_ me: Tint) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button("Sign Off") { link.signOff() }.tint(me.color)
-        }
         ToolbarItem(placement: .principal) {
             Text("\(link.profile.name)'s Buddy List")
                 .font(.headline)
@@ -203,7 +200,7 @@ private struct BuddyRow: View {
                 .saturation(b.online ? 1 : 0)
                 .opacity(b.online ? 1 : 0.5)
             VStack(alignment: .leading, spacing: 2) {
-                MarqueeText(text: b.screenName, color: tint.color, active: b.busy)
+                MarqueeText(text: b.screenName, color: tint.color, active: b.busy, pace: b.pace ?? Pace.normal)
                     .font(.body.weight(b.online ? .semibold : .regular))
                     .foregroundStyle(b.online ? Color.primary : Color.secondary)
                     .lineLimit(1)

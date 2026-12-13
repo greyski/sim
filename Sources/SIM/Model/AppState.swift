@@ -117,6 +117,8 @@ final class AppState {
         if p.inSIM != inSIM { p.inSIM = inSIM }
         if p.elsewhere != elsewhere { p.elsewhere = elsewhere }
         if p.busy != isBusy { p.busy = isBusy }
+        let pace = paces[id] ?? Pace.normal
+        if p.pace != pace { p.pace = pace }
     }
 
     private func regroup() {
@@ -350,6 +352,13 @@ final class AppState {
         openChats = ids
         Log.info("reopening \(ids.count) chats")
         for id in ids where !online.contains(id) { IMWindows.show(IMRef(key: id)) }
+    }
+
+    /// Each busy buddy's `Pace`; missing means normal.
+    private(set) var paces: [String: Double] = [:] { didSet { syncPresence() } }
+
+    func setPace(_ sessionId: String, _ pace: Double) {
+        if paces[sessionId] ?? Pace.normal != pace { paces[sessionId] = pace == Pace.normal ? nil : pace }
     }
 
     func setBusy(_ sessionId: String, _ on: Bool) {

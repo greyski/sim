@@ -1,5 +1,6 @@
 import Testing
 @testable import SIM
+import SIMCore
 
 extension Sandboxed {
     /// A wallpaper eases up to speed and back down to a full stop, never jumping.
@@ -45,6 +46,23 @@ extension Sandboxed {
             var d = WallpaperDrift(throttle: 1)
             d.advance(by: 60, moving: true)
             #expect(d.offset <= WallpaperDrift.speed * 0.1 + 1e-9)
+        }
+
+        /// A quiet agent slows the drift gradually rather than snapping to the new speed.
+        @Test func paceEasesTheSpeed() {
+            var d = WallpaperDrift(throttle: 1)
+            d.advance(by: 1.0 / 60, moving: true, pace: 0.35)
+            #expect(d.velocity > WallpaperDrift.speed * 0.9)
+            for _ in 0..<Int(WallpaperDrift.ramp * 4 * 60) { d.advance(by: 1.0 / 60, moving: true, pace: 0.35) }
+            #expect(abs(d.velocity - WallpaperDrift.speed * 0.35) < 0.1)
+        }
+
+        /// Streaming output is fastest; the longer the silence, the slower, never stopping.
+        @Test func paceSlowsWithSilence() {
+            let levels = [0, 3, 10, 60].map { Pace.level(silence: $0) }
+            #expect(levels.first == 1.6)
+            #expect(zip(levels, levels.dropFirst()).allSatisfy { $0 > $1 })
+            #expect(levels.last! > 0)
         }
     }
 }

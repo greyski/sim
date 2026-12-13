@@ -332,7 +332,7 @@ private struct BuddyRow: View {
                     .font(.system(size: 11))
                     .foregroundStyle(p.isOn || p.busy ? lit : Color.gray.opacity(0.5))
                     .frame(width: 14)
-                MarqueeText(text: ScreenNameBook.shared.names[b.id] ?? b.title, color: lit, active: p.busy)
+                MarqueeText(text: ScreenNameBook.shared.names[b.id] ?? b.title, color: lit, active: p.busy, pace: p.pace)
                     .font(.system(size: 13, weight: p.isOn ? .semibold : .regular))
                     .foregroundStyle(p.isOn ? Color.primary : Color.secondary)
                     .lineLimit(1)

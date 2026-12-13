@@ -63,7 +63,8 @@ private struct ChatHeader: View {
         .frame(height: 84)
         .frame(maxWidth: .infinity)
         .background {
-            Wallpaper(motif: icon, hue: tint.hue, moving: link.status[chat]?.busy == true)
+            Wallpaper(motif: icon, hue: tint.hue, moving: link.status[chat]?.busy == true,
+                      pace: link.status[chat]?.pace ?? Pace.normal)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(tint.border).frame(height: 0.5) }
     }

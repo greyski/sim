@@ -43,6 +43,8 @@ final class AgentLink {
         case backgroundTasks(agents: [String], total: Int)
         /// The agent follows up with a new turn.
         case taskFinished
+        /// Any sign of life from the agent, down to a single streamed token.
+        case output
         /// A message typed elsewhere (e.g. over Remote Control) that the agent
         /// is now answering.
         case remoteMessage(String)
@@ -86,7 +88,7 @@ final class AgentLink {
         generation += 1
         let gen = generation
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                    "--verbose", "--replay-user-messages", "--dangerously-skip-permissions", "--chrome",
+                    "--verbose", "--replay-user-messages", "--include-partial-messages", "--dangerously-skip-permissions", "--chrome",
                     "--disallowed-tools", "AskUserQuestion",
                     "--append-system-prompt", Choices.systemPrompt]
         if let sessionId { args += ["--resume", sessionId] }
@@ -228,6 +230,7 @@ final class AgentLink {
             let line = buffer[buffer.startIndex..<nl]
             buffer.removeSubrange(buffer.startIndex...nl)
             guard let obj = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
+            onEvent(.output)
             switch obj["type"] as? String {
             case "system":
                 switch obj["subtype"] as? String {

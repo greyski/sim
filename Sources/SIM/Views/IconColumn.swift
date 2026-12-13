@@ -43,7 +43,7 @@ private struct TurnWallpaper: View {
 
     var body: some View {
         Wallpaper(motif: motif, hue: hue, light: Classic.shared.on,
-                  moving: mine || turn?.busy == true)
+                  moving: mine || turn?.busy == true, pace: mine ? Pace.normal : turn?.motionPace ?? Pace.normal)
     }
 }
 

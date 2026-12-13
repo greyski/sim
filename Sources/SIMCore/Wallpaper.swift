@@ -9,6 +9,8 @@ public struct Wallpaper: View {
     let hue: Double
     let light: Bool
     let moving: Bool
+    /// Scales the drift speed; see `Pace`.
+    let pace: Double
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.wallpaperMotion) private var motion
@@ -16,11 +18,12 @@ public struct Wallpaper: View {
     @State private var running: Bool
     @State private var box = DriftBox()
 
-    public init(motif: String, hue: Double, light: Bool = false, moving: Bool = false) {
+    public init(motif: String, hue: Double, light: Bool = false, moving: Bool = false, pace: Double = Pace.normal) {
         self.motif = motif
         self.hue = hue
         self.light = light
         self.moving = moving
+        self.pace = pace
         _running = State(initialValue: moving)
     }
 
@@ -33,7 +36,7 @@ public struct Wallpaper: View {
         let animate = motion && !reduceMotion && image != nil
         // Only this closure and its Canvas run per frame.
         TimelineView(.animation(paused: !(animate && running))) { timeline in
-            let offset = animate ? box.advance(to: timeline.date, moving: moving) : box.drift.offset
+            let offset = animate ? box.advance(to: timeline.date, moving: moving, pace: pace) : box.drift.offset
             Canvas { ctx, size in
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(base))
                 guard let image else { return }
@@ -92,10 +95,10 @@ public struct Wallpaper: View {
     var drift = WallpaperDrift()
     var last: Date?
 
-    func advance(to date: Date, moving: Bool) -> Double {
+    func advance(to date: Date, moving: Bool, pace: Double) -> Double {
         let dt = last.map { date.timeIntervalSince($0) } ?? 0
         last = date
-        drift.advance(by: dt, moving: moving)
+        drift.advance(by: dt, moving: moving, pace: pace)
         return drift.offset
     }
 }
@@ -114,6 +117,8 @@ public struct WallpaperDrift: Equatable, Sendable {
     public private(set) var throttle = 0.0
     /// Distance traveled, wrapped to one period.
     public private(set) var offset = 0.0
+    /// The speed multiplier, easing toward the requested pace.
+    public private(set) var scale = Pace.normal
 
     public init(throttle: Double = 0, offset: Double = 0) {
         self.throttle = throttle
@@ -121,12 +126,13 @@ public struct WallpaperDrift: Equatable, Sendable {
     }
 
     /// Current speed in points per second.
-    public var velocity: Double { Self.speed * Self.ease(throttle) }
+    public var velocity: Double { Self.speed * Self.ease(throttle) * scale }
 
-    public mutating func advance(by dt: Double, moving: Bool) {
+    public mutating func advance(by dt: Double, moving: Bool, pace: Double = Pace.normal) {
         // Long gaps (a paused timeline, a hidden window) count as one short frame.
         let dt = min(max(dt, 0), 0.1)
         let before = velocity
+        scale += (pace - scale) * min(1, dt / Self.ramp)
         throttle = moving ? min(1, throttle + dt / Self.ramp) : max(0, throttle - dt / Self.ramp)
         offset = (offset + (before + velocity) / 2 * dt).truncatingRemainder(dividingBy: Self.period)
     }

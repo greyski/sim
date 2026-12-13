@@ -26,6 +26,10 @@ struct IMRef: Hashable {
 final class Chat {
     private(set) var lines: [ChatLine] = [] { didSet { markAnswered() } }
     private(set) var busy = false
+    /// How fast this chat's busy motion runs, from how long the agent has been quiet.
+    private(set) var motionPace = Pace.normal
+    @ObservationIgnored private var lastOutput = Date()
+    @ObservationIgnored private var pacer: Task<Void, Never>?
     /// Reply messages that came in together and are still waiting their turn.
     private(set) var pending: [ChatLine] = []
     var title: String
@@ -593,10 +597,32 @@ final class Chat {
         if on && !busy { verb = SpinnerVerbs.random() }
         busy = on
         if let sessionId { AppState.shared.setBusy(sessionId, on) }
+        pacer?.cancel()
+        pacer = nil
+        if on {
+            lastOutput = Date()
+            pacer = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard let self else { return }
+                    self.setPace(Pace.level(silence: Date().timeIntervalSince(self.lastOutput)))
+                }
+            }
+        } else {
+            setPace(Pace.normal)
+        }
+    }
+
+    private func setPace(_ p: Double) {
+        guard motionPace != p else { return }
+        motionPace = p
+        if let sessionId { AppState.shared.setPace(sessionId, p) }
     }
 
     private func handle(_ e: AgentLink.Event) {
         switch e {
+        case .output:
+            lastOutput = Date()
         case .started(let sid, let id):
             Log.info("started \(sid)")
             if let id { runningModel = id }

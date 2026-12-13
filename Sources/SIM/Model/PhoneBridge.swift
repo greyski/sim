@@ -232,7 +232,8 @@ final class PhoneBridge {
                 Wire.Buddy(id: b.id, screenName: ScreenNames.name(for: b.id) ?? Chat.defaultScreenName, title: b.title,
                            group: g, online: s.isOnline(b.id), busy: s.busy.contains(b.id),
                            tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id),
-                           model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id))
+                           model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id),
+                           pace: s.paces[b.id])
             }
         }
     }
@@ -286,7 +287,7 @@ final class PhoneBridge {
         guard !watched.contains(id) else { return }
         watched.insert(id)
         queueBuddies()   // the buddy list now reads this chat's model
-        observe { _ = c.lines; _ = c.answered; _ = c.typing; _ = c.verb } changed: { [weak self, weak c] in
+        observe { _ = c.lines; _ = c.answered; _ = c.typing; _ = c.verb; _ = c.motionPace } changed: { [weak self, weak c] in
             guard let self, let c else { return }
             Task { @MainActor in self.push(c, id) }
         }
@@ -295,7 +296,7 @@ final class PhoneBridge {
     /// Sends each phone with the chat open what changed since it last heard.
     private func push(_ c: Chat, _ id: String) {
         let lines = c.lines.map { Self.wire($0, answered: c.answered.contains($0.id)) }
-        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased())
+        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased(), pace: c.motionPace == Pace.normal ? nil : c.motionPace)
         for phone in phones.values where phone.open.contains(id) {
             if let old = phone.sent[id] {
                 let same = zip(old, lines).prefix { $0.id == $1.id }.count

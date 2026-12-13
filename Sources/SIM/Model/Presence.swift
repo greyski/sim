@@ -12,5 +12,6 @@ final class Presence {
     /// Running in a terminal or another app, not in SIM.
     var elsewhere = false
     var busy = false
+    var pace = Pace.normal
     var isOn: Bool { inSIM || elsewhere }
 }

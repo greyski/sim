@@ -589,3 +589,71 @@ struct LiveCLITests {
         #expect(chat.lines.last?.text == "Now using Sonnet.")
     }
 }
+
+/// Reply messages that arrive together show one at a time.
+@Suite @MainActor struct PacingTests {
+    private func chat(pace: Double) -> Chat {
+        let c = Chat.fixture(IMRef(key: "new:98:pacing-\(UUID().uuidString)"), lines: [], screenName: "Pacer")
+        c.pace = pace
+        return c
+    }
+
+    private func agent(_ t: String) -> ChatLine { ChatLine(kind: .agent, text: t) }
+
+    @Test func pauseGrowsWithLengthWithinLimits() {
+        #expect(Chat.pause(characters: 0) == 0.6)
+        #expect(abs(Chat.pause(characters: 100) - 1.65) < 0.0001)
+        #expect(Chat.pause(characters: 5000) == 2.2)
+        #expect(Chat.pause(before: ChatLine(kind: .step, text: "Reading a file")) == 0)
+    }
+
+    @Test func firstShowsNowAndTheRestFollowInOrder() async {
+        let c = chat(pace: 0.01)
+        c.receive([agent("one"), agent("two"), agent("three")])
+        #expect(c.lines.map(\.text) == ["one"])
+        #expect(c.typing)
+        for _ in 0..<200 where !c.pending.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(c.lines.map(\.text) == ["one", "two", "three"])
+        #expect(!c.typing)
+    }
+
+    @Test func newLinesQueueBehindPendingOnes() {
+        let c = chat(pace: 100)
+        c.receive([agent("one"), agent("two")])
+        c.receive([agent("three")])
+        #expect(c.lines.map(\.text) == ["one"])
+        #expect(c.pending.map(\.text) == ["two", "three"])
+        c.flush()
+    }
+
+    @Test func stopShowsEverythingAtOnce() {
+        let c = chat(pace: 100)
+        c.receive([agent("one"), agent("two"), agent("three")])
+        c.stop()
+        #expect(c.lines.map(\.text) == ["one", "two", "three"])
+        #expect(!c.typing)
+        // The next reply starts fresh, so its first message shows right away.
+        c.receive([agent("four"), agent("five")])
+        #expect(c.lines.map(\.text) == ["one", "two", "three", "four"])
+        c.flush()
+    }
+
+    @Test func stepsDontWait() {
+        let c = chat(pace: 100)
+        c.receive([agent("one")])
+        c.receive([ChatLine(kind: .step, text: "Reading a file")])
+        #expect(c.lines.map(\.text) == ["one", "Reading a file"])
+        // Behind waiting text a step keeps its place, then clears when the text shows.
+        c.receive([agent("two"), ChatLine(kind: .step, text: "Searching")])
+        #expect(c.lines.map(\.text) == ["one", "Reading a file"])
+        c.flush()
+        #expect(c.lines.map(\.text) == ["one", "two", "Searching"])
+    }
+
+    @Test func unpacedShowsEverythingAtOnce() {
+        let c = chat(pace: 0)
+        c.receive([agent("one"), agent("two")])
+        #expect(c.lines.map(\.text) == ["one", "two"])
+        #expect(!c.typing)
+    }
+}

@@ -26,6 +26,8 @@ struct IMRef: Codable, Hashable {
 final class Chat {
     private(set) var lines: [ChatLine] = [] { didSet { markAnswered() } }
     private(set) var busy = false
+    /// Reply messages that came in together and are still waiting their turn.
+    private(set) var pending: [ChatLine] = []
     var title: String
     private(set) var sessionId: String?
     /// Choice questions the person has since replied to.
@@ -112,6 +114,9 @@ final class Chat {
             ?? all.allObjects.first { $0.sessionId == sessionId }
     }
 
+    /// Shows "is typing" while a reply runs and while its messages are still arriving.
+    var typing: Bool { busy || !pending.isEmpty }
+
     /// The latest tool step while a reply is in progress, for the status bubble.
     var doing: String? {
         guard busy, let last = lines.last, last.kind == .step else { return nil }
@@ -170,6 +175,7 @@ final class Chat {
         c.busy = busy
         c.verb = verb
         c.helpers = helpers
+        c.pace = 0
         return c
     }
     #endif
@@ -241,7 +247,7 @@ final class Chat {
             openElsewhere = true
             return
         }
-        ChatLine.add([display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text)], to: &lines)
+        post(display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text))
         sent += 1
         if sessionId == nil && firstPrompt == nil {
             firstPrompt = MessageHTML.plain(text)
@@ -264,7 +270,7 @@ final class Chat {
         // Background work would die with the process, so the restart waits for it.
         if restartForModel, sessionId != nil, backgroundTasks == 0 { link.stop() }
         if let problem = startIfNeeded() {
-            ChatLine.add([ChatLine(kind: .error, text: problem)], to: &lines)
+            post(ChatLine(kind: .error, text: problem))
             return
         }
         let notes = sideNotes.joined(separator: "\n\n")
@@ -308,7 +314,7 @@ final class Chat {
             if busy && link.isRunning { link.send(Chat.content(original, files: [])) } else { deliver(original, files: []) }
             return
         }
-        ChatLine.add([ChatLine(kind: .agent, text: answer)], to: &lines)
+        receive([ChatLine(kind: .agent, text: answer)])
         let note = Triage.note(asked: plain, answered: answer)
         if busy && link.isRunning { link.send(note) } else { sideNotes.append(note) }
     }
@@ -360,6 +366,7 @@ final class Chat {
         guard kill(other.pid, 0) != 0 else { return "It didn't stop there. Quit it in that window instead." }
         Log.info("moved \(sid) here from pid \(other.pid)")
         if let path = AppState.shared.buddy(sid)?.path {   // it may have moved on since this window loaded
+            flush()
             lines = await Task.detached(priority: .userInitiated) { Transcript.load(path) }.value
         }
         connect()
@@ -406,16 +413,18 @@ final class Chat {
     }
 
     func stop() {
+        flush()
         guard busy else { return }
         interrupting = 0
         link.stop()
         setBusy(false)
-        ChatLine.add([ChatLine(kind: .system, text: "stopped. Send a message to carry on.")], to: &lines)
+        post(ChatLine(kind: .system, text: "stopped. Send a message to carry on."))
         connect()   // stay reachable from the phone
     }
 
     func close() {
         closed = true
+        flush()
         helpers = []
         backgroundTasks = 0
         Log.info("IM closed \(sessionId ?? "new")")
@@ -474,6 +483,77 @@ final class Chat {
         }
     }
 
+    // MARK: Pacing
+
+    /// Scales the pauses between messages; 0 shows everything at once.
+    @ObservationIgnored var pace: Double = 1
+    @ObservationIgnored private var lastShown: ContinuousClock.Instant?
+    @ObservationIgnored private var pump: Task<Void, Never>?
+
+    /// Seconds a message waits after the one before it: roughly the time to
+    /// read that one and type this one. Steps don't wait.
+    nonisolated static func pause(before line: ChatLine) -> Double {
+        line.kind == .step ? 0 : pause(characters: line.text.count)
+    }
+
+    nonisolated static func pause(characters: Int) -> Double {
+        min(max(0.45 + 0.012 * Double(characters), 0.6), 2.2)
+    }
+
+    /// Reply lines show one at a time with short pauses, like messages being
+    /// typed. The first shows right away; later ones queue behind it.
+    func receive(_ new: [ChatLine]) {
+        for line in new {
+            if pending.isEmpty && due(line) { show(line) } else { pending.append(line) }
+        }
+        if !pending.isEmpty && pump == nil { startPump() }
+    }
+
+    /// Shows everything still waiting, then `line`.
+    private func post(_ line: ChatLine) {
+        flush()
+        ChatLine.add([line], to: &lines)
+    }
+
+    /// Shows every waiting message now, in order. The next reply starts fresh.
+    func flush() {
+        pump?.cancel()
+        pump = nil
+        if !pending.isEmpty {
+            ChatLine.add(pending, to: &lines)
+            pending = []
+        }
+        lastShown = nil
+    }
+
+    private func due(_ line: ChatLine) -> Bool {
+        guard pace > 0, line.kind != .step, let lastShown else { return true }
+        return ContinuousClock.now - lastShown >= wait(before: line)
+    }
+
+    private func wait(before line: ChatLine) -> Duration {
+        .seconds(Chat.pause(before: line) * pace)
+    }
+
+    private func show(_ line: ChatLine) {
+        ChatLine.add([line], to: &lines)
+        if line.kind != .step { lastShown = .now }
+    }
+
+    private func startPump() {
+        pump = Task { [weak self] in
+            while let self, let next = self.pending.first {
+                if let last = self.lastShown, next.kind != .step {
+                    try? await Task.sleep(until: last + self.wait(before: next), clock: .continuous)
+                }
+                guard !Task.isCancelled else { return }
+                self.pending.removeFirst()
+                self.show(next)
+            }
+            self?.pump = nil
+        }
+    }
+
     private func setBusy(_ on: Bool) {
         if on && !busy { verb = SpinnerVerbs.random() }
         busy = on
@@ -494,7 +574,7 @@ final class Chat {
                 AppState.shared.setBusy(sid, busy)
             }
         case .assistant(let obj):
-            ChatLine.add(Transcript.assistantLines(obj), to: &lines)
+            receive(Transcript.assistantLines(obj))
         case .finished(let isError, let text):
             if interrupting > 0 {
                 interrupting -= 1
@@ -503,7 +583,7 @@ final class Chat {
             setBusy(false)
             if isError {
                 let t = text ?? "Something went wrong."
-                ChatLine.add([ChatLine(kind: .error, text: t)], to: &lines)
+                post(ChatLine(kind: .error, text: t))
                 let low = t.lowercased()
                 if low.contains("login") || low.contains("log in") || low.contains("auth") || low.contains("401") {
                     Auth.shared.reportAuthError()
@@ -516,7 +596,7 @@ final class Chat {
         case .taskFinished:
             setBusy(true)
         case .remoteMessage(let text):
-            ChatLine.add([ChatLine(kind: .me, text: text)], to: &lines)
+            post(ChatLine(kind: .me, text: text))
             sent += 1
             if sessionId == nil && firstPrompt == nil { firstPrompt = text }
             setBusy(true)
@@ -524,9 +604,10 @@ final class Chat {
             helpers = []
             backgroundTasks = 0
             interrupting = 0
+            flush()
             if busy || status != 0 {
                 let detail = stderr.split(separator: "\n").suffix(3).joined(separator: " ")
-                ChatLine.add([ChatLine(kind: .error, text: "The agent quit unexpectedly (\(status)). \(detail)")], to: &lines)
+                post(ChatLine(kind: .error, text: "The agent quit unexpectedly (\(status)). \(detail)"))
             }
             setBusy(false)
         }

@@ -3,10 +3,11 @@ import Foundation
 import Network
 import Observation
 
-/// Serves the buddy list and chats to paired phones on the local network.
+/// Serves the buddy list and chats to paired phones, on the local network and
+/// through the relay when away.
 ///
-/// Listens over Bonjour once a pairing exists. A phone opening a chat opens its
-/// window here too, so each chat still has exactly one agent.
+/// Listens over Bonjour and joins the relay once a pairing exists. A phone
+/// opening a chat opens its window here too, so each chat still has exactly one agent.
 @MainActor
 @Observable
 final class PhoneBridge {
@@ -19,28 +20,33 @@ final class PhoneBridge {
     private(set) var problem: String?
 
     @ObservationIgnored private var listener: NWListener?
+    @ObservationIgnored private var relay: RelayChannel?
     @ObservationIgnored private var phones: [ObjectIdentifier: Phone] = [:]
     @ObservationIgnored private var watched: Set<String> = []
     @ObservationIgnored private var buddiesQueued = false
     @ObservationIgnored private var watchingBuddies = false
 
     private static let url = Paths.appSupport.appendingPathComponent("phone-pairing.json")
+    /// A relay to use instead of the default, set in Pair Phone.
+    static let relayKey = "relayURL"
 
     private init() {
         if let d = try? Data(contentsOf: Self.url) { pairing = try? JSONDecoder().decode(Pairing.self, from: d) }
+        pairing?.relay = Self.relayOverride
     }
 
     /// Starts listening if a phone has been paired.
     func start() {
-        guard Paths.sandbox == nil, pairing != nil, listener == nil else { return }
-        listen()
+        guard Paths.sandbox == nil, pairing != nil else { return }
+        if listener == nil { listen() }
+        if relay == nil { joinRelay() }
         watchBuddies()
     }
 
     /// The pairing to show as a QR code, made on first use.
     func pairingForDisplay() -> Pairing {
         if let pairing { return pairing }
-        let p = Pairing.fresh(service: Host.current().localizedName ?? "Mac")
+        let p = Self.freshPairing()
         save(p)
         start()
         return p
@@ -53,8 +59,51 @@ final class PhoneBridge {
         connected = 0
         listener?.cancel()
         listener = nil
-        save(Pairing.fresh(service: Host.current().localizedName ?? "Mac"))
+        relay = nil
+        save(Self.freshPairing())
         start()
+    }
+
+    // MARK: Relay
+
+    private static var relayOverride: URL? {
+        UserDefaults.standard.string(forKey: relayKey).flatMap(Pairing.relayURL)
+    }
+
+    private static func freshPairing() -> Pairing {
+        var p = Pairing.fresh(service: Host.current().localizedName ?? "Mac")
+        p.relay = relayOverride
+        return p
+    }
+
+    /// The relay as typed in Pair Phone; empty means the default.
+    var relayText: String { pairing?.relay?.absoluteString ?? "" }
+
+    /// Uses a different relay, or the default for empty text. Phones pick it up
+    /// from the new QR code. Returns false if the text isn't a ws:// or wss:// URL.
+    func setRelay(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let url = Pairing.relayURL(trimmed)
+        guard trimmed.isEmpty || url != nil else { return false }
+        UserDefaults.standard.set(url?.absoluteString, forKey: Self.relayKey)
+        guard var p = pairing, p.relay != url else { return true }
+        p.relay = url
+        save(p)
+        relay?.cancel()
+        relay = nil
+        start()
+        return true
+    }
+
+    /// Joins the pairing's relay room as the mac, so phones away from home can
+    /// reach it. The relay peer is served like any other phone.
+    private func joinRelay() {
+        guard let pairing else { return }
+        let url = pairing.relayURL
+        let r = RelayChannel(url: url, role: .mac, keys: pairing.relayKeys)
+        relay = r
+        attach(Phone(channel: r))
+        Log.info("phone bridge: joining relay at \(url.host ?? url.absoluteString)")
     }
 
     private func save(_ p: Pairing) {
@@ -95,18 +144,26 @@ final class PhoneBridge {
     }
 
     private func accept(_ c: NWConnection) {
-        let phone = Phone(channel: WireChannel(c))
+        attach(Phone(channel: WireChannel(c)))
+    }
+
+    private func attach(_ phone: Phone) {
         let id = ObjectIdentifier(phone)
         phones[id] = phone
-        phone.channel.onState = { [weak self] s in
+        let via = phone.channel is RelayChannel ? " via relay" : ""
+        phone.channel.onState = { [weak self, weak phone] s in
             switch s {
             case .ready:
-                Log.info("phone bridge: phone connected")
+                Log.info("phone bridge: phone connected\(via)")
                 self?.recount()
             case .failed, .cancelled:
+                if case .failed(let why) = s, !via.isEmpty { Log.info("phone bridge: relay stopped: \(why)") }
                 self?.phones[id] = nil
                 self?.recount()
-            default: break
+            default:
+                // The relay's phone left; whoever comes next says hello and reopens its chats.
+                phone?.forget()
+                self?.recount()
             }
         }
         phone.channel.onMessage = { [weak self, weak phone] d in
@@ -117,7 +174,7 @@ final class PhoneBridge {
     }
 
     private func recount() {
-        connected = phones.values.filter { $0.channel.connection.state == .ready }.count
+        connected = phones.values.filter { $0.channel.isReady }.count
     }
 
     private func handle(_ a: Wire.Action, from phone: Phone) {
@@ -249,13 +306,19 @@ final class PhoneBridge {
     }
 }
 
-/// One connected phone and what it has been sent.
+/// One connected phone, on the local network or through the relay, and what it has been sent.
 @MainActor
 private final class Phone {
-    let channel: WireChannel
+    let channel: any FrameChannel
     var open: Set<String> = []
     var sent: [String: [Wire.Line]] = [:]
     var status: [String: Wire.Status] = [:]
 
-    init(channel: WireChannel) { self.channel = channel }
+    init(channel: any FrameChannel) { self.channel = channel }
+
+    func forget() {
+        open = []
+        sent = [:]
+        status = [:]
+    }
 }

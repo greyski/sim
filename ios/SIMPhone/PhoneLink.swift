@@ -22,9 +22,16 @@ final class PhoneLink {
     private(set) var buddies: [Wire.Buddy] = []
     private(set) var lines: [String: [Wire.Line]] = [:]
     private(set) var status: [String: Wire.Status] = [:]
+    /// Reaching the Mac through the relay rather than the local network.
+    private(set) var viaRelay = false
 
-    @ObservationIgnored private var channel: WireChannel?
+    /// The connection in use: the local one when it's up, otherwise the relay.
+    @ObservationIgnored private var channel: (any FrameChannel)?
+    @ObservationIgnored private var lan: WireChannel?
+    @ObservationIgnored private var relay: RelayChannel?
     @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var lanRetry: Task<Void, Never>?
+    @ObservationIgnored private var relaySoon: Task<Void, Never>?
     @ObservationIgnored private var wantsOn = false
     @ObservationIgnored private var openChats: Set<String> = []
     /// Counts buddy list updates, so a refresh can tell when a fresh one lands.
@@ -76,7 +83,7 @@ final class PhoneLink {
     /// asks the Mac for the latest buddy list.
     func resume() {
         guard wantsOn, !demo else { return }
-        if channel == nil { connect() } else if !connecting { sayHello() }
+        if channel != nil { sayHello() } else { connect() }
     }
 
     /// Pull to refresh: like `resume()`, but returns once a fresh buddy list
@@ -92,7 +99,7 @@ final class PhoneLink {
         if reconnecting { problem = nil }
         resume()
         let deadline = ContinuousClock.now + .seconds(reconnecting ? 12 : 5)
-        while buddyUpdates == before, channel != nil, ContinuousClock.now < deadline {
+        while buddyUpdates == before, channel != nil || connecting, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
@@ -164,58 +171,115 @@ final class PhoneLink {
 
     // MARK: Connection
 
-    /// Tries for about a minute before giving up. The first try can fail while
-    /// iOS asks for local network access, so later tries pick up the answer.
-    private func connect(attempt: Int = 0) {
-        guard let pairing, channel == nil else { return }
+    /// Tries for about a minute before giving up: the local network first, then
+    /// the relay too if that's slow. The first local try can fail while iOS asks
+    /// for local network access, so later tries pick up the answer.
+    private func connect() {
+        guard let pairing, channel == nil, !connecting else { return }
         connecting = true
-        let endpoint = NWEndpoint.service(name: pairing.service, type: Pairing.serviceType, domain: "local.", interface: nil)
-        let c = WireChannel(NWConnection(to: endpoint, using: pairing.parameters()))
-        channel = c
-        c.onState = { [weak self, weak c] s in
-            guard let self, let c, c === self.channel else { return }
-            switch s {
-            case .ready:
-                self.connecting = false
-                self.problem = nil
-                self.timeout?.cancel()
-                self.sayHello()
-                for chat in self.openChats { c.send(Wire.Action.open(chat: chat)) }
-            case .failed(let e):
-                if self.connecting, attempt < 5 { self.retry(attempt) } else {
-                    self.dropped("Lost SIM on \(pairing.service). (\(e.localizedDescription))")
-                }
-            case .cancelled:
-                self.dropped(nil)
-            case .waiting(let e):
-                // Usually the Mac isn't reachable yet; keep trying until the timeout.
-                if case .tls = e { self.dropped("\(pairing.service) didn't accept this phone. Pair again from SIM on your Mac.") }
-            default: break
-            }
+        tryLAN()
+        relaySoon = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled, self.channel == nil else { return }
+            self.tryRelay()
         }
-        c.onMessage = { [weak self] d in
-            guard let u = try? JSONDecoder().decode(Wire.Update.self, from: d) else { return }
-            self?.apply(u)
-        }
-        c.start()
         timeout?.cancel()
         timeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(12))
+            try? await Task.sleep(for: .seconds(60))
             guard let self, !Task.isCancelled, self.connecting else { return }
-            if attempt < 5 { self.retry(attempt) } else {
-                self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open and on the same Wi-Fi.")
-            }
+            self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open.")
         }
     }
 
-    private func retry(_ attempt: Int) {
-        disconnect()
-        connecting = true
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard let self, self.wantsOn, self.channel == nil else { return }
-            self.connect(attempt: attempt + 1)
+    /// One try on the local network, given 12 seconds to come up.
+    private func tryLAN() {
+        guard let pairing, lan == nil, wantsOn else { return }
+        let endpoint = NWEndpoint.service(name: pairing.service, type: Pairing.serviceType, domain: "local.", interface: nil)
+        let c = WireChannel(NWConnection(to: endpoint, using: pairing.parameters()))
+        lan = c
+        c.onState = { [weak self, weak c] s in
+            guard let self, let c, c === self.lan else { return }
+            switch s {
+            case .ready: self.use(c)
+            case .refused: self.dropped("\(pairing.service) didn't accept this phone. Pair again from SIM on your Mac.")
+            case .failed, .cancelled: self.lanLost()
+            // Usually the Mac isn't reachable yet; keep trying until the timeout.
+            default: break
+            }
         }
+        c.onMessage = { [weak self] in self?.receive($0) }
+        c.start()
+        lanRetry = Task { [weak self, weak c] in
+            try? await Task.sleep(for: .seconds(12))
+            guard let self, let c, !Task.isCancelled, c === self.lan, !c.isReady else { return }
+            self.lanLost()
+        }
+    }
+
+    /// The local connection failed or never came up. A drop hands over to the
+    /// relay right away; either way the local network keeps getting retried so
+    /// it can take back over.
+    private func lanLost() {
+        let wasInUse = channel != nil && channel === lan
+        let c = lan
+        lan = nil
+        c?.cancel()
+        if wasInUse {
+            channel = nil
+            tryRelay()
+            connect()
+            return
+        }
+        let delay: Duration = channel == nil ? .seconds(2) : .seconds(20)
+        lanRetry = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled, self.lan == nil else { return }
+            self.tryLAN()
+        }
+    }
+
+    private func tryRelay() {
+        guard let pairing, relay == nil, wantsOn else { return }
+        let r = RelayChannel(url: pairing.relayURL, role: .phone, keys: pairing.relayKeys)
+        relay = r
+        r.onState = { [weak self, weak r] s in
+            guard let self, let r, r === self.relay else { return }
+            switch s {
+            case .ready:
+                // Also sent when the Mac rejoins, so this resyncs too.
+                if self.lan?.isReady != true { self.use(r) }
+            case .waiting where self.channel === r:
+                // The Mac left the relay; give it the usual minute to come back.
+                self.channel = nil
+                self.viaRelay = false
+                self.connecting = false
+                self.connect()
+            default: break
+            }
+        }
+        r.onMessage = { [weak self] in self?.receive($0) }
+        r.start()
+    }
+
+    /// Switches to a connection that just came up. The local one wins over the relay.
+    private func use(_ c: any FrameChannel) {
+        channel = c
+        viaRelay = c is RelayChannel
+        connecting = false
+        problem = nil
+        timeout?.cancel()
+        relaySoon?.cancel()
+        if c === lan, let r = relay {
+            relay = nil
+            r.cancel()
+        }
+        sayHello()
+        for chat in openChats { c.send(Wire.Action.open(chat: chat)) }
+    }
+
+    private func receive(_ d: Data) {
+        guard let u = try? JSONDecoder().decode(Wire.Update.self, from: d) else { return }
+        apply(u)
     }
 
     /// The Mac answers with the profile and buddy list.
@@ -233,10 +297,16 @@ final class PhoneLink {
 
     private func disconnect() {
         timeout?.cancel()
+        lanRetry?.cancel()
+        relaySoon?.cancel()
         connecting = false
-        let c = channel
+        viaRelay = false
         channel = nil
-        c?.cancel()
+        let l = lan, r = relay
+        lan = nil
+        relay = nil
+        l?.cancel()
+        r?.cancel()
     }
 }
 

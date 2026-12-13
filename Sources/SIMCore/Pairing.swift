@@ -3,32 +3,53 @@ import Foundation
 import Network
 import Security
 
-/// What a phone needs to reach one Mac: its Bonjour name and a shared key.
+/// What a phone needs to reach one Mac: its Bonjour name, a shared key, and
+/// optionally a relay for when they aren't on the same network.
 /// The Mac shows it as a QR code; scanning it opens the phone app with the link.
 public struct Pairing: Codable, Sendable, Equatable {
     public static let serviceType = "_sim._tcp"
     public static let scheme = "sim-pair"
+    /// The shared relay. Anyone can host their own; see relay/README.md.
+    public static let defaultRelay = URL(string: "wss://relay.kingween.com")!
 
     /// The Mac's Bonjour service name.
     public var service: String
     /// 32 random bytes, used as the TLS pre-shared key.
     public var key: Data
+    /// A relay other than the default, if the Mac's owner picked one.
+    public var relay: URL?
 
-    public init(service: String, key: Data) {
+    public init(service: String, key: Data, relay: URL? = nil) {
         self.service = service
         self.key = key
+        self.relay = relay
+    }
+
+    /// The relay to use: the chosen one, or the default.
+    public var relayURL: URL { relay ?? Pairing.defaultRelay }
+
+    /// Keys and room for the relay, all derived from the pairing key.
+    public var relayKeys: RelayKeys { RelayKeys(secret: key) }
+
+    /// A relay address typed or scanned: a `ws://` or `wss://` URL with a host.
+    public static func relayURL(_ text: String) -> URL? {
+        guard let u = URL(string: text.trimmingCharacters(in: .whitespaces)),
+              let scheme = u.scheme?.lowercased(), scheme == "wss" || scheme == "ws",
+              let host = u.host, !host.isEmpty else { return nil }
+        return u
     }
 
     public static func fresh(service: String) -> Pairing {
         Pairing(service: service, key: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
     }
 
-    /// `sim-pair://pair?n=<service>&k=<key, base64url>`
+    /// `sim-pair://pair?n=<service>&k=<key, base64url>[&r=<relay>]`
     public var url: URL {
         var c = URLComponents()
         c.scheme = Pairing.scheme
         c.host = "pair"
         c.queryItems = [URLQueryItem(name: "n", value: service), URLQueryItem(name: "k", value: Pairing.base64url(key))]
+        if let relay { c.queryItems?.append(URLQueryItem(name: "r", value: relay.absoluteString)) }
         return c.url!
     }
 
@@ -38,7 +59,8 @@ public struct Pairing: Codable, Sendable, Equatable {
               let n = items.first(where: { $0.name == "n" })?.value, !n.isEmpty,
               let k = items.first(where: { $0.name == "k" })?.value.flatMap(Pairing.unbase64url), k.count == 32
         else { return nil }
-        self.init(service: n, key: k)
+        // A missing or unusable relay falls back to the default.
+        self.init(service: n, key: k, relay: items.first(where: { $0.name == "r" })?.value.flatMap(Pairing.relayURL))
     }
 
     /// TLS over TCP, authenticated by the shared key alone. Only a device holding
@@ -79,7 +101,7 @@ public struct Pairing: Codable, Sendable, Equatable {
 public final class WireChannel: @unchecked Sendable {
     public let connection: NWConnection
     public var onMessage: (@MainActor (Data) -> Void)?
-    public var onState: (@MainActor (NWConnection.State) -> Void)?
+    public var onState: (@MainActor (ChannelState) -> Void)?
     private var buffer = Data()
     private static let maxFrame = 32 << 20
 
@@ -89,7 +111,7 @@ public final class WireChannel: @unchecked Sendable {
 
     public func start() {
         connection.stateUpdateHandler = { [weak self] s in
-            MainActor.assumeIsolated { self?.onState?(s) }
+            MainActor.assumeIsolated { self?.onState?(WireChannel.state(s)) }
         }
         receive()
         connection.start(queue: .main)
@@ -97,10 +119,23 @@ public final class WireChannel: @unchecked Sendable {
 
     public func cancel() { connection.cancel() }
 
-    public func send<T: Encodable>(_ value: T) {
-        guard let body = try? JSONEncoder().encode(value) else { return }
+    public var isReady: Bool { connection.state == .ready }
+
+    public func send(frame body: Data) {
         var len = UInt32(body.count).bigEndian
         connection.send(content: Data(bytes: &len, count: 4) + body, completion: .contentProcessed { _ in })
+    }
+
+    private static func state(_ s: NWConnection.State) -> ChannelState {
+        switch s {
+        case .setup, .preparing: .connecting
+        case .ready: .ready
+        case .waiting(.tls): .refused
+        case .waiting(let e): .waiting(e.localizedDescription)
+        case .failed(let e): .failed(e.localizedDescription)
+        case .cancelled: .cancelled
+        @unknown default: .connecting
+        }
     }
 
     private func receive() {
@@ -119,3 +154,6 @@ public final class WireChannel: @unchecked Sendable {
         }
     }
 }
+
+// Declared apart from the class so it stays nonisolated; its callbacks hop to main.
+extension WireChannel: FrameChannel {}

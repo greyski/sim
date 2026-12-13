@@ -56,10 +56,14 @@ private struct DoingBubble: View {
         let classic = Classic.shared.on
         ZStack(alignment: .top) {
             if let text = chat.doing {
-                VStack(spacing: 0) {
+                // Classic Mode outlines the tail and lays it over the box's top edge,
+                // so the border runs around the tail instead of under it.
+                VStack(spacing: classic ? -1 : 0) {
                     BubbleTail()
-                        .fill(Theme.tile)
+                        .fill(classic ? Classic.white : Theme.tile)
+                        .overlay { if classic { BubbleTail(closed: false).stroke(Classic.boxBorder, lineWidth: 1) } }
                         .frame(width: 12, height: 6)
+                        .zIndex(1)
                     Text(text)
                         .id(text)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
@@ -112,12 +116,15 @@ private struct ModelTag: View {
 
 /// The little point on top of the bubble, aimed at the icon.
 private struct BubbleTail: Shape {
+    /// Open leaves out the base, for outlining just the two sides.
+    var closed = true
+
     func path(in r: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.maxY))
         p.addLine(to: CGPoint(x: r.midX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-        p.closeSubpath()
+        if closed { p.closeSubpath() }
         return p
     }
 }

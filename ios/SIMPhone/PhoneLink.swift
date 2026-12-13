@@ -26,6 +26,8 @@ final class PhoneLink {
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var wantsOn = false
     @ObservationIgnored private var openChats: Set<String> = []
+    /// Counts buddy list updates, so a refresh can tell when a fresh one lands.
+    @ObservationIgnored private var buddyUpdates = 0
     let demo = UserDefaults.standard.bool(forKey: "demo")
 
     var macName: String? { pairing?.service }
@@ -61,10 +63,37 @@ final class PhoneLink {
         openChats = []
     }
 
-    /// Reconnects after the app comes back to the foreground, if the link dropped.
+    /// Forgets the Mac: signs off and deletes the pairing.
+    func unpair() {
+        signOff()
+        PairingStore.clear()
+        pairing = nil
+        problem = nil
+    }
+
+    /// Coming back to the foreground: reconnects if the link dropped, otherwise
+    /// asks the Mac for the latest buddy list.
     func resume() {
-        guard wantsOn, !demo, channel == nil else { return }
-        connect()
+        guard wantsOn, !demo else { return }
+        if channel == nil { connect() } else if !connecting { sayHello() }
+    }
+
+    /// Pull to refresh: like `resume()`, but returns once a fresh buddy list
+    /// arrives, the connection fails, or it gives up waiting.
+    func refresh() async {
+        if demo {
+            try? await Task.sleep(for: .milliseconds(500))
+            return
+        }
+        guard wantsOn, pairing != nil else { return }
+        let before = buddyUpdates
+        let reconnecting = channel == nil
+        if reconnecting { problem = nil }
+        resume()
+        let deadline = ContinuousClock.now + .seconds(reconnecting ? 12 : 5)
+        while buddyUpdates == before, channel != nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     func open(_ chat: String) {
@@ -116,6 +145,12 @@ final class PhoneLink {
         case .profile(let p): profile = p
         case .buddies(let b):
             buddies = b
+            buddyUpdates += 1
+            // Forget chats deleted on the Mac.
+            let ids = Set(b.map(\.id))
+            openChats.formIntersection(ids)
+            lines = lines.filter { ids.contains($0.key) }
+            status = status.filter { ids.contains($0.key) }
             if wantsOn { signedOn = true }
         case .transcript(let chat, let l): lines[chat] = l
         case .tail(let chat, let from, let l):
@@ -141,8 +176,9 @@ final class PhoneLink {
             switch s {
             case .ready:
                 self.connecting = false
+                self.problem = nil
                 self.timeout?.cancel()
-                c.send(Wire.Action.hello(device: UIDevice.current.name))
+                self.sayHello()
                 for chat in self.openChats { c.send(Wire.Action.open(chat: chat)) }
             case .failed(let e):
                 if self.connecting, attempt < 5 { self.retry(attempt) } else {
@@ -179,6 +215,11 @@ final class PhoneLink {
             guard let self, self.wantsOn, self.channel == nil else { return }
             self.connect(attempt: attempt + 1)
         }
+    }
+
+    /// The Mac answers with the profile and buddy list.
+    private func sayHello() {
+        channel?.send(Wire.Action.hello(device: UIDevice.current.name))
     }
 
     private func dropped(_ why: String?) {
@@ -222,6 +263,10 @@ enum PairingStore {
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(q as CFDictionary, nil)
         if status != errSecSuccess { print("pairing: keychain save failed (\(status))") }
+    }
+
+    static func clear() {
+        SecItemDelete(query as CFDictionary)
     }
 }
 

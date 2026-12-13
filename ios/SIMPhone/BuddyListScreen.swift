@@ -5,6 +5,7 @@ import SIMCore
 struct BuddyListScreen: View {
     private var link = PhoneLink.shared
     @State private var collapsed: Set<String> = []
+    @State private var confirmUnpair = false
     /// `-open <chat>` at launch starts inside that chat (for screenshots).
     @State private var path: [String] = UserDefaults.standard.string(forKey: "open").map { [$0] } ?? []
 
@@ -27,6 +28,7 @@ struct BuddyListScreen: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .refreshable { await link.refresh() }
             .safeAreaInset(edge: .top) {
                 if let p = link.problem {
                     Label(p, systemImage: "wifi.exclamationmark")
@@ -45,9 +47,28 @@ struct BuddyListScreen: View {
                     Button("Sign Off") { link.signOff() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    BuddyIcon(icon: link.profile.icon, tint: WallColors.tint(link.profile.wallColor), size: 30)
+                    Menu {
+                        if let mac = link.macName, !link.demo {
+                            Section("Paired with \(mac)") {
+                                Button("Unpair…", systemImage: "link", role: .destructive) { confirmUnpair = true }
+                            }
+                        }
+                        Button("Sign Off", systemImage: "rectangle.portrait.and.arrow.right") { link.signOff() }
+                    } label: {
+                        BuddyIcon(icon: link.profile.icon, tint: WallColors.tint(link.profile.wallColor), size: 30)
+                    }
                 }
             }
+            .confirmationDialog("Unpair from \(link.macName ?? "your Mac")?", isPresented: $confirmUnpair,
+                                titleVisibility: .visible) {
+                Button("Sign Off and Unpair", role: .destructive) { link.unpair() }
+            } message: {
+                Text("To use SIM again, scan the pairing code on your Mac.")
+            }
+        }
+        // A chat deleted on the Mac closes here too.
+        .onChange(of: link.buddies) {
+            path.removeAll { link.buddy($0) == nil }
         }
     }
 }

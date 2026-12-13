@@ -22,6 +22,7 @@ final class PhoneBridge {
     @ObservationIgnored private var phones: [ObjectIdentifier: Phone] = [:]
     @ObservationIgnored private var watched: Set<String> = []
     @ObservationIgnored private var buddiesQueued = false
+    @ObservationIgnored private var watchingBuddies = false
 
     private static let url = Paths.appSupport.appendingPathComponent("phone-pairing.json")
 
@@ -126,6 +127,11 @@ final class PhoneBridge {
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
         case .open(let chat):
+            // A phone that missed a deletion would otherwise reopen the chat here.
+            guard AppState.shared.buddy(chat) != nil || Chat.live(chat) != nil else {
+                phone.channel.send(Wire.Update.buddies(buddies))
+                return
+            }
             phone.open.insert(chat)
             phone.sent[chat] = nil
             phone.status[chat] = nil
@@ -162,6 +168,8 @@ final class PhoneBridge {
 
     /// Sends the buddy list to every phone whenever it changes.
     private func watchBuddies() {
+        guard !watchingBuddies else { return }
+        watchingBuddies = true
         observe { [weak self] in _ = self?.buddies; _ = self?.profile } changed: { [weak self] in
             guard let self, !self.buddiesQueued else { return }
             self.buddiesQueued = true

@@ -4,6 +4,8 @@ import SwiftUI
 struct SignOnScreen: View {
     private var link = PhoneLink.shared
     @State private var pasteFailed = false
+    @State private var scanning = false
+    @State private var confirmUnpair = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,7 +47,13 @@ struct SignOnScreen: View {
         .frame(maxWidth: .infinity)
         .background(Art.coral.opacity(0.12).ignoresSafeArea())
         .alert("That isn't a SIM pairing link", isPresented: $pasteFailed) {} message: {
-            Text("Copy the link under the QR code in SIM on your Mac (Setup ▸ Pair iPhone…), then try again.")
+            Text("Copy the link under the pairing code in SIM on your Mac, then try again.")
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            PairScanner { url in
+                scanning = false
+                _ = link.pair(with: url)
+            }
         }
     }
 
@@ -53,17 +61,32 @@ struct SignOnScreen: View {
         VStack(spacing: 8) {
             Label(mac, systemImage: "desktopcomputer").font(.headline)
             Text("Chats come from SIM on this Mac.").font(.caption).foregroundStyle(.secondary)
-            Button("Pair a different Mac", action: paste).font(.caption)
+            Button("Unpair", role: .destructive) { confirmUnpair = true }
+                .font(.caption)
+                .confirmationDialog("Unpair from \(mac)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+                    Button("Unpair", role: .destructive) { link.unpair() }
+                } message: {
+                    Text("To use SIM again, scan the pairing code on your Mac.")
+                }
         }
     }
 
     private var unpaired: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Pair with your Mac").font(.headline)
-            Text("On your Mac, open SIM and choose **Pair iPhone…** from the Setup menu. Then point your iPhone's Camera at the code and tap the link.")
+        VStack(spacing: 14) {
+            Button { scanning = true } label: {
+                Label("Pair", systemImage: "qrcode.viewfinder")
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            Text("On your Mac, click Pair in the Buddy List, then scan the code.")
                 .font(.callout).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Paste Pairing Link", action: paste).font(.callout)
+            Button("Paste Pairing Link", action: paste).font(.footnote)
         }
     }
 

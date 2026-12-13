@@ -11,12 +11,25 @@ struct IMView: View {
     var body: some View {
         let classic = Classic.shared.on
         VStack(spacing: 6) {
-            TranscriptView(chat: chat)
-                .background(classic ? Classic.white : .clear)
-                .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
+            HStack(alignment: .top, spacing: 6) {
+                BuddyIconView(id: BuddyIcons.icon(for: chat.sessionId, name: chat.screenName), tint: chat.tint,
+                              help: "\(chat.screenName)'s buddy icon. Click to change it.") { id in
+                    if let sid = chat.sessionId { BuddyIcons.set(id, for: sid) }
+                }
+                .padding([.leading, .top], classic ? 0 : 6)
+                TranscriptView(chat: chat)
+                    .background(classic ? Classic.white : .clear)
+                    .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
+            }
             if chat.openElsewhere { ElsewhereNote(chat: chat) }
-            ComposerView(chat: chat)
-                .padding([.horizontal, .bottom], classic ? 0 : 6)
+            HStack(alignment: .top, spacing: 6) {
+                BuddyIconView(id: BuddyIconBook.shared.mine, tint: chat.tint,
+                              help: "Your buddy icon, shown in every chat. Click to change it.") { id in
+                    BuddyIconBook.shared.mine = id
+                }
+                ComposerView(chat: chat)
+            }
+            .padding([.horizontal, .bottom], classic ? 0 : 6)
         }
         .padding(classic ? 6 : 0)
         .background(classic ? Classic.beige : chat.tint.body)
@@ -30,6 +43,9 @@ struct IMView: View {
         .task {
             await chat.load()
             if !Task.isCancelled { chat.connect() }
+            if let sid = chat.sessionId, chat.screenName != Chat.defaultScreenName {
+                await BuddyIcons.make(for: sid, name: chat.screenName, topic: chat.title)
+            }
         }
         .onDisappear { chat.close() }
     }

@@ -82,3 +82,7 @@ Debug log: `~/Library/Logs/SIM.log`. SIM's own data (titles, groups, screen
 names, colors) lives in `~/Library/Application Support/SIM/`. SIM never
 edits Claude's transcripts; the CLI itself records each chat's screen name
 as its session name.
+
+## Credits
+
+Buddy icons are from [Blobmoji](https://github.com/C1710/blobmoji), based on Noto Emoji, used under the Apache License 2.0 (see `assets/buddy-icons/LICENSE`).

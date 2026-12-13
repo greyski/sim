@@ -427,3 +427,21 @@ struct LiveCLITests {
         #expect(lines[0].choices == nil && lines[1].rendered == nil && lines[1].choices?.options == ["A", "B"])
     }
 }
+
+@Suite @MainActor struct BuddyIconTests {
+    @Test func catalogShipsWithImages() {
+        #expect(BuddyIcons.catalog.count > 150)
+        #expect(BuddyIcons.catalog.allSatisfy { BuddyIcons.image($0) != nil })
+    }
+
+    @Test func readsTheAgentsPick() {
+        #expect(BuddyIcons.valid("pickup_truck") == "pickup_truck")
+        #expect(BuddyIcons.valid(" \"Pizza\".\nbecause") == "pizza")
+        #expect(BuddyIcons.valid("a truck") == nil)
+    }
+
+    @Test func standInIsStablePerName() {
+        #expect(BuddyIcons.fallback("HaggleHog") == BuddyIcons.fallback("HaggleHog"))
+        #expect(BuddyIcons.catalog.contains(BuddyIcons.fallback("HaggleHog")))
+    }
+}

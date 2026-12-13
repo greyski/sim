@@ -36,6 +36,8 @@ final class Chat {
     @ObservationIgnored private var link: AgentLink!
     /// Kept until the chat is titled.
     @ObservationIgnored private var firstPrompt: String?
+    /// The emoji that came with the screen name, kept until the chat is titled.
+    @ObservationIgnored private var nameEmoji: String?
     @ObservationIgnored private var historyPath: URL?
     static let defaultScreenName = "Buddy"
     var screenName: String = Chat.defaultScreenName {
@@ -133,7 +135,11 @@ final class Chat {
         loading = false
         lines = history
         if let sid = sessionId, screenName == Chat.defaultScreenName, let t = AppState.shared.buddy(sid)?.title {
-            Task { if let n = await ScreenNames.make(for: sid, topic: t) { self.screenName = n } }
+            Task {
+                guard let n = await ScreenNames.make(for: sid, topic: t) else { return }
+                self.screenName = n.name
+                BuddyIcons.autoPick(for: sid, emoji: n.emoji, title: t, name: n.name)
+            }
         }
     }
 
@@ -382,8 +388,9 @@ final class Chat {
         Task {
             let n = await ScreenNames.generate(topic: prompt)
             if let n, self.screenName == Chat.defaultScreenName {
-                self.screenName = n
-                if let sid = self.sessionId { ScreenNames.keep(n, for: sid) }
+                self.screenName = n.name
+                self.nameEmoji = n.emoji
+                if let sid = self.sessionId { ScreenNames.keep(n.name, for: sid) }
             }
             self.naming = false
         }
@@ -400,9 +407,16 @@ final class Chat {
             }
             if self.screenName == Chat.defaultScreenName {
                 let topic = "\(self.title)\n\(prompt.prefix(400))"
-                if let n = await ScreenNames.make(for: sid, topic: topic) { self.screenName = n }
+                if let n = await ScreenNames.make(for: sid, topic: topic) {
+                    self.screenName = n.name
+                    self.nameEmoji = n.emoji
+                }
             } else {
                 ScreenNames.keep(self.screenName, for: sid)
+            }
+            if self.screenName != Chat.defaultScreenName {
+                BuddyIcons.autoPick(for: sid, emoji: self.nameEmoji, title: self.title, name: self.screenName)
+                self.nameEmoji = nil
             }
         }
     }

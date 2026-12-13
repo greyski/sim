@@ -8,8 +8,9 @@ conversation opens in its own **IM window**.
   open chat show as "online". Group them yourself if you like (Group > New
   Group…, then drag a buddy in or right-click > Move to), and fold several
   chats on one topic into a single buddy with Group > Merge Chats….
-- **IM windows.** Open as many as you like. Each chat gets its own color and a
-  screen name Claude picks from the topic. Return sends; Shift-Return adds a
+- **IM windows.** Open as many as you like. Each chat gets its own color, a
+  screen name Claude picks from the topic, and a buddy icon to match (pick
+  your own from its profile any time). Return sends; Shift-Return adds a
   line; the paperclip attaches files and images. The stop button interrupts
   Claude, and your next message picks the chat back up.
 - **Questions as buttons.** When Claude needs you to choose, the options show

@@ -7,10 +7,15 @@ enum Art {
     /// The person's own screen-name color.
     static let me = Color(red: 0.30, green: 0.55, blue: 0.85)
 
+    @MainActor private static var cache: [String: Image] = [:]
+
     @MainActor static func image(_ name: String) -> Image? {
+        if let i = cache[name] { return i }
         guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Art"),
-              let i = UIImage(contentsOfFile: url.path) else { return nil }
-        return Image(uiImage: i)
+              let ui = UIImage(contentsOfFile: url.path) else { return nil }
+        let i = Image(uiImage: ui)
+        cache[name] = i
+        return i
     }
 }
 

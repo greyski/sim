@@ -93,6 +93,5 @@ public enum Wire {
         case close(chat: String)
         case send(chat: String, text: String)
         case stop(chat: String)
-        case newChat(text: String)
     }
 }

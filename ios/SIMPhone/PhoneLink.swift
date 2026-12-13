@@ -261,8 +261,7 @@ enum PairingStore {
         var q = query
         q[kSecValueData as String] = d
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(q as CFDictionary, nil)
-        if status != errSecSuccess { print("pairing: keychain save failed (\(status))") }
+        SecItemAdd(q as CFDictionary, nil)
     }
 
     static func clear() {
@@ -278,7 +277,7 @@ enum Sample {
         func b(_ id: String, _ name: String, _ title: String, _ group: String, _ tint: String, _ wall: String,
                online: Bool = true, ago: Double) -> Wire.Buddy {
             Wire.Buddy(id: id, screenName: name, title: title, group: group, online: online, busy: false,
-                       tint: tint, icon: IconCatalog.robot, wall: wall, lastActive: now - ago)
+                       tint: tint, icon: wall, wall: wall, lastActive: now - ago)
         }
         return [
             b("s1", "ScriptGoblin", "Fix the flaky upload test", "Buddies", "forest", "jack_o_lantern", ago: 60),

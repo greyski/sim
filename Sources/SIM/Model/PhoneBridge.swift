@@ -142,8 +142,6 @@ final class PhoneBridge {
             Task { await self.chat(chat)?.send(text) }
         case .stop(let chat):
             Chat.live(chat)?.stop()
-        case .newChat:
-            Log.info("phone bridge: new chats from the phone aren't supported yet")
         }
     }
 

@@ -46,4 +46,5 @@ targets:
           dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           rsync -a --delete "$SRCROOT/../assets/buddy-icons/" "$dest/BuddyIcons/"
           mkdir -p "$dest/Art"
-          cp "$SRCROOT/../assets/mascot/critter-clear.png" "$SRCROOT"/../assets/icons/*.png "$dest/Art/"
+          cp "$SRCROOT/../assets/mascot/critter-clear.png" \
+            "$SRCROOT"/../assets/icons/{send,stop,signon}.png "$dest/Art/"

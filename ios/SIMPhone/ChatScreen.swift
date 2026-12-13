@@ -14,7 +14,6 @@ struct ChatScreen: View {
     private var buddy: Wire.Buddy? { link.buddy(chat) }
     private var tint: Tint { buddy?.look ?? Tint.all[0] }
     private var status: Wire.Status? { link.status[chat] }
-    /// The latest step while the agent works.
     private var doing: String? {
         guard status?.busy == true, let last = link.lines[chat]?.last, last.kind == .step else { return nil }
         return last.text
@@ -54,7 +53,7 @@ struct ChatScreen: View {
                         Button("Show earlier messages (\(start))") {
                             let anchor = all[start].id
                             shown += ChatScreen.page
-                            Task { @MainActor in proxy.scrollTo(anchor, anchor: .top) }
+                            Task { proxy.scrollTo(anchor, anchor: .top) }
                         }
                         .font(.footnote)
                         .frame(maxWidth: .infinity)
@@ -87,12 +86,14 @@ struct ChatScreen: View {
     static let page = 80
 
     private func scrollToEnd(_ proxy: ScrollViewProxy) {
-        Task { @MainActor in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) } }
+        Task { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) } }
     }
 
     private var composer: some View {
         let me = WallColors.tint(link.profile.wallColor)
         let busy = status?.busy == true
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let stop = busy && empty
         return HStack(alignment: .bottom, spacing: 10) {
             TextField("Message \(buddy?.screenName ?? "")", text: $draft, axis: .vertical)
                 .lineLimit(1...6)
@@ -102,14 +103,13 @@ struct ChatScreen: View {
                 .background(me.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(me.border))
             Button {
-                if busy && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if stop {
                     link.stop(chat)
                 } else {
                     link.send(draft, to: chat)
                     draft = ""
                 }
             } label: {
-                let stop = busy && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Group {
                     if let i = Art.image(stop ? "stop" : "send") {
                         i.resizable().interpolation(.high).scaledToFit()
@@ -118,10 +118,10 @@ struct ChatScreen: View {
                     }
                 }
                 .frame(width: 42, height: 42)
-                .opacity(!busy && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
+                .opacity(!busy && empty ? 0.4 : 1)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(busy ? "Stop" : "Send")
+            .accessibilityLabel(stop ? "Stop" : "Send")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -147,11 +147,7 @@ private struct LineView: View {
             named(me, Art.me)
         case .agent:
             named(buddy, tint.color)
-        case .step:
-            Label(line.text, systemImage: "gearshape")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        case .system:
+        case .step, .system:
             Text(line.text).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
         case .error:
             Text(line.text).font(.footnote).foregroundStyle(.red)

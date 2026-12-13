@@ -21,6 +21,14 @@ conversation opens in its own **IM window**.
 - **On your phone.** Every open chat shows up in the Claude app's Code tab
   (Remote Control), under its screen name. Messages you send from the phone
   appear in the SIM window too.
+- **SIM for iPhone (optional, build it yourself).** The `ios/` folder holds
+  a companion app with the same Buddy List, chats, buttons and models. Build
+  it with Xcode and XcodeGen (`cd ios && xcodegen generate`, then run the
+  SIMPhone scheme on your phone with your own team), click **Pair** in the
+  Mac's Buddy List and scan the code. It works over your home Wi-Fi; to reach
+  the Mac from elsewhere, host the small relay in `relay/` (see its README).
+- **Split off a new goal.** When a message starts something unrelated, the
+  buddy offers to move it into a fresh chat with a short brief.
 - **Chats from the terminal.** Sessions you started in a terminal are in the
   Buddy List as well. One that's still open there can be moved into SIM with
   Move Here.

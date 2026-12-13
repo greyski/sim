@@ -266,6 +266,7 @@ final class Chat {
     /// `display` shows a short line in place of a message SIM wrote, which is
     /// handed over without triage. `topic` names a new chat instead of the text.
     func send(_ raw: String, files: [URL] = [], display: String? = nil, topic: String? = nil) {
+        guard !closed else { return }
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return }
         if !files.isEmpty {
@@ -464,6 +465,7 @@ final class Chat {
         backgroundTasks = 0
         Log.info("IM closed \(sessionId ?? "new")")
         link.stop()
+        setBusy(false)
         if let sessionId {
             AppState.shared.unregister(sessionId)
         }

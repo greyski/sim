@@ -38,7 +38,7 @@ public enum MarkdownBlock: Hashable, Sendable {
             let parts = intent?.components ?? []
 
             if let cell = parts.firstIndex(where: { if case .tableCell = $0.kind { true } else { false } }) {
-                let row = parts[cell + 1].identity
+                let row = parts.indices.contains(cell + 1) ? parts[cell + 1].identity : 0
                 let id = parts.first { if case .table = $0.kind { true } else { false } }?.identity ?? 0
                 if table?.id != id { endTable() }
                 var t = table ?? (id, [], -1)

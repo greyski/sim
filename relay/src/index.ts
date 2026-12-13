@@ -16,7 +16,7 @@ type Role = "mac" | "phone";
 
 const ROOM = /^[0-9a-f]{64}$/;
 const MAX_MESSAGE = 1 << 20;
-const MAX_PHONES = 4;
+const MAX_PHONES = 1;
 
 const UP = JSON.stringify({ peer: "up" });
 const DOWN = JSON.stringify({ peer: "down" });

@@ -67,7 +67,7 @@ final class PhoneBridge {
     // MARK: Relay
 
     private static var relayOverride: URL? {
-        UserDefaults.standard.string(forKey: relayKey).flatMap(Pairing.relayURL)
+        Paths.defaults.string(forKey: relayKey).flatMap(Pairing.relayURL)
     }
 
     private static func freshPairing() -> Pairing {
@@ -85,7 +85,7 @@ final class PhoneBridge {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let url = Pairing.relayURL(trimmed)
         guard trimmed.isEmpty || url != nil else { return false }
-        UserDefaults.standard.set(url?.absoluteString, forKey: Self.relayKey)
+        Paths.defaults.set(url?.absoluteString, forKey: Self.relayKey)
         guard var p = pairing, p.relay != url else { return true }
         p.relay = url
         save(p)
@@ -159,6 +159,8 @@ final class PhoneBridge {
             case .failed, .cancelled:
                 if case .failed(let why) = s, !via.isEmpty { Log.info("phone bridge: relay stopped: \(why)") }
                 self?.phones[id] = nil
+                // A dead relay is joined again on the next start.
+                if let self, self.relay === phone?.channel { self.relay = nil }
                 self?.recount()
             default:
                 // The relay's phone left; whoever comes next says hello and reopens its chats.

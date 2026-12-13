@@ -4,7 +4,7 @@ Lets the phone app reach SIM on your Mac when they aren't on the same network.
 It's a Cloudflare Worker with one Durable Object per paired Mac ("room").
 
 - `GET /r/<room>?role=mac|phone` opens a WebSocket. A room holds one Mac and up
-  to four phones; a new Mac connection replaces the old one.
+  to one phone; a new connection on either side replaces the old one.
 - Binary messages from one side go to the other. The relay adds only
   `{"peer":"up"}` and `{"peer":"down"}` text messages.
 - Messages are sealed end to end with keys derived from the pairing key. The

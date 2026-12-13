@@ -1,9 +1,12 @@
+import SIMCore
 import SwiftUI
 
 @main
 struct SIMPhoneApp: App {
     private var link = PhoneLink.shared
     @Environment(\.scenePhase) private var phase
+    /// A pairing link opened from outside the app, waiting for a yes.
+    @State private var incoming: Pairing?
 
     init() {
         let d = UserDefaults.standard
@@ -31,7 +34,16 @@ struct SIMPhoneApp: App {
             }
             .animation(.easeInOut(duration: 0.25), value: link.signedOn)
             .tint(Art.coral)
-            .onOpenURL { _ = link.pair(with: $0) }
+            // A link can come from anywhere, so it never re-pairs without asking.
+            .onOpenURL { incoming = Pairing(url: $0) }
+            .confirmationDialog(incoming.map { "Pair with \($0.service)?" } ?? "",
+                                isPresented: Binding(get: { incoming != nil }, set: { if !$0 { incoming = nil } }),
+                                titleVisibility: .visible, presenting: incoming) { p in
+                Button("Pair") { link.pair(p) }
+            } message: { p in
+                Text(p.relay.map { "Away from home it connects through \($0.host ?? $0.absoluteString)." }
+                     ?? "Only pair with a Mac you own.")
+            }
             .onChange(of: phase) { if phase == .active { link.resume() } }
         }
     }

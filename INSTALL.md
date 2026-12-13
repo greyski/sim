@@ -25,8 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/greyski/sim/main/install.sh | bash
 
 It downloads the latest SIM from this repository's releases, puts it in
 `/Applications` (or `~/Applications` if that folder isn't writable) and opens
-it. SIM isn't notarized by Apple; downloading it this way, rather than
-through a browser, avoids macOS's "can't be opened" warning.
+it. SIM is signed and notarized by Apple, so it opens without warnings.
 
 To keep it in the Dock: right-click its Dock icon > Options > Keep in Dock.
 

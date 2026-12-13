@@ -43,12 +43,16 @@ final class PhoneLink {
     /// Handles a scanned pairing link, then signs on.
     func pair(with url: URL) -> Bool {
         guard let p = Pairing(url: url) else { return false }
+        pair(p)
+        return true
+    }
+
+    func pair(_ p: Pairing) {
         disconnect()
         PairingStore.save(p)
         pairing = p
         problem = nil
         signOn()
-        return true
     }
 
     func signOn() {
@@ -290,7 +294,7 @@ final class PhoneLink {
                 // Also sent when the Mac rejoins, so this resyncs too.
                 if self.lan?.isReady != true { self.use(r) }
             case .waiting where self.channel === r:
-                // The Mac left the relay; give it the usual minute to come back.
+                // The Mac left the relay; drop it until the next sign on.
                 self.channel = nil
                 self.viaRelay = false
                 self.connecting = false

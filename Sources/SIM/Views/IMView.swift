@@ -12,7 +12,7 @@ struct IMView: View {
         let classic = Classic.shared.on
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 6) {
-                let icon = BuddyIcons.icon(for: chat.sessionId, name: chat.screenName)
+                let icon = BuddyIcons.icon(for: chat.sessionId)
                 IconColumn(icon: icon, motif: icon, hue: chat.tint.hue,
                            help: "\(chat.screenName)'s buddy icon. Click to change it.",
                            choose: chat.sessionId.map { sid in { BuddyIcons.set($0, for: sid) } })
@@ -44,9 +44,6 @@ struct IMView: View {
         .task {
             await chat.load()
             if !Task.isCancelled { chat.connect() }
-            if let sid = chat.sessionId, chat.screenName != Chat.defaultScreenName {
-                await BuddyIcons.make(for: sid, name: chat.screenName, topic: chat.title)
-            }
         }
         .onDisappear { chat.close() }
     }

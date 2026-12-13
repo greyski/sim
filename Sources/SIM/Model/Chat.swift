@@ -325,9 +325,6 @@ final class Chat {
             } else {
                 ScreenNames.keep(self.screenName, for: sid)
             }
-            if self.screenName != Chat.defaultScreenName {
-                await BuddyIcons.make(for: sid, name: self.screenName, topic: "\(self.title)\n\(prompt.prefix(400))")
-            }
         }
     }
 

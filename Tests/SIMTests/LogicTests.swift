@@ -440,18 +440,19 @@ struct LiveCLITests {
 
 @Suite @MainActor struct BuddyIconTests {
     @Test func catalogShipsWithImages() {
-        #expect(BuddyIcons.catalog.count > 150)
+        #expect(BuddyIcons.entries.count > 1300)
+        #expect(BuddyIcons.groups.count == 8)
         #expect(BuddyIcons.catalog.allSatisfy { BuddyIcons.image($0) != nil })
     }
 
-    @Test func readsTheAgentsPick() {
-        #expect(BuddyIcons.valid("pickup_truck") == "pickup_truck")
-        #expect(BuddyIcons.valid(" \"Pizza\".\nbecause") == "pizza")
-        #expect(BuddyIcons.valid("a truck") == nil)
+    @Test func searchMatchesNamesAndIds() {
+        #expect(BuddyIcons.filter(group: "", query: "lollipop").map(\.id) == ["lollipop"])
+        #expect(BuddyIcons.filter(group: "", query: "pickup").map(\.id).contains("pickup_truck"))
+        #expect(BuddyIcons.filter(group: "Food & Drink", query: "").contains { $0.id == "pizza" })
     }
 
-    @Test func standInIsStablePerName() {
-        #expect(BuddyIcons.fallback("HaggleHog") == BuddyIcons.fallback("HaggleHog"))
-        #expect(BuddyIcons.catalog.contains(BuddyIcons.fallback("HaggleHog")))
+    @Test func buddiesStartAsTheRobot() {
+        #expect(BuddyIcons.icon(for: nil) == BuddyIcons.robot)
+        #expect(BuddyIcons.image(BuddyIcons.robot) != nil)
     }
 }

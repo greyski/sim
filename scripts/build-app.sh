@@ -24,7 +24,7 @@ done
 cp assets/mascot/banner.png "$APP/Contents/Resources/Mascot.png"
 # Toolbar icons: the critter doing each action (assets/icons/make_icons.py).
 for i in im group setup attach send stop signon connect; do cp "assets/icons/$i.png" "$APP/Contents/Resources/Icon-$i.png"; done
-# Buddy icons: Blobmoji (Apache 2.0), from ~/claude/scripts/blobmoji_icons.py.
+# Buddy icons: Blobmoji (Apache 2.0); see assets/buddy-icons/LICENSE.
 cp -R assets/buddy-icons "$APP/Contents/Resources/BuddyIcons"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 

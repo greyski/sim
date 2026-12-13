@@ -25,7 +25,7 @@ struct IMView: View {
                 let me = BuddyIconBook.shared
                 IconColumn(icon: me.mine, motif: me.wallMotif, hue: WallColors.hue(me.wallColor),
                            help: "Your buddy icon. Change it in My Profile.",
-                           tap: { AppState.shared.openProfile?() }, turn: chat, mine: true)
+                           tap: { AppState.shared.openProfile?() }, mine: true)
                 ComposerView(chat: chat)
             }
             .fixedSize(horizontal: false, vertical: true)

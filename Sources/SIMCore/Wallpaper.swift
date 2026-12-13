@@ -3,7 +3,7 @@ import SwiftUI
 /// A buddy-icon wallpaper: one icon as a one-color silhouette, tiled on a soft
 /// color. `hue` in degrees, negative for gray. `light` forces the light colors.
 /// While `moving`, the tiles drift slowly up and to the right, easing to a stop
-/// when it turns off (used to show whose turn it is).
+/// when it turns off (used to show who's active).
 public struct Wallpaper: View {
     let motif: String
     let hue: Double

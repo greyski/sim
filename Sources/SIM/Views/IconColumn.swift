@@ -12,8 +12,7 @@ struct IconColumn: View {
     /// A buddy's chat: shows what its agent is doing in a bubble under the icon,
     /// and clicking the icon opens the buddy's style panel.
     var chat: Chat?
-    /// The chat whose turn this column shows: the wallpaper drifts while it's
-    /// this side's turn (the agent's while it works, yours while it waits).
+    /// The chat whose work makes this column drift. Your own column (`mine`) always drifts.
     var turn: Chat?
     var mine = false
 
@@ -34,6 +33,7 @@ struct IconColumn: View {
     }
 }
 
+/// The buddy's wallpaper drifts while it works; yours always drifts, since you can type any time.
 /// Reads `busy` on its own, so a turn change doesn't redraw the rest of the column.
 private struct TurnWallpaper: View {
     let motif: String
@@ -43,7 +43,7 @@ private struct TurnWallpaper: View {
 
     var body: some View {
         Wallpaper(motif: motif, hue: hue, light: Classic.shared.on,
-                  moving: turn.map { $0.busy != mine } ?? false)
+                  moving: mine || turn?.busy == true)
     }
 }
 

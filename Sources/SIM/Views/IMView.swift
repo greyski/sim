@@ -283,7 +283,6 @@ private struct ComposerView: View {
             }
         }
         .padding(.horizontal, 2)
-        .padding(.top, 4)
         .onChange(of: chat.sessionId, initial: true) { fmt.chatKey = { [chat] in chat.sessionId } }
     }
 

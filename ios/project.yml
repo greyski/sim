@@ -47,4 +47,4 @@ targets:
           rsync -a --delete --exclude keywords.tsv "$SRCROOT/../assets/buddy-icons/" "$dest/BuddyIcons/"
           mkdir -p "$dest/Art"
           cp "$SRCROOT/../assets/mascot/critter-clear.png" \
-            "$SRCROOT"/../assets/icons/{send,stop,signon}.png "$dest/Art/"
+            "$SRCROOT"/../assets/icons/{send,stop,signon,pair,computer}.png "$dest/Art/"

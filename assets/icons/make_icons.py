@@ -116,6 +116,17 @@ def door(x, y, w, h):
             f'<circle cx="{x+w+w*0.42}" cy="{y+h*0.55}" r="18" fill="{WOOD2}"/>')
 
 
+def laptop(x, y, w, h):
+    """An open laptop: screen with a little chat on it, over a keyboard base."""
+    sh = h * 0.72
+    base = (f'M {x-w*0.08},{y+sh+8} L {x+w*1.08},{y+sh+8} L {x+w*1.0},{y+h} L {x},{y+h} Z')
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{sh}" rx="26" fill="{STEEL2}"/>'
+            f'<rect x="{x+24}" y="{y+24}" width="{w-48}" height="{sh-48}" rx="12" fill="{WHITE}"/>'
+            f'<rect x="{x+w*0.14}" y="{y+sh*0.24}" width="{w*0.42}" height="{sh*0.16}" rx="{sh*0.08}" fill="{SKY}"/>'
+            f'<rect x="{x+w*0.4}" y="{y+sh*0.5}" width="{w*0.46}" height="{sh*0.16}" rx="{sh*0.08}" fill="{BODY}"/>'
+            f'<path d="{base}" fill="{STEEL}" stroke="{STEEL}" stroke-width="16" stroke-linejoin="round"/>')
+
+
 def merge_badge(cx, cy, r):
     """Mint badge with two lines joining into one upward arrow."""
     w = r * 0.2
@@ -218,6 +229,10 @@ icons["profile"] = svg(c + id_card(hand[0] + 110, hand[1] - 150, 360, 250, -10))
 # Pair: critter holding up a phone with a code on it.
 c, hand = critter(40, 540, 1.1, lean=4, arm_angle=-55)
 icons["pair"] = svg(c + phone(hand[0] + 70, hand[1] - 190, 230, 400, 12))
+
+# Computer: critter in front of a big open laptop, for the paired Mac.
+c, _ = critter(20, 560, 1.05, lean=6, arm_angle=-40)
+icons["computer"] = svg(laptop(330, 160, 600, 560) + c)
 
 # Update: critter holding up a refresh badge.
 c, hand = critter(40, 560, 1.15, lean=4, arm_angle=-55)

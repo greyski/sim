@@ -88,12 +88,7 @@ struct BuddyListScreen: View {
                 }
             }
         }
-        .confirmationDialog("Unpair from \(link.macName ?? "your Mac")?", isPresented: $confirmUnpair,
-                            titleVisibility: .visible) {
-            Button("Sign Off and Unpair", role: .destructive) { link.unpair() }
-        } message: {
-            Text("To use SIM again, scan the pairing code on your Mac.")
-        }
+        .unpairDialog(from: link.macName ?? "your Mac", isPresented: $confirmUnpair, confirm: "Sign Off and Unpair")
         // A chat deleted on the Mac closes here too.
         .onChange(of: link.buddies) {
             path.removeAll { link.buddy($0) == nil }

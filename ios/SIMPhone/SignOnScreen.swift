@@ -16,31 +16,20 @@ struct SignOnScreen: View {
                 Text("Slop Instant Messenger").font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Group {
-                if let mac = link.macName, !link.demo { paired(mac) } else if !link.demo { unpaired } else { EmptyView() }
-            }
-            .padding(.horizontal, 28)
-
             if let p = link.problem {
                 Text(p).font(.callout).foregroundStyle(.red)
-                    .multilineTextAlignment(.center).padding(.horizontal, 28).padding(.top, 12)
+                    .multilineTextAlignment(.center).padding(.horizontal, 28).padding(.bottom, 16)
             }
-
-            if link.macName != nil || link.demo {
-                Button { link.signOn() } label: {
-                    VStack(spacing: 2) {
-                        Art.image("signon")?.resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 64)
-                        Text("Sign On").font(.headline)
-                    }
-                    .foregroundStyle(.primary)
-                    .contentShape(Rectangle())
+            if link.demo {
+                signOn
+            } else if let mac = link.macName {
+                HStack(spacing: 56) {
+                    ArtButton(art: "computer", title: "Unpair") { confirmUnpair = true }
+                        .unpairDialog(from: mac, isPresented: $confirmUnpair, confirm: "Unpair")
+                    signOn
                 }
-                .buttonStyle(.plain)
-                .disabled(link.connecting)
-                .overlay(alignment: .trailing) {
-                    if link.connecting { ProgressView().offset(x: 36) }
-                }
-                .padding(.top, 24)
+            } else {
+                unpaired
             }
             Spacer().frame(height: 40)
         }
@@ -57,35 +46,22 @@ struct SignOnScreen: View {
         }
     }
 
-    private func paired(_ mac: String) -> some View {
-        VStack(spacing: 8) {
-            Label(mac, systemImage: "desktopcomputer").font(.headline)
-            Text("Chats come from SIM on this Mac.").font(.caption).foregroundStyle(.secondary)
-            Button("Unpair", role: .destructive) { confirmUnpair = true }
-                .font(.caption)
-                .confirmationDialog("Unpair from \(mac)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-                    Button("Unpair", role: .destructive) { link.unpair() }
-                } message: {
-                    Text("To use SIM again, scan the pairing code on your Mac.")
-                }
-        }
+    private var signOn: some View {
+        ArtButton(art: "signon", title: "Sign On", action: link.signOn)
+            .disabled(link.connecting)
+            .overlay(alignment: .trailing) {
+                if link.connecting { ProgressView().offset(x: 36) }
+            }
     }
 
     private var unpaired: some View {
         VStack(spacing: 14) {
-            Button { scanning = true } label: {
-                Label("Pair", systemImage: "qrcode.viewfinder")
-                    .font(.title3.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
+            ArtButton(art: "pair", title: "Pair") { scanning = true }
             Text("On your Mac, click Pair in the Buddy List, then scan the code.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 28)
             Button("Paste Pairing Link", action: paste).font(.footnote)
         }
     }
@@ -96,6 +72,36 @@ struct SignOnScreen: View {
             pasteFailed = true
             return
         }
+    }
+}
+
+extension View {
+    /// Asks before forgetting the paired Mac.
+    func unpairDialog(from mac: String, isPresented: Binding<Bool>, confirm: String) -> some View {
+        confirmationDialog("Unpair from \(mac)?", isPresented: isPresented, titleVisibility: .visible) {
+            Button(confirm, role: .destructive) { PhoneLink.shared.unpair() }
+        } message: {
+            Text("To use SIM again, scan the pairing code on your Mac.")
+        }
+    }
+}
+
+/// One of the app's mascot pictures over a label, as a big tap target.
+struct ArtButton: View {
+    let art: String
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Art.image(art)?.resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 64)
+                Text(title).font(.headline)
+            }
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

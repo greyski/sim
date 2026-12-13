@@ -15,7 +15,7 @@ struct IMView: View {
                 let icon = BuddyIcons.icon(for: chat.sessionId)
                 IconColumn(icon: icon, motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue,
                            help: "Click to change \(chat.screenName)'s icon, color and background.",
-                           sessionId: chat.sessionId)
+                           sessionId: chat.sessionId, chat: chat)
                     .padding([.leading, .top], classic ? 0 : 6)
                 TranscriptView(chat: chat)
                     .background(classic ? Classic.white : .clear)
@@ -116,7 +116,8 @@ private struct TranscriptView: View {
     static let page = 80
 
     var body: some View {
-        let all = chat.naming ? chat.lines.filter { $0.kind == .me } : chat.lines
+        // Steps show in the status bubble under the buddy icon, not here.
+        let all = chat.lines.filter { chat.naming ? $0.kind == .me : $0.kind != .step }
         let start = max(0, all.count - shown)
         ScrollViewReader { proxy in
             FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body,

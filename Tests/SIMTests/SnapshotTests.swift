@@ -68,6 +68,17 @@ import Testing
         try snap(IMView(chat: chat), size: CGSize(width: 520, height: 560), look: look, name: "imWindow")
     }
 
+    /// Mid-reply: work steps show in a bubble under the buddy icon, not in the transcript.
+    @Test(arguments: Look.allCases)
+    func doingBubble(_ look: Look) throws {
+        let chat = Chat.fixture(IMRef(key: Sandbox.buddies[2].id), lines: [
+            ChatLine(kind: .me, text: "Can you check the login page?"),
+            ChatLine(kind: .step, text: "Used browser batch"),
+            ChatLine(kind: .step, text: "Used javascript tool"),
+        ], screenName: Sandbox.buddies[2].name, busy: true, verb: "Pondering")
+        try snap(IMView(chat: chat), size: CGSize(width: 460, height: 360), look: look, name: "doingBubble")
+    }
+
     /// An answered single-choice card above an open multiple-choice card.
     @Test(arguments: Look.allCases)
     func choiceCards(_ look: Look) throws {

@@ -95,6 +95,12 @@ final class Chat {
             ?? all.allObjects.first { $0.sessionId == sessionId }
     }
 
+    /// The latest tool step while a reply is in progress, for the status bubble.
+    var doing: String? {
+        guard busy, let last = lines.last, last.kind == .step else { return nil }
+        return last.text
+    }
+
     /// True once saved history has loaded, so new lines land after it.
     var ready: Bool { historyPath == nil && !loading }
 

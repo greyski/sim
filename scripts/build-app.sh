@@ -1,5 +1,7 @@
 #!/bin/bash
-# Builds build/SIM.app (release, ad-hoc signed). Universal only with full Xcode installed.
+# Builds build/SIM.app (release). Universal only with full Xcode installed.
+# Signed with the first "Developer ID Application" identity in the keychain (hardened
+# runtime, ready for notarization), or ad-hoc when there is none. SIGN_ID overrides.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="${1:-build/SIM.app}"   # optional output path
@@ -58,5 +60,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSBonjourServices</key><array><string>_sim._tcp</string></array>
 </dict></plist>
 PLIST
-codesign --force --sign - "$APP"
+# Everyday builds are signed ad hoc, which needs no keychain. Releases (RELEASE=1,
+# set by package.sh) use a Developer ID identity if one is installed.
+if [ "${RELEASE:-}" = 1 ]; then
+  # Optional local setup (e.g. unlocking a signing keychain), kept outside the repo.
+  SIGN_ENV="${SIGN_ENV:-$HOME/.config/sim-signing.env}"
+  [ -f "$SIGN_ENV" ] && source "$SIGN_ENV"
+  SIGN_ID="${SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)}"
+fi
+SIGN_ID="${SIGN_ID:-}"
+if [ -n "$SIGN_ID" ] && [ "$SIGN_ID" != "-" ]; then
+  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+else
+  codesign --force --sign - "$APP"
+fi
 echo "Built $APP"

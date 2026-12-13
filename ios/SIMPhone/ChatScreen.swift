@@ -13,12 +13,18 @@ struct ChatScreen: View {
     private var buddy: Wire.Buddy? { link.buddy(chat) }
     private var tint: Tint { buddy?.look ?? Tint.all[0] }
     private var status: Wire.Status? { link.status[chat] }
+    /// The latest step while the agent works.
+    private var doing: String? {
+        guard status?.busy == true, let last = link.lines[chat]?.last, last.kind == .step else { return nil }
+        return last.text
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             transcript
             composer
         }
+        .overlay(alignment: .top) { DoingBubble(text: doing) }
         .background(tint.body.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -40,7 +46,8 @@ struct ChatScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(link.lines[chat] ?? []) { line in
+                    // Steps show in the status bubble, not here.
+                    ForEach((link.lines[chat] ?? []).filter { $0.kind != .step }) { line in
                         LineView(line: line, me: link.profile.name, buddy: buddy?.screenName ?? "", tint: tint)
                     }
                     if let s = status, s.busy {
@@ -135,5 +142,31 @@ private struct LineView: View {
         (Text("\(name): ").bold().foregroundColor(color) + Text(line.text))
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The agent's latest step as a little status bubble under the header. It pops
+/// in, swaps as the work moves on, and pops away when the reply arrives.
+private struct DoingBubble: View {
+    let text: String?
+
+    var body: some View {
+        ZStack {
+            if let text {
+                Label(text, systemImage: "ellipsis.bubble")
+                    .id(text)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(2)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+                    .padding(.top, 6)
+                    .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: text)
+        .allowsHitTesting(false)
     }
 }

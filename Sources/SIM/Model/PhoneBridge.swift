@@ -195,7 +195,7 @@ final class PhoneBridge {
         push(c, id)
         guard !watched.contains(id) else { return }
         watched.insert(id)
-        observe { _ = c.lines; _ = c.busy; _ = c.verb; _ = c.helpers } changed: { [weak self, weak c] in
+        observe { _ = c.lines; _ = c.typing; _ = c.verb; _ = c.helpers } changed: { [weak self, weak c] in
             guard let self, let c else { return }
             Task { @MainActor in self.push(c, id) }
         }
@@ -204,7 +204,7 @@ final class PhoneBridge {
     /// Sends each phone with the chat open what changed since it last heard.
     private func push(_ c: Chat, _ id: String) {
         let lines = c.lines.map(Self.wire)
-        let status = Wire.Status(busy: c.busy, verb: c.verb.lowercased(), background: c.helpers)
+        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased(), background: c.helpers)
         for phone in phones.values where phone.open.contains(id) {
             if let old = phone.sent[id] {
                 let same = zip(old, lines).prefix { $0.id == $1.id }.count

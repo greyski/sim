@@ -168,14 +168,15 @@ private struct TranscriptView: View {
     }
 }
 
-/// The "<buddy> is <verb>..." line shown while a reply is in progress. As the main
-/// reader of `busy`, it's the only row that redraws when a reply starts or ends.
+/// The "<buddy> is <verb>..." line shown while a reply is in progress or its messages
+/// are still arriving. As the main reader of `typing`, it's the only row that redraws
+/// when a reply starts or ends.
 private struct TypingRow: View {
     let chat: Chat
     let scroll: () -> Void
 
     var body: some View {
-        if chat.busy {
+        if chat.typing {
             ActivityText(chat.naming ? "Your buddy is signing on" : "\(chat.screenName) is \(chat.verb.lowercased())")
             .onAppear(perform: scroll)
             .onDisappear(perform: scroll)
@@ -282,7 +283,7 @@ private struct ComposerView: View {
                     .help("Attach Files…")
 
                     Group {
-                        if chat.busy && !hasDraft {
+                        if chat.typing && !hasDraft {
                             Button { chat.stop() } label: {
                                 ActionIcon(name: "stop", fallback: "stop.circle.fill", size: 36)
                             }

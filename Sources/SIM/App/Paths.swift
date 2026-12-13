@@ -1,3 +1,4 @@
+@_exported import SIMCore
 import Foundation
 
 /// File locations. Setting `SIM_SANDBOX` to a folder moves everything inside

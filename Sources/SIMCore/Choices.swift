@@ -3,12 +3,18 @@ import Foundation
 /// A multiple-choice question the agent ends a message with, as a fenced
 /// `choices` block (question lines, then `- ` option lines). `systemPrompt`
 /// teaches the agent the format.
-struct Choices: Equatable {
-    var question: String
-    var options: [String]
-    var multiple = false
+public struct Choices: Equatable, Sendable {
+    public var question: String
+    public var options: [String]
+    public var multiple = false
 
-    static let systemPrompt = """
+    public init(question: String, options: [String], multiple: Bool = false) {
+        self.question = question
+        self.options = options
+        self.multiple = multiple
+    }
+
+    public static let systemPrompt = """
     You are chatting through SIM, a messenger-style app. The AskUserQuestion tool is not \
     available here, even if other instructions say to use it. When you need the person to \
     choose between options, end your message with a block in exactly this form:
@@ -39,7 +45,7 @@ struct Choices: Equatable {
     """
 
     /// A block with no options is left in the body as plain text.
-    static func split(_ text: String) -> (body: String, choices: Choices?) {
+    public static func split(_ text: String) -> (body: String, choices: Choices?) {
         guard let start = text.range(of: "```choices") else { return (text, nil) }
         var after = text[start.upperBound...]
         let header = after.prefix { $0 != "\n" }
@@ -63,12 +69,12 @@ struct Choices: Equatable {
         return (body.trimmingCharacters(in: .whitespacesAndNewlines), Choices(question: question, options: options, multiple: multiple))
     }
 
-    static func answer(_ option: String) -> String {
+    public static func answer(_ option: String) -> String {
         option.replacingOccurrences(of: " (Recommended)", with: "")
     }
 
     /// Picks are joined in list order, not click order.
-    func answer(picks: Set<String>) -> String {
+    public func answer(picks: Set<String>) -> String {
         options.filter(picks.contains).map(Choices.answer).joined(separator: ", ")
     }
 }

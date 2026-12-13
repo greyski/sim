@@ -64,7 +64,7 @@ struct WindowChrome: NSViewRepresentable {
         case .im(let tint):
             w.styleMask.remove(.fullSizeContentView)
             w.titleVisibility = .visible
-            w.backgroundColor = tint.nsBody
+            w.backgroundColor = tint.platformBody
         }
     }
 }

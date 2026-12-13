@@ -119,7 +119,8 @@ private struct TranscriptView: View {
         let all = chat.naming ? chat.lines.filter { $0.kind == .me } : chat.lines
         let start = max(0, all.count - shown)
         ScrollViewReader { proxy in
-            FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body) {
+            FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body,
+                             onGrowAtBottom: { TranscriptView.scrollToEnd(proxy) }) {
                 VStack(alignment: .leading, spacing: 8) {
                     if chat.loading {
                         Text("Loading history…").font(.callout).foregroundStyle(.secondary)
@@ -251,7 +252,7 @@ private struct ComposerView: View {
                 ComposerText(text: $draft, height: $textHeight,
                              placeholder: live ? "Running in another window. Quit it there to chat here." : "Message \(chat.screenName)",
                              enabled: !live,
-                             cursor: me.nsAccent,
+                             cursor: me.platformAccent,
                              rich: Classic.shared.on,
                              format: fmt,
                              onSubmit: send,

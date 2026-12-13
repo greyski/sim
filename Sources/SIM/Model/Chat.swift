@@ -55,6 +55,13 @@ final class Chat {
     }
     /// Interrupted turns whose `finished` event is still to come.
     @ObservationIgnored private var interrupting = 0
+    /// Mid-reply messages are triaged one at a time so they arrive in order.
+    @ObservationIgnored private var triageQueue: Task<Void, Never>?
+    /// Side answers the main agent hasn't been told about yet; they ride along
+    /// with the next message.
+    @ObservationIgnored private var sideNotes: [String] = []
+    /// Side helpers answering right now.
+    private(set) var sideAnswers = 0
     /// Bumped on each send so the transcript scrolls to the latest.
     var sent = 0
     private(set) var loading = false
@@ -158,8 +165,9 @@ final class Chat {
         if let sessionId { AppState.shared.register(sessionId, window: window) }
     }
 
-    /// Sending mid-reply interrupts the current turn; the agent answers, then
-    /// carries on. `display` shows a system line in place of the text.
+    /// A mid-reply message goes through `Triage`, which stops the turn, hands
+    /// the message over at the agent's next step, or answers it on the side.
+    /// `display` shows a system line in place of the text.
     func send(_ raw: String, files: [URL] = [], display: String? = nil) {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return }
@@ -178,17 +186,80 @@ final class Chat {
             title = Chat.provisionalTitle(MessageHTML.plain(text))
             if screenName == Chat.defaultScreenName { nameFromFirstMessage(MessageHTML.plain(text)) }
         }
+        if busy && link.isRunning {
+            let previous = triageQueue, context = triageContext()
+            triageQueue = Task {
+                await previous?.value
+                await self.deliverMidReply(text, files: files, context: context)
+            }
+            return
+        }
+        deliver(text, files: files)
+    }
+
+    /// Sends to an idle agent, with any side answers it hasn't seen yet.
+    private func deliver(_ text: String, files: [URL]) {
         if let problem = startIfNeeded() {
             ChatLine.add([ChatLine(kind: .error, text: problem)], to: &lines)
             return
         }
-        if busy && link.isRunning && backgroundTasks == 0 {
-            interrupting += 1
-            link.interrupt()
-        }
-        link.send(Chat.content(text, files: files))
+        let notes = sideNotes.joined(separator: "\n\n")
+        sideNotes = []
+        link.send(Chat.content(notes.isEmpty ? text : notes + "\n\n" + text, files: files))
         Log.info("sent \(text.count) chars to \(sessionId ?? "new")")
         setBusy(true)
+    }
+
+    /// Routes a message that arrived while the agent was working.
+    private func deliverMidReply(_ text: String, files: [URL], context: String) async {
+        let plain = MessageHTML.plain(text)
+        let route = await Triage.route(plain, context: context,
+                                       canInterrupt: backgroundTasks == 0,
+                                       canSide: sessionId != nil && files.isEmpty) ?? .fold
+        guard !closed else { return }
+        guard busy, link.isRunning else { return deliver(text, files: files) }   // the turn ended meanwhile
+        Log.info("mid-reply message: \(route.rawValue)")
+        switch route {
+        case .interrupt where backgroundTasks == 0:
+            interrupting += 1
+            link.interrupt()
+            link.send(Chat.content(text, files: files))
+        case .side:
+            Task { await self.answerOnSide(plain, original: text) }
+        default:
+            link.send(Chat.content(text, files: files))
+        }
+    }
+
+    /// A fork of the conversation answers now; the main agent hears about it
+    /// at its next step. Falls back to handing the message over.
+    private func answerOnSide(_ plain: String, original: String) async {
+        guard let sid = sessionId else { return }
+        sideAnswers += 1
+        let answer = await Triage.side(plain, sessionId: sid, cwd: cwd)
+        sideAnswers -= 1
+        guard !closed else { return }
+        guard let answer else {
+            Log.info("side answer failed; handing the message over")
+            if busy && link.isRunning { link.send(Chat.content(original, files: [])) } else { deliver(original, files: []) }
+            return
+        }
+        ChatLine.add([ChatLine(kind: .agent, text: answer)], to: &lines)
+        let note = Triage.note(asked: plain, answered: answer)
+        if busy && link.isRunning { link.send(note) } else { sideNotes.append(note) }
+    }
+
+    /// What the agent is doing, for triage: the request it's on and its latest
+    /// output. Call right after the new message is added.
+    private func triageContext() -> String {
+        let earlier = lines.dropLast()
+        let request = earlier.last { $0.kind == .me }.map { MessageHTML.plain($0.text) } ?? "(unknown)"
+        let recent = earlier.suffix(8).filter { $0.kind == .agent || $0.kind == .step }
+            .map { "- " + String($0.text.prefix(300)) }
+        let helpers = helpers.isEmpty ? "none" : helpers.joined(separator: "; ")
+        return "The agent is working on:\n\(String(request.prefix(1500)))\n\n"
+            + "Its latest activity (newest last):\n\(recent.isEmpty ? "(none yet)" : recent.joined(separator: "\n"))\n\n"
+            + "Background helpers running: \(helpers)"
     }
 
     /// Starts the agent when the window opens so every open chat is reachable

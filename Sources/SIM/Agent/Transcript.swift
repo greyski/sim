@@ -181,8 +181,9 @@ enum Transcript {
             switch obj["type"] as? String {
             case "user":
                 if let t = userText(obj) {
-                    ChatLine.add([t.hasPrefix(Merger.marker) ? ChatLine(kind: .system, text: Merger.shown(t))
-                                                             : ChatLine(kind: .me, text: t)], to: &lines)
+                    ChatLine.add(t.hasPrefix(Merger.marker) ? [ChatLine(kind: .system, text: Merger.shown(t))]
+                                 : t.hasPrefix(Triage.marker) ? Triage.lines(t)
+                                 : [ChatLine(kind: .me, text: t)], to: &lines)
                 }
             case "assistant":
                 ChatLine.add(assistantLines(obj), to: &lines)

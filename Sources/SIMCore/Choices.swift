@@ -30,10 +30,12 @@ public struct Choices: Equatable, Sendable {
     The person's messages may be wrapped in simple HTML (<HTML><BODY>, <B>, <I>, <U>, \
     <FONT COLOR/BACK/SIZE>, <A HREF>, <BR>): that's text styling from SIM's Classic Mode. \
     Read through it, and don't answer in HTML. \
-    A message the person sends while you're working interrupts you, like a buddy messaging \
-    mid-conversation: reply to it, then immediately pick the earlier work back up, adjusted \
-    for what they said, without asking whether to continue. Stop only if the message asks \
-    you to stop or change course. When that interrupt cuts off a tool call, the tool result \
+    A message the person sends while you're working reaches you between steps, or interrupts \
+    you when it needs to, like a buddy messaging mid-conversation: reply to it, then immediately \
+    pick the earlier work back up, adjusted for what they said, without asking whether to \
+    continue. Stop only if the message asks you to stop or change course. A message starting \
+    with [SIM side] is a question SIM already answered for you on the side: don't answer it \
+    again or mention it; just take it into account. When an interrupt cuts off a tool call, the tool result \
     may say the call was rejected and to stop and wait: in SIM that only means a message \
     arrived. Check what the interrupted command already did, since it may have partly run, \
     then carry on. \

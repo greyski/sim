@@ -196,6 +196,12 @@ private struct HelpersRow: View {
                 .onAppear(perform: scroll)
                 .onDisappear(perform: scroll)
         }
+        if chat.sideAnswers > 0 {
+            ActivityText("\(chat.screenName) is answering you on the side")
+                .help("Your message didn't stop the work. A copy of this chat is answering it.")
+                .onAppear(perform: scroll)
+                .onDisappear(perform: scroll)
+        }
     }
 }
 
@@ -217,8 +223,8 @@ private struct ActivityText: View {
 }
 
 /// The bottom of an IM window: attachments, formatting bar, message box, and buttons.
-/// While a reply runs, Send becomes Stop unless there's a draft, which interrupts the reply
-/// (or joins it while background helpers run).
+/// While a reply runs, Send becomes Stop unless there's a draft; a draft sent mid-reply
+/// is triaged (see `Triage`).
 private struct ComposerView: View {
     let chat: Chat
     @State private var draft = ""

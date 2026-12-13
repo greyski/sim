@@ -473,3 +473,28 @@ struct LiveCLITests {
         #expect(BuddyIcons.image(BuddyIcons.robot) != nil)
     }
 }
+
+/// Side answers are told to the main agent as notes; a reloaded chat shows them as the
+/// question and answer, not the note.
+@Suite @MainActor struct TriageTests {
+    init() { Sandbox.prepare() }
+
+    @Test func noteReadsBackAsQuestionAndAnswer() {
+        let note = Triage.note(asked: "Did you resume the iOS work?", answered: "Yes, the list screen builds.")
+        let lines = Triage.lines(note + "\n\n" + Triage.note(asked: "And the tests?", answered: "All pass.")
+                                 + "\n\nNow add a login screen.")
+        #expect(lines.map(\.kind) == [.me, .agent, .me, .agent, .me])
+        #expect(lines.map(\.text) == ["Did you resume the iOS work?", "Yes, the list screen builds.",
+                                      "And the tests?", "All pass.", "Now add a login screen."])
+    }
+
+    @Test func noteAloneHasNoTrailingMessage() {
+        let lines = Triage.lines(Triage.note(asked: "Q\nwith two lines", answered: "A"))
+        #expect(lines.map(\.text) == ["Q\nwith two lines", "A"])
+    }
+
+    @Test func noRouteInTheSandbox() async {
+        #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true) == nil)
+        #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp")) == nil)
+    }
+}

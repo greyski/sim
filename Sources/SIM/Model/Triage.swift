@@ -1,0 +1,99 @@
+import Foundation
+
+/// Decides what a message sent mid-reply should do: stop the agent, reach it
+/// at its next step, or get answered right away by a side helper (a fork of
+/// the conversation) while the main work carries on.
+enum Triage {
+    enum Route: String { case interrupt, fold, side }
+
+    /// Starts each note telling the main agent about a side answer.
+    nonisolated static let marker = "[SIM side]"
+    nonisolated static let end = "[/SIM side]"
+
+    /// Nil when the quick model can't decide in time.
+    static func route(_ message: String, context: String, canInterrupt: Bool, canSide: Bool) async -> Route? {
+        var options = ["FOLD"]
+        if canInterrupt { options.insert("INTERRUPT", at: 0) }
+        if canSide { options.append("SIDE") }
+        let input = "\(context)\n\nAllowed answers: \(options.joined(separator: ", "))\n\nNew message:\n\(message)"
+        guard let out = await OneShot.ask(system: system, input: input, timeout: 20)?.uppercased() else { return nil }
+        if canInterrupt, out.contains("INTERRUPT") { return .interrupt }
+        if canSide, out.contains("SIDE") { return .side }
+        if out.contains("FOLD") || out.contains("INTERRUPT") { return .fold }
+        return nil
+    }
+
+    /// Answers `message` from a fork of the session; nothing is saved. Nil on failure.
+    static func side(_ message: String, sessionId: String, cwd: URL) async -> String? {
+        if Paths.sandbox != nil { return nil }
+        let args = AgentCLI.quote(["-p", "--resume", sessionId, "--fork-session", "--no-session-persistence",
+                                   "--dangerously-skip-permissions", "--tools", "Read,Grep,Glob,Bash,WebSearch,WebFetch"])
+        let r = await AgentCLI.run(args + " --append-system-prompt \"$SIM_SYSTEM\"", input: Data(message.utf8), cwd: cwd,
+                                   extraEnv: ["SIM_SYSTEM": Choices.systemPrompt + "\n\n" + sidePrompt], timeout: 600)
+        let text = String(decoding: r.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return r.status == 0 && !text.isEmpty ? text : nil
+    }
+
+    /// Tells the main agent what was asked and answered on the side.
+    static func note(asked: String, answered: String) -> String {
+        """
+        \(marker) While you were working, the person sent the message below and a side helper \
+        (a copy of you with this conversation) answered it; they've already seen that answer. \
+        Don't reply to this, repeat the answer, or mention this note, now or in your final \
+        message. Just carry on, adjusting your work if it changes anything.
+        <asked>
+        \(asked)
+        </asked>
+        <answered>
+        \(answered)
+        </answered>
+        \(end)
+        """
+    }
+
+    /// Transcript lines for a saved message that starts with one or more notes:
+    /// each question and answer, then whatever the person typed after them.
+    nonisolated static func lines(_ text: String) -> [ChatLine] {
+        var out: [ChatLine] = []
+        var rest = Substring(text)
+        while rest.hasPrefix(marker), let close = rest.range(of: end) {
+            let note = rest[..<close.lowerBound]
+            if let asked = between(note, "<asked>\n", "\n</asked>") { out.append(ChatLine(kind: .me, text: asked)) }
+            if let answer = between(note, "<answered>\n", "\n</answered>") { out.append(ChatLine(kind: .agent, text: answer)) }
+            rest = rest[close.upperBound...].drop { $0.isWhitespace }
+        }
+        if !rest.isEmpty { out.append(ChatLine(kind: .me, text: String(rest))) }
+        return out
+    }
+
+    nonisolated private static func between(_ s: Substring, _ open: String, _ close: String) -> String? {
+        guard let a = s.range(of: open), let b = s.range(of: close, options: .backwards), a.upperBound <= b.lowerBound else { return nil }
+        return String(s[a.upperBound..<b.lowerBound])
+    }
+
+    private static let system = """
+    An AI agent is in the middle of a task for a person, and the person just sent a new message. \
+    Decide how the message reaches the agent. Reply with exactly one word from the allowed answers.
+    INTERRUPT: stop the agent now. Use it when the message says to stop, cancel, wait or undo, \
+    says the agent is doing something wrong right now ("that's the wrong file", "you're building \
+    the wrong thing"), or changes the goal so the current work would be wasted or harmful.
+    FOLD: the agent reads it at its next step and keeps going. Use it for additions, tweaks, \
+    preferences, answers to something the agent asked, and FYIs about the current work that \
+    don't make it wrong.
+    SIDE: a helper with the same conversation answers it right away while the agent keeps working. \
+    Use it for questions that need an answer, not a change to the work: status checks ("did you \
+    finish X?", "what are you doing?"), questions about something else, quick lookups or explanations.
+    When unsure between FOLD and SIDE, pick FOLD. Pick INTERRUPT only when carrying on would waste \
+    work or do harm.
+    """
+
+    private static let sidePrompt = """
+    You are a side helper. The main agent is still working on the task in this conversation; the \
+    person just sent a message while it works, and you answer only that message. Be brief. You \
+    can read files and run quick read-only commands to check things, but don't edit files, build, \
+    commit, install, start long work, or stop anything. If the message asks for changes, say the \
+    main agent has it and will pick it up. The last step may look interrupted, rejected or unfinished: \
+    that's only because it's still running in the main agent. It wasn't interrupted, so never \
+    mention it or offer to rerun it. Don't mention being a side helper.
+    """
+}

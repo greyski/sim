@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import os
 import SIMCore
 import UIKit
 
@@ -261,7 +262,10 @@ enum PairingStore {
         var q = query
         q[kSecValueData as String] = d
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
+        let status = SecItemAdd(q as CFDictionary, nil)
+        if status != errSecSuccess {
+            Logger().error("pairing not saved: \(status)")
+        }
     }
 
     static func clear() {

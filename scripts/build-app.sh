@@ -13,20 +13,31 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SIM"
 
-# Icon: icon-1024.png -> AppIcon.icns
-ICONSET=$(mktemp -d)/AppIcon.iconset
-mkdir -p "$ICONSET"
-for s in 16 32 128 256 512; do
-  sips -z $s $s assets/icon-1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) assets/icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
-done
+# App icon: the layered assets/AppIcon.icon (Icon Composer format) compiled by actool,
+# which gives macOS 26 its glass treatment and older systems a rendered .icns.
+# actool needs an absolute path to the .icon.
+# Without Xcode, fall back to the flat icon-1024.png.
+ICONDIR=$(mktemp -d)
+if xcrun actool "$PWD/assets/AppIcon.icon" --compile "$ICONDIR" --platform macosx \
+     --minimum-deployment-target 14.0 --app-icon AppIcon \
+     --output-partial-info-plist "$ICONDIR/partial.plist" >/dev/null 2>&1 \
+   && [ -f "$ICONDIR/Assets.car" ]; then
+  cp "$ICONDIR/Assets.car" "$ICONDIR/AppIcon.icns" "$APP/Contents/Resources/"
+else
+  ICONSET=$ICONDIR/AppIcon.iconset
+  mkdir -p "$ICONSET"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s assets/icon-1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) assets/icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+fi
 # Mascot for in-app banners (critter trimmed to its bounds, 256 px).
 cp assets/mascot/banner.png "$APP/Contents/Resources/Mascot.png"
 # Toolbar icons: the critter doing each action (assets/icons/make_icons.py).
 for i in im group setup attach send stop signon connect; do cp "assets/icons/$i.png" "$APP/Contents/Resources/Icon-$i.png"; done
 # Buddy icons: Blobmoji (Apache 2.0); see assets/buddy-icons/LICENSE.
 cp -R assets/buddy-icons "$APP/Contents/Resources/BuddyIcons"
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -37,6 +48,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>io.github.greyski.sim</string>
   <key>CFBundleExecutable</key><string>SIM</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.3.3</string>
   <key>CFBundleVersion</key><string>6</string>

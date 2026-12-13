@@ -10,6 +10,7 @@ struct ComposerText: NSViewRepresentable {
     var placeholder: String
     var enabled: Bool
     var cursor: NSColor = .controlAccentColor
+    var minLines = 4
     var maxLines = 10
     /// Rich text in the formatting toolbar's base font.
     var rich = false
@@ -96,12 +97,12 @@ struct ComposerText: NSViewRepresentable {
             measure()
         }
 
-        /// Text height clamped to 1...maxLines lines; written only on change.
+        /// Text height clamped to minLines...maxLines lines; written only on change.
         func measure() {
             guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
             lm.ensureLayout(for: tc)
             let line = lm.defaultLineHeight(for: tv.font ?? .systemFont(ofSize: 13))
-            let used = max(lm.usedRect(for: tc).height, line)
+            let used = max(lm.usedRect(for: tc).height, line * CGFloat(parent.minLines))
             let h = min(used, line * CGFloat(parent.maxLines)).rounded(.up)
             if abs(h - parent.height) > 0.5 {
                 Task { @MainActor in self.parent.height = h }

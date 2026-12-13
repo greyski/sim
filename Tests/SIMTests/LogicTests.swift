@@ -398,6 +398,16 @@ struct LiveCLITests {
         #expect(lines.map(\.kind) == [.me, .agent])
     }
 
+    /// Interrupting with a new message (or Stop) clears the steps too.
+    @Test func nextMessageClearsSteps() {
+        var lines = [ChatLine(kind: .me, text: "Go"), ChatLine(kind: .step, text: "List files")]
+        ChatLine.add([ChatLine(kind: .me, text: "Wait")], to: &lines)
+        #expect(lines.map(\.kind) == [.me, .me])
+        lines.append(ChatLine(kind: .step, text: "List files"))
+        ChatLine.add([ChatLine(kind: .system, text: "stopped.")], to: &lines)
+        #expect(lines.map(\.kind) == [.me, .me, .system])
+    }
+
     @Test func historyKeepsOnlyUnansweredSteps() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: url) }

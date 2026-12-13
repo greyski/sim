@@ -1,18 +1,18 @@
 import SwiftUI
 
-/// A buddy icon in its frame at the side of an IM window. Clicking it opens the picker.
+/// A buddy icon in its frame. Clicking it runs `tap`, or opens the picker when `choose` is set.
 struct BuddyIconView: View {
     let id: String
-    let tint: Tint
     let help: String
-    let choose: (String) -> Void
+    var choose: ((String) -> Void)?
+    var tap: (() -> Void)?
     @State private var picking = false
 
     static let size: CGFloat = 64
 
     var body: some View {
         let classic = Classic.shared.on
-        Button { picking = true } label: {
+        Button { if choose != nil { picking = true } else { tap?() } } label: {
             Group {
                 if let i = BuddyIcons.image(id) {
                     Image(nsImage: i).resizable().interpolation(.high).padding(6)
@@ -21,7 +21,7 @@ struct BuddyIconView: View {
                 }
             }
             .frame(width: Self.size, height: Self.size)
-            .background(classic ? Classic.white : tint.color.opacity(0.18))
+            .background(classic ? Classic.white : Color(nsColor: .windowBackgroundColor).opacity(0.85))
             .clipShape(RoundedRectangle(cornerRadius: classic ? 0 : 10))
             .overlay {
                 if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) }
@@ -34,7 +34,7 @@ struct BuddyIconView: View {
         .popover(isPresented: $picking, arrowEdge: .trailing) {
             BuddyIconPicker(selected: id) { new in
                 picking = false
-                choose(new)
+                choose?(new)
             }
         }
     }

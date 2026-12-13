@@ -169,7 +169,7 @@ final class Chat {
             openElsewhere = true
             return
         }
-        lines.append(display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text))
+        ChatLine.add([display.map { ChatLine(kind: .system, text: $0) } ?? ChatLine(kind: .me, text: text)], to: &lines)
         sent += 1
         if sessionId == nil && firstPrompt == nil {
             firstPrompt = MessageHTML.plain(text)
@@ -177,7 +177,7 @@ final class Chat {
             if screenName == Chat.defaultScreenName { nameFromFirstMessage(MessageHTML.plain(text)) }
         }
         if let problem = startIfNeeded() {
-            lines.append(ChatLine(kind: .error, text: problem))
+            ChatLine.add([ChatLine(kind: .error, text: problem)], to: &lines)
             return
         }
         if busy && link.isRunning && backgroundTasks == 0 {
@@ -272,7 +272,7 @@ final class Chat {
         interrupting = 0
         link.stop()
         setBusy(false)
-        lines.append(ChatLine(kind: .system, text: "stopped. Send a message to carry on."))
+        ChatLine.add([ChatLine(kind: .system, text: "stopped. Send a message to carry on.")], to: &lines)
         connect()   // stay reachable from the phone
     }
 
@@ -358,7 +358,7 @@ final class Chat {
             setBusy(false)
             if isError {
                 let t = text ?? "Something went wrong."
-                lines.append(ChatLine(kind: .error, text: t))
+                ChatLine.add([ChatLine(kind: .error, text: t)], to: &lines)
                 let low = t.lowercased()
                 if low.contains("login") || low.contains("log in") || low.contains("auth") || low.contains("401") {
                     Auth.shared.reportAuthError()
@@ -371,7 +371,7 @@ final class Chat {
         case .taskFinished:
             setBusy(true)
         case .remoteMessage(let text):
-            lines.append(ChatLine(kind: .me, text: text))
+            ChatLine.add([ChatLine(kind: .me, text: text)], to: &lines)
             sent += 1
             if sessionId == nil && firstPrompt == nil { firstPrompt = text }
             setBusy(true)
@@ -381,7 +381,7 @@ final class Chat {
             interrupting = 0
             if busy || status != 0 {
                 let detail = stderr.split(separator: "\n").suffix(3).joined(separator: " ")
-                lines.append(ChatLine(kind: .error, text: "The agent quit unexpectedly (\(status)). \(detail)"))
+                ChatLine.add([ChatLine(kind: .error, text: "The agent quit unexpectedly (\(status)). \(detail)")], to: &lines)
             }
             setBusy(false)
         }

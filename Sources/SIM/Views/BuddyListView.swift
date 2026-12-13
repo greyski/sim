@@ -109,6 +109,7 @@ struct BuddyListView: View {
         .background(WindowChrome(kind: .buddyList, classic: Classic.shared.on) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }
+            AppState.shared.openProfile = { openWindow(id: "profile") }
             w.setFrameAutosaveName("BuddyList")
         })
         .task(id: state.buddies.count) {
@@ -223,6 +224,7 @@ struct BuddyListView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             Menu {
+                Button("My Profile…") { openWindow(id: "profile") }
                 Button("Connections…") { openWindow(id: "connections") }
                 Button("Check for Updates…") { ui.checkForUpdates() }
                 Toggle("Ask Before Deleting", isOn: Binding(get: { !skipDeleteConfirm },

@@ -33,6 +33,7 @@ final class AppState {
     @ObservationIgnored weak var buddyWindow: NSWindow?
     /// Set by the Buddy List, which can open scenes.
     @ObservationIgnored var openConnections: (() -> Void)?
+    @ObservationIgnored var openProfile: (() -> Void)?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var scanning = false
     /// New IMs opened this run, for "Buddy #n" numbering.

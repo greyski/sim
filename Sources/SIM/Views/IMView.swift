@@ -12,23 +12,24 @@ struct IMView: View {
         let classic = Classic.shared.on
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 6) {
-                BuddyIconView(id: BuddyIcons.icon(for: chat.sessionId, name: chat.screenName), tint: chat.tint,
-                              help: "\(chat.screenName)'s buddy icon. Click to change it.") { id in
-                    if let sid = chat.sessionId { BuddyIcons.set(id, for: sid) }
-                }
-                .padding([.leading, .top], classic ? 0 : 6)
+                let icon = BuddyIcons.icon(for: chat.sessionId, name: chat.screenName)
+                IconColumn(icon: icon, motif: icon, hue: chat.tint.hue,
+                           help: "\(chat.screenName)'s buddy icon. Click to change it.",
+                           choose: chat.sessionId.map { sid in { BuddyIcons.set($0, for: sid) } })
+                    .padding([.leading, .top], classic ? 0 : 6)
                 TranscriptView(chat: chat)
                     .background(classic ? Classic.white : .clear)
                     .overlay { if classic { Rectangle().strokeBorder(Classic.boxBorder, lineWidth: 1) } }
             }
             if chat.openElsewhere { ElsewhereNote(chat: chat) }
             HStack(alignment: .top, spacing: 6) {
-                BuddyIconView(id: BuddyIconBook.shared.mine, tint: chat.tint,
-                              help: "Your buddy icon, shown in every chat. Click to change it.") { id in
-                    BuddyIconBook.shared.mine = id
-                }
+                let me = BuddyIconBook.shared
+                IconColumn(icon: me.mine, motif: me.wallMotif, hue: WallColors.hue(me.wallColor),
+                           help: "Your buddy icon. Change it in My Profile.",
+                           tap: { AppState.shared.openProfile?() })
                 ComposerView(chat: chat)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding([.horizontal, .bottom], classic ? 0 : 6)
         }
         .padding(classic ? 6 : 0)
@@ -223,7 +224,7 @@ private struct ActivityText: View {
 private struct ComposerView: View {
     let chat: Chat
     @State private var draft = ""
-    @State private var textHeight: CGFloat = 17
+    @State private var textHeight: CGFloat = 68
     @State private var files: [URL] = []
     @State private var fmt = FormatController()
 
@@ -260,9 +261,9 @@ private struct ComposerView: View {
                     .frame(height: textHeight)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .background(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 18)
+                    .background(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 12)
                         .fill(Classic.shared.on ? Classic.white : chat.tint.surface))
-                    .overlay(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 18)
+                    .overlay(RoundedRectangle(cornerRadius: Classic.shared.on ? 2 : 12)
                         .strokeBorder(Classic.shared.on ? Classic.boxBorder : chat.tint.border))
 
                 Button(action: pick) {
@@ -294,7 +295,7 @@ private struct ComposerView: View {
             }
         }
         .padding(.horizontal, 2)
-        .padding(.vertical, 4)
+        .padding(.top, 4)
     }
 
     /// Chips for files waiting to go with the next message.

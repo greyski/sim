@@ -24,6 +24,11 @@ struct SIMApp: App {
             ConnectionsView()
         }
         .windowResizability(.contentMinSize)
+
+        Window("My Profile", id: "profile") {
+            ProfileView()
+        }
+        .windowResizability(.contentSize)
     }
 }
 

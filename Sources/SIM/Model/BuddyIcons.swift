@@ -10,6 +10,13 @@ final class BuddyIconBook {
     var mine: String = UserDefaults.standard.string(forKey: "myIcon") ?? "sunglasses" {
         didSet { UserDefaults.standard.set(mine, forKey: "myIcon") }
     }
+    /// The icon tiled behind your icon; empty for a plain color.
+    var wallMotif: String = UserDefaults.standard.string(forKey: "myWallMotif") ?? "sparkles" {
+        didSet { UserDefaults.standard.set(wallMotif, forKey: "myWallMotif") }
+    }
+    var wallColor: String = UserDefaults.standard.string(forKey: "myWallColor") ?? "sky" {
+        didSet { UserDefaults.standard.set(wallColor, forKey: "myWallColor") }
+    }
 }
 
 /// Buddy icons are Blobmoji images (Apache 2.0) bundled under Resources/BuddyIcons.

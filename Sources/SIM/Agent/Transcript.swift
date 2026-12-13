@@ -36,10 +36,11 @@ struct ChatLine: Identifiable, Equatable {
 
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
 
-    /// Appends lines, letting a reply replace the work steps that led up to it.
+    /// Appends lines. Work steps last only until something else arrives: a reply,
+    /// the person's next message, or an interruption.
     static func add(_ new: [ChatLine], to lines: inout [ChatLine]) {
         for l in new {
-            if l.kind == .agent {
+            if l.kind != .step {
                 while lines.last?.kind == .step { lines.removeLast() }
             }
             lines.append(l)
@@ -180,8 +181,8 @@ enum Transcript {
             switch obj["type"] as? String {
             case "user":
                 if let t = userText(obj) {
-                    lines.append(t.hasPrefix(Merger.marker) ? ChatLine(kind: .system, text: Merger.shown(t))
-                                                            : ChatLine(kind: .me, text: t))
+                    ChatLine.add([t.hasPrefix(Merger.marker) ? ChatLine(kind: .system, text: Merger.shown(t))
+                                                             : ChatLine(kind: .me, text: t)], to: &lines)
                 }
             case "assistant":
                 ChatLine.add(assistantLines(obj), to: &lines)

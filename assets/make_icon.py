@@ -1,4 +1,4 @@
-"""SIM's app icon: the critter mascot on a charcoal squircle.
+"""SIM's app icon: the critter mascot on a soft cream squircle.
 
 Usage: python3 assets/make_icon.py  (needs assets/mascot/critter-clear.png;
 regenerate that with assets/mascot/make_critter.py) -> assets/icon-1024.png
@@ -14,7 +14,7 @@ mask = Image.new("L", (S, S), 0)
 ImageDraw.Draw(mask).rounded_rectangle([margin, margin, S - margin, S - margin], radius, fill=255)
 grad = Image.new("RGBA", (S, S))
 gd = ImageDraw.Draw(grad)
-top, bottom = (0x3C, 0x3C, 0x3C), (0x16, 0x16, 0x16)   # charcoal
+top, bottom = (0xFF, 0xF6, 0xEE), (0xFB, 0xE2, 0xD3)   # soft cream to peach
 for y in range(S):
     t = y / S
     gd.line([(0, y), (S, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)) + (255,))

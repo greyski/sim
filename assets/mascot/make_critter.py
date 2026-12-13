@@ -1,51 +1,54 @@
-"""SIM mascot base, take 2: blocky-creature anatomy (one wide block with two
-square eyes, 4 short straight legs in a row underneath, 1 arm nub reaching
-forward), posed mid-run with a forward lean. Brand orange, thick black outline.
-Usage: python make_critter.py -> critter.svg + critter.png
+"""SIM mascot, blob style: the same critter (wide rounded-rectangle body, four stubby legs, one arm
+waving) drawn like Blobmoji: flat pastel shapes, no outline, two oval eyes.
+Usage: python make_critter.py -> critter.svg, critter.png, critter-clear.png, banner.png
 """
 from pathlib import Path
+
 import cairosvg
+from PIL import Image
 
-ORANGE, BLACK = "#D97757", "#111111"
-OUT = 26                                     # outline width
-LEG = 58                                     # leg thickness
+BODY, EYE = "#F4A48C", "#2F2F2F"
 
-# Block body (head and body in one).
-BX, BY, BW, BH, BR = 300, 330, 420, 260, 46
-# Legs: (hip x, angle in degrees from straight down; + = kicked back, - = forward), length.
-# Front pair reaches forward, back pair pushes back: a galloping stride.
-legs = [(345, 45, 105), (440, 20, 100), (560, -20, 100), (655, -45, 105)]
-# One arm nub from the front edge, angled forward and up.
-arm = [(BX + BW - 10, BY + 140), (BX + BW + 75, BY + 110)]
-eyes = [(BX + 250, BY + 80, 34, 56), (BX + 330, BY + 80, 34, 56)]
-LEAN = 10                                    # whole figure tilts forward (degrees)
+# Body: a rounded rectangle centered at (cx, cy).
+cx, cy, rx, ry = 512, 470, 250, 175
 
-import math
-def leg_line(x, ang, length):
-    y0 = BY + BH - 20
-    a = math.radians(ang)
-    return [(x, y0), (x - length * math.sin(a), y0 + length * math.cos(a))]
 
-def stroke(pts, width, color):
-    d = "M " + " L ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-    return f'<path d="{d}" stroke="{color}" stroke-width="{width}" stroke-linecap="round" fill="none"/>'
+def blob(cx, cy, rx, ry, fill, extra=""):
+    """A rounded, slightly squarish blob (superellipse-like) via four cubic curves."""
+    k = 0.72  # higher = boxier
+    return (f'<path d="M {cx},{cy-ry} '
+            f'C {cx+rx*k},{cy-ry} {cx+rx},{cy-ry*k} {cx+rx},{cy} '
+            f'C {cx+rx},{cy+ry*k} {cx+rx*k},{cy+ry} {cx},{cy+ry} '
+            f'C {cx-rx*k},{cy+ry} {cx-rx},{cy+ry*k} {cx-rx},{cy} '
+            f'C {cx-rx},{cy-ry*k} {cx-rx*k},{cy-ry} {cx},{cy-ry} Z" fill="{fill}" {extra}/>')
 
-def body(color, grow=0):
-    return (f'<rect x="{BX-grow}" y="{BY-grow}" width="{BW+2*grow}" height="{BH+2*grow}" '
-            f'rx="{BR+grow}" fill="{color}"/>')
 
-limbs = [leg_line(*l) for l in legs] + [arm]
-under = [stroke(l, LEG + 2 * OUT, BLACK) for l in limbs] + [body(BLACK, OUT)]
-over = [stroke(l, LEG, ORANGE) for l in limbs] + [body(ORANGE)]
-eye = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{BLACK}"/>' for x, y, w, h in eyes]
-cx, cy = BX + BW / 2, BY + BH / 2 + 60
+def nub(x, y, w, h, angle, fill):
+    """A stubby rounded limb hanging from (x, y), tilted by `angle` degrees."""
+    return (f'<rect x="{x - w/2}" y="{y}" width="{w}" height="{h}" rx="{w/2}" fill="{fill}" '
+            f'transform="rotate({angle} {x} {y})"/>')
+
+
+parts = []
+# Legs and an arm reaching forward, the same color as the body: flat, no depth.
+for x, ang in [(330, 22), (440, 8), (585, -8), (695, -22)]:
+    parts.append(nub(x, cy + 90, 74, 150, ang, BODY))
+parts.append(nub(cx + rx - 35, cy + 10, 70, 150, -105, BODY))
+parts.append(f'<rect x="{cx-rx}" y="{cy-ry}" width="{2*rx}" height="{2*ry}" rx="80" fill="{BODY}"/>')
+# Two plain oval eyes, looking slightly right.
+for ex in (cx + 15, cx + 115):
+    parts.append(f'<ellipse cx="{ex}" cy="{cy-25}" rx="26" ry="40" fill="{EYE}"/>')
+
 svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
-       '<rect width="1024" height="1024" fill="white"/>'
-       f'<g transform="translate(-10,40) rotate({LEAN} {cx} {cy})">' + "".join(under + over + eye) + "</g></svg>")
+       '<rect width="1024" height="1024" fill="white"/>' + "".join(parts) + "</svg>")
 here = Path(__file__).parent
 (here / "critter.svg").write_text(svg)
 cairosvg.svg2png(bytestring=svg.encode(), write_to=str(here / "critter.png"))
-# Transparent version for the app (banner logo + icon).
 clear = svg.replace('<rect width="1024" height="1024" fill="white"/>', "")
 cairosvg.svg2png(bytestring=clear.encode(), write_to=str(here / "critter-clear.png"))
+# Banner: trimmed to its bounds, 256 px wide.
+im = Image.open(here / "critter-clear.png").convert("RGBA")
+im = im.crop(im.getbbox())
+im.thumbnail((256, 256), Image.LANCZOS)
+im.save(here / "banner.png")
 print(here / "critter.png")

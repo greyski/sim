@@ -48,7 +48,7 @@ private struct ChatHeader: View {
         let tint = buddy?.look ?? Tint.all[0]
         let icon = buddy?.icon ?? IconCatalog.robot
         HStack(alignment: .center, spacing: 0) {
-            BuddyIcon(icon: icon, tint: tint, size: 60)
+            BuddyIcon(icon: icon, tint: tint, size: 60, tile: false)
                 .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
             DoingBubble(chat: chat)
                 .frame(maxWidth: .infinity, alignment: .leading)

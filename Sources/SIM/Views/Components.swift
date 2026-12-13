@@ -50,7 +50,7 @@ struct ActionIcon: View {
 
     @MainActor private static func image(_ n: String) -> NSImage? {
         if let i = cache[n] { return i }
-        let i = NSImage(named: "Icon-\(n)")
+        let i = NSImage(named: "Icon-\(n)") ?? RepoAssets.image("icons/\(n).png")
         cache[n] = i
         return i
     }
@@ -89,7 +89,7 @@ struct LogoBanner: View {
 /// The app mascot from the bundle, with an SF Symbol fallback.
 struct MascotImage: View {
     let size: CGFloat
-    @MainActor private static let image = NSImage(named: "Mascot")
+    @MainActor private static let image = NSImage(named: "Mascot") ?? RepoAssets.image("mascot/banner.png")
     var body: some View {
         if let img = Self.image {
             Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
@@ -138,5 +138,15 @@ struct FadingScrollView<Content: View>: View {
                 .frame(height: 32)
                 .allowsHitTesting(false)
         }
+    }
+}
+
+/// Art from the repo's assets folder, for tests run from the package, where the
+/// app bundle's copies don't exist.
+enum RepoAssets {
+    static func image(_ path: String) -> NSImage? {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../assets/\(path)").standardized
+        return NSImage(contentsOf: url)
     }
 }

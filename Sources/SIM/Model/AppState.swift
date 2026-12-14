@@ -385,6 +385,7 @@ final class AppState {
     func focus(_ sessionId: String) -> Bool {
         guard let w = windows[sessionId]?.window else { return false }
         w.makeKeyAndOrderFront(nil)
+        Log.info("app: bringing SIM forward to show an open chat")
         NSApp.activate()
         return true
     }

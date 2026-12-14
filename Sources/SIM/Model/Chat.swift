@@ -255,7 +255,10 @@ final class Chat {
         self.window = window
         window.isRestorable = false
         Log.info("IM attached \(sessionId ?? "new")")
-        if !AppState.shared.settling { NSApp.activate() }
+        if !AppState.shared.settling {
+            Log.info("app: bringing SIM forward for a new chat window")
+            NSApp.activate()
+        }
         if let sessionId { AppState.shared.register(sessionId, window: window) }
     }
 

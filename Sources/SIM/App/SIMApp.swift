@@ -105,6 +105,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Events.record("app.launch", ["installed": String(Updater.shared.isInstalledCopy)])
         Updater.shared.start()
         NSApp.setActivationPolicy(.regular)
+        // Each time SIM comes forward, to trace focus changes.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                               object: nil, queue: .main) { _ in
+            Log.info("app: came forward")
+        }
         if AppState.startsQuietly {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(10))

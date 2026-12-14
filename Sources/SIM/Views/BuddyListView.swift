@@ -1,3 +1,4 @@
+import SIMCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -100,6 +101,7 @@ struct BuddyListView: View {
             list
             if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
             if Updater.shared.isInstalledCopy, let version = Updater.shared.available { UpdateNote(version: version) }
+            if let limits = Usage.shared.limits { UsageMeter(limits: limits) }
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
@@ -414,6 +416,55 @@ struct UpdateNote: View {
                 Button("What's New") { LinkOpener.openNow(notes) }
             }
         }
+    }
+}
+
+/// How much of the usage allowance is spent, one thin bar per window, with
+/// when each resets. Refreshes itself so a passed reset shows as fresh.
+struct UsageMeter: View {
+    let limits: UsageLimits
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            VStack(spacing: 5) {
+                ForEach(limits.current(at: context.date)) { w in
+                    row(w, now: context.date)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private func row(_ w: UsageLimits.Window, now: Date) -> some View {
+        let color = Self.color(w)
+        return HStack(spacing: 8) {
+            Text(w.label)
+                .frame(width: 70, alignment: .leading)
+            if w.blocked {
+                // Nothing more runs until then, so the reset time replaces the bar.
+                Text("Until \(UsageLimits.resetText(w.resets, now: now))")
+                    .foregroundStyle(color)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                ProgressView(value: min(max(w.used, 0), 1))
+                    .progressViewStyle(.linear)
+                    .tint(color)
+                Text("\(w.percent)%")
+                    .monospacedDigit()
+                    .foregroundStyle(w.percent >= 75 ? color : Theme.ink)
+                    .frame(width: 34, alignment: .trailing)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .help("\(w.label) limit: \(w.percent)% used, resets \(UsageLimits.resetText(w.resets, now: now))")
+    }
+
+    static func color(_ w: UsageLimits.Window) -> Color {
+        if w.blocked || w.percent >= 90 { return .red }
+        if w.percent >= 75 { return .orange }
+        return Classic.shared.on ? .black : BuddyIconBook.shared.tint.color
     }
 }
 

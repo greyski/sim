@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SIMCore
 
 /// A long-running agent process in stream-json mode, one per IM window.
 /// It lives across messages; stopping it is safe because the next `start`
@@ -48,6 +49,8 @@ final class AgentLink {
         /// A message typed elsewhere (e.g. over Remote Control) that the agent
         /// is now answering.
         case remoteMessage(String)
+        /// How much of the account's usage allowance is spent.
+        case limits(UsageLimits)
     }
 
     private var process: Process?
@@ -254,6 +257,10 @@ final class AgentLink {
                 case "task_notification" where obj["owned_by_subagent"] as? Bool != true:
                     onEvent(.taskFinished)
                 default: break
+                }
+            case "rate_limit_event":
+                if let info = obj["rate_limit_info"] as? [String: Any], let l = UsageLimits(info: info) {
+                    onEvent(.limits(l))
                 }
             case "assistant":
                 if obj["parent_tool_use_id"] is String { continue } // subagent output

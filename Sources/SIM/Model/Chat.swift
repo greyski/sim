@@ -624,6 +624,8 @@ final class Chat {
         switch e {
         case .output:
             lastOutput = Date()
+        case .limits(let l):
+            Usage.shared.update(l)
         case .started(let sid, let id):
             Log.info("started \(sid)")
             if let id { runningModel = id }

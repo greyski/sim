@@ -58,6 +58,7 @@ struct SIMCommands: Commands {
             }
         }
         CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Updater.shared.checkNow() }
             Divider()
             // Only the recoverable Delete; Delete Permanently always asks.
             Toggle("Ask Before Moving to Trash", isOn: Binding(

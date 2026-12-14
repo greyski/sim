@@ -21,7 +21,32 @@ final class Updater {
     @ObservationIgnored private var replaced: URL?
     @ObservationIgnored private var timer: Timer?
 
-    nonisolated static let releaseAPI = URL(string: "https://api.github.com/repos/greyski/sim/releases/latest")!
+    /// Redirects to the newest release's page. A web page, so checks aren't capped
+    /// the way GitHub's API is.
+    nonisolated static let latestPage = URL(string: "https://github.com/greyski/sim/releases/latest")!
+
+    /// The newest release's tag, e.g. "v0.3.13", and its page. Nil when GitHub can't be reached.
+    nonisolated static func latestRelease() async -> (tag: String, page: URL)? {
+        var req = URLRequest(url: latestPage)
+        req.httpMethod = "HEAD"
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("SIM", forHTTPHeaderField: "User-Agent")
+        guard let (_, response) = try? await URLSession.shared.data(for: req, delegate: NoRedirects()),
+              let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location"), let page = URL(string: location),
+              page.deletingLastPathComponent().lastPathComponent == "tag" else { return nil }
+        return (page.lastPathComponent, page)
+    }
+
+    nonisolated static func downloadURL(tag: String) -> URL {
+        URL(string: "https://github.com/greyski/sim/releases/download/\(tag)/SIM.zip")!
+    }
+
+    /// Stops at the first redirect so its target can be read.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
+    }
 
     var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
@@ -76,19 +101,11 @@ final class Updater {
     /// Returns the newer version found, if any.
     @discardableResult
     func check() async -> String? {
-        var req = URLRequest(url: Self.releaseAPI)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("SIM", forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = obj["tag_name"] as? String else { return nil }
+        guard let (tag, page) = await Self.latestRelease() else { return nil }
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        let assets = obj["assets"] as? [[String: Any]] ?? []
-        guard Self.isNewer(version, than: current),
-              let zip = assets.first(where: { $0["name"] as? String == "SIM.zip" })?["browser_download_url"] as? String
-        else { return nil }
-        downloadURL = URL(string: zip)
-        notesURL = (obj["html_url"] as? String).flatMap(URL.init(string:))
+        guard Self.isNewer(version, than: current) else { return nil }
+        downloadURL = Self.downloadURL(tag: tag)
+        notesURL = page
         if dismissed != version { available = version }
         Log.info("update: \(version) available (have \(current))")
         if announced != version {
@@ -103,12 +120,43 @@ final class Updater {
         available = nil
     }
 
-    /// Downloads and checks the new version, puts it in place of this copy,
-    /// then quits; SIM reopens as the new version. Every failure shows in `problem`.
+    /// Asks GitHub for the newest version, then downloads and checks it, puts it in
+    /// place of this copy and quits; SIM reopens as the new version. Every failure
+    /// shows in `problem`.
     func update() {
         guard !working else { return }
+        working = true
+        problem = nil
+        Task {
+            await check()
+            working = false
+            install()
+        }
+    }
+
+    /// Checks GitHub now, as asked from the menu: a newer version shows the update
+    /// bar; otherwise an alert says why there's nothing to install.
+    func checkNow() {
+        Task {
+            let found = await check()
+            let alert = NSAlert()
+            switch found {
+            case .some(let v) where !isInstalledCopy:
+                alert.messageText = "SIM \(v) is available."
+                alert.informativeText = "This copy isn't in an Applications folder, so update it with the install line."
+            case .some:
+                if available == nil { available = found }   // shown again even if dismissed before
+                return
+            case .none:
+                alert.messageText = "SIM \(current) is the latest version."
+            }
+            alert.runModal()
+        }
+    }
+
+    private func install() {
         guard let downloadURL, let version = available else {
-            problem = "Couldn't update: the new version wasn't found. SIM looks again within the hour."
+            problem = "Couldn't update: GitHub couldn't be reached. Check your connection and try again."
             Events.record("update.failed", ["step": "start", "reason": "no version or download"])
             return
         }
@@ -119,7 +167,6 @@ final class Updater {
         }
         Events.record("update.start", ["to": version])
         working = true
-        problem = nil
         Log.info("update: downloading \(version)")
         Task {
             defer { working = false }

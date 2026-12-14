@@ -89,10 +89,10 @@ extension Sandboxed {
         }
 
         @Test func downloadsAndVerifiesLatestRelease() async throws {
-            let (data, _) = try await URLSession.shared.data(from: Updater.releaseAPI)
-            let obj = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let version = String(try #require(obj["tag_name"] as? String).dropFirst())
-            let zip = URL(string: "https://github.com/greyski/sim/releases/download/v\(version)/SIM.zip")!
+            let (tag, page) = try #require(await Updater.latestRelease())
+            #expect(page.absoluteString.hasSuffix("/releases/tag/\(tag)"))
+            let version = String(tag.dropFirst())
+            let zip = Updater.downloadURL(tag: tag)
             let app = try await Updater.download(zip, expecting: version, bundleID: "io.github.greyski.sim")
             #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/MacOS/SIM").path))
             await #expect(throws: Updater.UpdateError.self) {

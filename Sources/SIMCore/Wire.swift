@@ -4,6 +4,19 @@ import Foundation
 /// agents and sends the phone its buddies and chats; the phone sends back what
 /// the person does. Everything is JSON, one message per frame.
 public enum Wire {
+    /// Bumped whenever the Mac and phone would stop understanding each other.
+    /// The phone sends it in `hello`; the Mac answers with `Update.version`
+    /// before anything else. Neither of those may ever change shape.
+    public static let version = 1
+
+    /// What to tell the person when the two sides speak different versions,
+    /// or nil when they match.
+    public static func versionProblem(mac: Int, phone: Int) -> String? {
+        if mac == phone { return nil }
+        return mac < phone ? "SIM on your Mac is out of date. Update it to use it with this iPhone."
+            : "This app is out of date. Update SIM on your iPhone to use it with this Mac."
+    }
+
     /// One buddy (a chat) as the phone shows it.
     public struct Buddy: Codable, Hashable, Identifiable, Sendable {
         public var id: String
@@ -94,6 +107,8 @@ public enum Wire {
 
     /// Mac to phone.
     public enum Update: Codable, Sendable {
+        /// The Mac's `Wire.version`, sent first in answer to every hello.
+        case version(Int)
         case profile(Profile)
         case buddies([Buddy])
         /// The whole transcript, sent when the phone opens a chat.
@@ -106,7 +121,8 @@ public enum Wire {
 
     /// Phone to Mac.
     public enum Action: Codable, Sendable {
-        case hello(device: String)
+        /// `version` is the phone's `Wire.version`; nil from builds before it existed.
+        case hello(device: String, version: Int?)
         case open(chat: String)
         case close(chat: String)
         case send(chat: String, text: String)

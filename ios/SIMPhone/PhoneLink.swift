@@ -24,6 +24,9 @@ final class PhoneLink {
     private(set) var status: [String: Wire.Status] = [:]
     /// Reaching the Mac through the relay rather than the local network.
     private(set) var viaRelay = false
+    /// Messages sent while no connection was up, delivered once one is.
+    private(set) var outbox: [(chat: String, text: String)] = []
+    static let outboxLimit = 20
 
     /// The connection in use: the local one when it's up, otherwise the relay.
     @ObservationIgnored private var channel: (any FrameChannel)?
@@ -32,10 +35,13 @@ final class PhoneLink {
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var lanRetry: Task<Void, Never>?
     @ObservationIgnored private var relaySoon: Task<Void, Never>?
+    @ObservationIgnored private var verifying: Task<Void, Never>?
     @ObservationIgnored private var wantsOn = false
     @ObservationIgnored private var openChats: Set<String> = []
     /// Counts buddy list updates, so a refresh can tell when a fresh one lands.
     @ObservationIgnored private var buddyUpdates = 0
+    /// Counts messages from the Mac, so a check can tell the connection still works.
+    @ObservationIgnored private var heard = 0
     let demo = UserDefaults.standard.bool(forKey: "demo")
 
     var macName: String? { pairing?.service }
@@ -73,6 +79,7 @@ final class PhoneLink {
         lines = [:]
         status = [:]
         openChats = []
+        outbox = []
     }
 
     /// Forgets the Mac: signs off and deletes the pairing.
@@ -84,10 +91,20 @@ final class PhoneLink {
     }
 
     /// Coming back to the foreground: reconnects if the link dropped, otherwise
-    /// asks the Mac for the latest buddy list.
+    /// asks the Mac for the latest buddy list and gives up on a connection that
+    /// doesn't answer.
     func resume() {
         guard wantsOn, !demo else { return }
-        if channel != nil { sayHello() } else { connect() }
+        guard let c = channel else { return connect() }
+        guard c.isReady else { return lost(c) }
+        let before = heard
+        sayHello()
+        verifying?.cancel()
+        verifying = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self, !Task.isCancelled, self.channel === c, self.heard == before else { return }
+            self.lost(c)
+        }
     }
 
     /// Pull to refresh: like `resume()`, but returns once a fresh buddy list
@@ -122,16 +139,26 @@ final class PhoneLink {
         channel?.send(Wire.Action.close(chat: chat))
     }
 
-    func send(_ text: String, to chat: String) {
+    /// Sends now, or holds the message until a connection is up. Returns false
+    /// if it couldn't be sent or held.
+    @discardableResult
+    func send(_ text: String, to chat: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
+        guard !t.isEmpty else { return false }
         if demo {
             apply(.transcript(chat: chat, lines: Sample.answering(lines[chat] ?? [])
                 + [Wire.Line(id: UUID().uuidString, kind: .me, text: t)]))
             Sample.reply(to: t, in: chat, link: self)
-            return
+            return true
         }
-        channel?.send(Wire.Action.send(chat: chat, text: t))
+        guard let c = channel, c.isReady else {
+            guard wantsOn, outbox.count < Self.outboxLimit else { return false }
+            outbox.append((chat, t))
+            connect()
+            return true
+        }
+        c.send(Wire.Action.send(chat: chat, text: t))
+        return true
     }
 
     func stop(_ chat: String) {
@@ -195,6 +222,12 @@ final class PhoneLink {
 
     func apply(_ u: Wire.Update) {
         switch u {
+        case .version(let v):
+            if let why = Wire.versionProblem(mac: v, phone: Wire.version) { return dropped(why) }
+            // The Mac answered and speaks our version: deliver what was held.
+            guard let c = channel else { return }
+            for m in outbox { c.send(Wire.Action.send(chat: m.chat, text: m.text)) }
+            outbox = []
         case .profile(let p): profile = p
         case .buddies(let b):
             buddies = b
@@ -283,6 +316,18 @@ final class PhoneLink {
         }
     }
 
+    /// A connection that looked up stopped working: drop it and connect again.
+    private func lost(_ c: any FrameChannel) {
+        if c === lan { return lanLost() }
+        guard c === relay else { return }
+        relay = nil
+        c.cancel()
+        channel = nil
+        viaRelay = false
+        connecting = false
+        connect()
+    }
+
     private func tryRelay() {
         guard let pairing, relay == nil, wantsOn else { return }
         let r = RelayChannel(url: pairing.relayURL, role: .phone, keys: pairing.relayKeys)
@@ -323,13 +368,14 @@ final class PhoneLink {
     }
 
     private func receive(_ d: Data) {
+        heard += 1
         guard let u = try? JSONDecoder().decode(Wire.Update.self, from: d) else { return }
         apply(u)
     }
 
     /// The Mac answers with the profile and buddy list.
     private func sayHello() {
-        channel?.send(Wire.Action.hello(device: UIDevice.current.name))
+        channel?.send(Wire.Action.hello(device: UIDevice.current.name, version: Wire.version))
     }
 
     private func dropped(_ why: String?) {
@@ -342,6 +388,7 @@ final class PhoneLink {
 
     private func disconnect() {
         timeout?.cancel()
+        verifying?.cancel()
         lanRetry?.cancel()
         relaySoon?.cancel()
         connecting = false

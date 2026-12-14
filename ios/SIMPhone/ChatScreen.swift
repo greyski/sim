@@ -598,6 +598,8 @@ private struct Composer: View {
     @State private var draft = ""
     @FocusState private var focused: Bool
     @State private var sends = 0
+    /// The last send couldn't go out or be held, so the draft stayed.
+    @State private var unsent = false
 
     init(chat: String, composing: Binding<Bool>) {
         self.chat = chat
@@ -606,10 +608,45 @@ private struct Composer: View {
 
     var body: some View {
         let me = link.profile.tint
+        let held = link.outbox.count { $0.chat == chat }
+        VStack(spacing: 6) {
+            if let note = note(held: held) {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
+            field(me)
+        }
+        .animation(.smooth(duration: 0.2), value: held)
+        .animation(.smooth(duration: 0.2), value: unsent)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background {
+            // Drifts while it's your turn.
+            Wallpaper(motif: link.profile.wallMotif, hue: me.hue, moving: true)
+                .opacity(0.9)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: sends)
+        .onChange(of: focused) { composing = focused }
+        .onChange(of: draft) { unsent = false }
+    }
+
+    /// Why messages aren't going out right now, if they aren't.
+    private func note(held: Int) -> String? {
+        if unsent { return "Not connected, and too many messages are waiting. Try again once your Mac is back." }
+        if held == 1 { return "Not connected. Your message will send when your Mac is back." }
+        if held > 1 { return "Not connected. \(held) messages will send when your Mac is back." }
+        return nil
+    }
+
+    private func field(_ me: Tint) -> some View {
         let busy = link.status[chat]?.busy == true
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let stop = busy && empty
-        HStack(alignment: .bottom, spacing: 10) {
+        return HStack(alignment: .bottom, spacing: 10) {
             TextField("Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($focused)
@@ -621,8 +658,9 @@ private struct Composer: View {
                 if stop {
                     link.stop(chat)
                 } else if !empty {
+                    unsent = !link.send(draft, to: chat)
+                    guard !unsent else { return }
                     sends += 1
-                    link.send(draft, to: chat)
                     draft = ""
                 }
             } label: {
@@ -639,15 +677,5 @@ private struct Composer: View {
             .buttonStyle(.plain)
             .accessibilityLabel(stop ? "Stop" : "Send")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background {
-            // Drifts while it's your turn.
-            Wallpaper(motif: link.profile.wallMotif, hue: me.hue, moving: true)
-                .opacity(0.9)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .sensoryFeedback(.impact(weight: .light), trigger: sends)
-        .onChange(of: focused) { composing = focused }
     }
 }

@@ -181,8 +181,13 @@ final class PhoneBridge {
 
     private func handle(_ a: Wire.Action, from phone: Phone) {
         switch a {
-        case .hello(let device):
+        case .hello(let device, let version):
             Log.info("phone bridge: hello from \(device)")
+            phone.channel.send(Wire.Update.version(Wire.version))
+            if let problem = Wire.versionProblem(mac: Wire.version, phone: version ?? 0) {
+                Log.info("phone bridge: \(device) speaks version \(version ?? 0): \(problem)")
+                return
+            }
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
         case .open(let chat):

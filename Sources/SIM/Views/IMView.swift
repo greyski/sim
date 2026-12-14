@@ -113,13 +113,15 @@ private struct TranscriptView: View {
     /// Whether the reader is at the newest lines; new activity only scrolls then,
     /// so someone rereading history isn't pulled back down.
     @State private var following = true
+    /// The first line shown, frozen while scrolled up so new lines never shift the page.
+    @State private var pinnedStart: Int?
 
     static let page = 80
 
     var body: some View {
         // Steps show in the status bubble under the buddy icon, not here.
         let all = chat.lines.filter { chat.naming ? $0.kind == .me : $0.kind != .step }
-        let start = max(0, all.count - shown)
+        let start = pinnedStart.map { min($0, all.count) } ?? max(0, all.count - shown)
         ScrollViewReader { proxy in
             FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body,
                              onGrowAtBottom: { TranscriptView.scrollToEnd(proxy) },
@@ -129,6 +131,7 @@ private struct TranscriptView: View {
                         Button("Show earlier messages (\(start))") {
                             let anchor = all[start].id
                             shown += 200
+                            pinnedStart = pinnedStart.map { max(0, $0 - 200) }
                             Task { proxy.scrollTo(anchor, anchor: .top) }
                         }
                         .buttonStyle(.link)
@@ -153,6 +156,14 @@ private struct TranscriptView: View {
             .overlay { LoadingSpinner(chat: chat) }
             .onAppear { TranscriptView.scrollToEnd(proxy) }
             .onChange(of: chat.lines.count) { follow(proxy) }
+            .onChange(of: following) { _, now in
+                if now {
+                    if let p = pinnedStart { shown = max(shown, all.count - p) }
+                    pinnedStart = nil
+                } else {
+                    pinnedStart = start
+                }
+            }
             .onChange(of: chat.sent) { TranscriptView.scrollToEnd(proxy) }
         }
     }

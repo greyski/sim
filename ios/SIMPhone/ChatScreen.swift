@@ -171,6 +171,8 @@ private struct TranscriptView: View {
     /// Whether the reader is at the newest lines; new activity only scrolls then,
     /// so someone rereading history isn't pulled back down.
     @State private var following = true
+    /// The first line shown, frozen while scrolled up so new lines never shift the page.
+    @State private var pinnedStart: Int?
     @State private var viewport: CGFloat = 0
 
     init(chat: String, composing: Bool) {
@@ -183,7 +185,7 @@ private struct TranscriptView: View {
         let tint = buddy?.look ?? Tint.all[0]
         let lines = link.lines[chat]
         let all = (lines ?? []).filter { $0.kind != .step }
-        let start = max(0, all.count - shown)
+        let start = pinnedStart.map { min($0, all.count) } ?? max(0, all.count - shown)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -191,6 +193,7 @@ private struct TranscriptView: View {
                         Button("Show earlier messages (\(start))") {
                             let anchor = all[start].id
                             shown += TranscriptView.page
+                            pinnedStart = pinnedStart.map { max(0, $0 - TranscriptView.page) }
                             Task { proxy.scrollTo(anchor, anchor: .top) }
                         }
                         .font(.footnote)
@@ -217,12 +220,20 @@ private struct TranscriptView: View {
                 if lines == nil { ProgressView().controlSize(.large) }
             }
             .scrollDismissesKeyboard(.interactively)
-            .defaultScrollAnchor(.bottom)
+            .modifier(OpensAtBottom())
             .onAppear { scrollToEnd(proxy, animated: false) }
             // Your own message always brings you to the bottom.
             .onChange(of: all.last?.id) { if all.last?.kind == .me { scrollToEnd(proxy) } else { follow(proxy) } }
             .onChange(of: all.count) { follow(proxy) }
             .onChange(of: composing) { if composing { scrollToEnd(proxy) } }
+            .onChange(of: following) { _, now in
+                if now {
+                    if let p = pinnedStart { shown = max(shown, all.count - p) }
+                    pinnedStart = nil
+                } else {
+                    pinnedStart = start
+                }
+            }
         }
     }
 
@@ -241,6 +252,18 @@ private struct TranscriptView: View {
             } else {
                 proxy.scrollTo(TranscriptView.end, anchor: .bottom)
             }
+        }
+    }
+}
+
+/// Opens at the newest line. On iOS 18 and later the anchor applies only to the
+/// first position, so content growing below never moves what you're reading.
+private struct OpensAtBottom: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.defaultScrollAnchor(.bottom, for: .initialOffset)
+        } else {
+            content.defaultScrollAnchor(.bottom)
         }
     }
 }

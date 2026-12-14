@@ -22,6 +22,8 @@ final class PhoneLink {
     private(set) var buddies: [Wire.Buddy] = []
     private(set) var lines: [String: [Wire.Line]] = [:]
     private(set) var status: [String: Wire.Status] = [:]
+    /// The account's usage limits, as the Mac last heard them.
+    private(set) var usage: UsageLimits?
     /// Reaching the Mac through the relay rather than the local network.
     private(set) var viaRelay = false
     /// Messages sent while no connection was up, delivered once one is.
@@ -70,6 +72,7 @@ final class PhoneLink {
         Events.record("phone.sign_on")
         if demo {
             apply(.buddies(Sample.buddies))
+            apply(.usage(Sample.usage))
             return
         }
         connect()
@@ -252,6 +255,7 @@ final class PhoneLink {
         case .status(let chat, let s):
             status[chat] = s
             if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = s.busy }
+        case .usage(let l): usage = l
         }
     }
 
@@ -472,6 +476,11 @@ enum Sample {
             b("s5", "OldNotes", "Recipe ideas", "Offline", "olive", "cooking", online: false),
         ]
     }()
+
+    static let usage = UsageLimits(windows: [
+        .init(kind: "five_hour", used: 0.42, resets: .now.addingTimeInterval(2 * 3600), status: "allowed"),
+        .init(kind: "seven_day", used: 0.78, resets: .now.addingTimeInterval(4 * 86400), status: "allowed"),
+    ])
 
     static func transcript(for chat: String) -> [Wire.Line] {
         [

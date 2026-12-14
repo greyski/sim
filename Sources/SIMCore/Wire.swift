@@ -117,6 +117,9 @@ public enum Wire {
         /// (step lines can be cleared, so the tail is resent rather than appended).
         case tail(chat: String, from: Int, lines: [Line])
         case status(chat: String, Status)
+        /// How much of the account's usage allowance is spent; phones that
+        /// don't know this update skip it.
+        case usage(UsageLimits)
     }
 
     /// Phone to Mac.

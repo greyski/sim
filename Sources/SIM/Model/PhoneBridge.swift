@@ -195,6 +195,7 @@ final class PhoneBridge {
             }
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
+            if let limits = Usage.shared.limits { phone.channel.send(Wire.Update.usage(limits)) }
         case .open(let chat):
             // A phone that missed a deletion would otherwise reopen the chat here.
             guard AppState.shared.buddy(chat) != nil || Chat.live(chat) != nil else {
@@ -278,6 +279,10 @@ final class PhoneBridge {
                 phone.channel.send(Wire.Update.buddies(b))
             }
         }
+    }
+
+    func sendUsage(_ limits: UsageLimits) {
+        for phone in phones.values { phone.channel.send(Wire.Update.usage(limits)) }
     }
 
     // MARK: Chats

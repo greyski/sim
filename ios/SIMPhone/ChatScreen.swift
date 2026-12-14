@@ -15,6 +15,11 @@ struct ChatScreen: View {
         let tint = buddy?.look ?? Tint.all[0]
         VStack(spacing: 0) {
             ChatHeader(chat: chat)
+            if let usage = link.usage {
+                UsageBars(limits: usage, tint: tint.color, compact: true)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+            }
             TranscriptView(chat: chat, composing: composing)
             Composer(chat: chat, composing: $composing)
         }

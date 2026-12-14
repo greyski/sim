@@ -21,6 +21,7 @@ final class Usage {
         let wasBlocked = limits?.windows.contains(where: \.blocked) ?? false
         limits = new
         if let d = try? JSONEncoder().encode(new) { Paths.defaults.set(d, forKey: Self.key) }
+        PhoneBridge.shared.sendUsage(new)
         let blocked = new.windows.filter(\.blocked)
         if !blocked.isEmpty, !wasBlocked {
             Events.record("limits.reached", ["windows": blocked.map(\.kind).joined(separator: ",")])

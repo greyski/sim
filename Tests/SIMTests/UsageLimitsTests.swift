@@ -42,6 +42,16 @@ extension Sandboxed {
             #expect(merged.windows.map(\.percent) == [30, 50])
         }
 
+        @Test func travelsToThePhone() throws {
+            let l = try #require(UsageLimits(info: Self.info))
+            let data = try JSONEncoder().encode(Wire.Update.usage(l))
+            guard case .usage(let back) = try JSONDecoder().decode(Wire.Update.self, from: data) else {
+                Issue.record("decoded as another update")
+                return
+            }
+            #expect(back == l)
+        }
+
         @Test func aRejectedWindowIsBlocked() {
             let w = UsageLimits.Window(kind: "five_hour", used: 1, resets: .now, status: "rejected")
             #expect(w.blocked)

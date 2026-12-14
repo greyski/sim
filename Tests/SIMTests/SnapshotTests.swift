@@ -89,6 +89,13 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
         }
 
+        /// The pill a reader scrolled up in a chat sees when new lines arrive.
+        @Test(arguments: Look.allCases)
+        func newMessagesPill(_ look: Look) throws {
+            try snap(NewMessagesPill(count: 3, tint: Tint.sky.color) {}.padding(20),
+                     size: CGSize(width: 260, height: 80), look: look, name: "newMessagesPill")
+        }
+
         /// An open offer to move a separate goal into a new chat.
         @Test(arguments: Look.allCases)
         func splitCard(_ look: Look) throws {

@@ -115,6 +115,8 @@ private struct TranscriptView: View {
     @State private var following = true
     /// The first line shown, frozen while scrolled up so new lines never shift the page.
     @State private var pinnedStart: Int?
+    /// Lines that arrived while scrolled up, for the "new messages" pill.
+    @State private var unread = 0
 
     static let page = 80
 
@@ -154,12 +156,23 @@ private struct TranscriptView: View {
                 .environment(\.openURL, OpenURLAction { LinkOpener.open($0) })
             }
             .overlay { LoadingSpinner(chat: chat) }
+            .overlay(alignment: .bottom) {
+                if unread > 0 {
+                    NewMessagesPill(count: unread, tint: chat.tint.color) { TranscriptView.scrollToEnd(proxy) }
+                        .padding(.bottom, 10)
+                }
+            }
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: unread > 0)
             .onAppear { TranscriptView.scrollToEnd(proxy) }
-            .onChange(of: chat.lines.count) { follow(proxy) }
+            .onChange(of: all.count) { old, new in
+                if !following, new > old { unread += new - old }
+                follow(proxy)
+            }
             .onChange(of: following) { _, now in
                 if now {
                     if let p = pinnedStart { shown = max(shown, all.count - p) }
                     pinnedStart = nil
+                    unread = 0
                 } else {
                     pinnedStart = start
                 }

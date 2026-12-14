@@ -173,6 +173,8 @@ private struct TranscriptView: View {
     @State private var following = true
     /// The first line shown, frozen while scrolled up so new lines never shift the page.
     @State private var pinnedStart: Int?
+    /// Lines that arrived while scrolled up, for the "new messages" pill.
+    @State private var unread = 0
     @State private var viewport: CGFloat = 0
 
     init(chat: String, composing: Bool) {
@@ -224,12 +226,23 @@ private struct TranscriptView: View {
             .onAppear { scrollToEnd(proxy, animated: false) }
             // Your own message always brings you to the bottom.
             .onChange(of: all.last?.id) { if all.last?.kind == .me { scrollToEnd(proxy) } else { follow(proxy) } }
-            .onChange(of: all.count) { follow(proxy) }
+            .onChange(of: all.count) { old, new in
+                if !following, new > old { unread += new - old }
+                follow(proxy)
+            }
+            .overlay(alignment: .bottom) {
+                if unread > 0 {
+                    NewMessagesPill(count: unread, tint: tint.color) { scrollToEnd(proxy) }
+                        .padding(.bottom, 10)
+                }
+            }
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: unread > 0)
             .onChange(of: composing) { if composing { scrollToEnd(proxy) } }
             .onChange(of: following) { _, now in
                 if now {
                     if let p = pinnedStart { shown = max(shown, all.count - p) }
                     pinnedStart = nil
+                    unread = 0
                 } else {
                     pinnedStart = start
                 }

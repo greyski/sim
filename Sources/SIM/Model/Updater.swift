@@ -26,13 +26,28 @@ final class Updater {
 
     var isInstalledCopy: Bool { Bundle.main.bundleURL.deletingLastPathComponent().lastPathComponent == "Applications" }
 
-    /// Checks now and then once a day.
+    /// How often to look for a release, at most.
+    static let interval: TimeInterval = 3600
+    @ObservationIgnored private var lastCheck: Date?
+    @ObservationIgnored private var activation: NSObjectProtocol?
+
+    /// Checks now, then hourly and whenever SIM comes forward (at most once an hour).
     func start() {
         guard Paths.sandbox == nil, timer == nil else { return }
-        Task { await check() }
-        timer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { _ in
-            Task { @MainActor in await Updater.shared.check() }
+        checkIfDue()
+        timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { _ in
+            Task { @MainActor in Updater.shared.checkIfDue() }
         }
+        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                            object: nil, queue: .main) { _ in
+            Task { @MainActor in Updater.shared.checkIfDue() }
+        }
+    }
+
+    private func checkIfDue() {
+        if let lastCheck, Date().timeIntervalSince(lastCheck) < Self.interval - 60 { return }
+        lastCheck = Date()
+        Task { await check() }
     }
 
     /// Returns the newer version found, if any.

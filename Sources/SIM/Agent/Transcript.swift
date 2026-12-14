@@ -58,92 +58,69 @@ struct ChatLine: Identifiable, Equatable {
         }
     }
 
-    /// Inline Markdown plus pipe tables; the view applies fonts.
+    /// Markdown blocks as one string, one paragraph per block line. Block runs carry
+    /// `MessageBlockAttribute` and table cells `TableCellAttribute`; the view applies
+    /// fonts and paragraph styles.
     static func markdown(_ body: String) -> AttributedString {
+        let blocks = MarkdownBlock.parse(body)
         var out = AttributedString()
         var table = 0
-        for block in blocks(body) {
+        for (id, block) in blocks.enumerated() {
+            var text: AttributedString
+            let kind: MessageBlock.Kind
             switch block {
-            case .text(let t):
-                out += inline(t)
             case .table(let rows):
-                let columns = rows.map(\.count).max() ?? 0
-                for (r, row) in rows.enumerated() {
-                    for c in 0..<columns {
-                        var cell = inline(c < row.count ? row[c] : "")
-                        cell += AttributedString("\n")
-                        cell[TableCellAttribute.self] = TableCell(table: table, row: r, column: c,
-                                                                  columns: columns, header: r == 0)
-                        out += cell
-                    }
-                }
+                out += cells(rows, table: table)
                 table += 1
-            }
-        }
-        return out
-    }
-
-    private static func inline(_ text: String) -> AttributedString {
-        var a = (try? AttributedString(
-            markdown: text,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-        ChatLine.autolink(&a)
-        return a
-    }
-
-    private enum Block { case text(String), table([[String]]) }
-
-    /// A table is a header row, a `|---|` separator, then rows starting with `|`.
-    private static func blocks(_ body: String) -> [Block] {
-        let lines = body.components(separatedBy: "\n")
-        var out: [Block] = []
-        var text: [String] = []
-        var i = 0
-        func flush(trailingNewline: Bool) {
-            guard !text.isEmpty else { return }
-            out.append(.text(text.joined(separator: "\n") + (trailingNewline ? "\n" : "")))
-            text = []
-        }
-        while i < lines.count {
-            if i + 1 < lines.count, isRow(lines[i]), isSeparator(lines[i + 1]) {
-                flush(trailingNewline: true)
-                var rows = [cells(lines[i])]
-                i += 2
-                while i < lines.count, isRow(lines[i]) { rows.append(cells(lines[i])); i += 1 }
-                out.append(.table(rows))
                 continue
+            case .paragraph(let s): text = s; kind = .paragraph
+            case .heading(let level, let s): text = s; kind = .heading(level)
+            case .item(let marker, let depth, let s):
+                text = marker.isEmpty ? s : AttributedString(marker + "\t") + s
+                kind = .item(depth: depth, marker: !marker.isEmpty)
+            case .quote(let s): text = s; kind = .quote
+            case .code(let code): text = AttributedString(code); kind = .code
+            case .rule: text = AttributedString(" "); kind = .rule
             }
-            text.append(lines[i])
-            i += 1
+            if kind != .code { autolink(&text) }
+            if id < blocks.count - 1 { text += AttributedString("\n") }
+            text[MessageBlockAttribute.self] = MessageBlock(kind: kind, id: id)
+            out += text
         }
-        flush(trailingNewline: false)
+        if out.characters.last == "\n" { out.characters.removeLast() }
         return out
     }
 
-    private static func isRow(_ line: String) -> Bool {
-        let t = line.trimmingCharacters(in: .whitespaces)
-        return t.hasPrefix("|") && t.count > 1
-    }
-
-    private static func isSeparator(_ line: String) -> Bool {
-        let t = line.trimmingCharacters(in: .whitespaces)
-        guard t.hasPrefix("|"), t.contains("-") else { return false }
-        return t.allSatisfy { "|-: ".contains($0) }
-    }
-
-    /// Escaped pipes stay in the cell text.
-    private static func cells(_ line: String) -> [String] {
-        var t = line.trimmingCharacters(in: .whitespaces)
-        if t.hasPrefix("|") { t.removeFirst() }
-        if t.hasSuffix("|"), !t.hasSuffix("\\|") { t.removeLast() }
-        var out: [String] = [], cur = "", escaped = false
-        for ch in t {
-            if escaped { cur.append(ch); escaped = false }
-            else if ch == "\\" { escaped = true }
-            else if ch == "|" { out.append(cur.trimmingCharacters(in: .whitespaces)); cur = "" }
-            else { cur.append(ch) }
+    /// Puts the screen name before a message: inline with a leading paragraph, heading
+    /// or quote, and on its own line above a list, code block, rule or table.
+    static func lead(_ head: AttributedString, _ body: AttributedString) -> AttributedString {
+        guard let first = body.runs.first else { return head }
+        var head = head
+        let block = first[MessageBlockAttribute.self]
+        switch block?.kind {
+        case nil where first[TableCellAttribute.self] == nil, .paragraph, .heading, .quote:
+            head[MessageBlockAttribute.self] = block
+        default:
+            head += AttributedString("\n")
+            head[MessageBlockAttribute.self] = MessageBlock(kind: .paragraph, id: -1)
         }
-        out.append(cur.trimmingCharacters(in: .whitespaces))
+        return head + body
+    }
+
+    /// One run per cell, each ending in a newline; short rows get empty cells.
+    private static func cells(_ rows: [[AttributedString]], table: Int) -> AttributedString {
+        var out = AttributedString()
+        let columns = rows.map(\.count).max() ?? 0
+        for (r, row) in rows.enumerated() {
+            for c in 0..<columns {
+                var cell = c < row.count ? row[c] : AttributedString()
+                autolink(&cell)
+                cell += AttributedString("\n")
+                cell[TableCellAttribute.self] = TableCell(table: table, row: r, column: c,
+                                                          columns: columns, header: r == 0)
+                out += cell
+            }
+        }
         return out
     }
 

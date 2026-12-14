@@ -67,6 +67,39 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 520, height: 560), look: look, name: "imWindow")
         }
 
+        /// A report using every Markdown block: headings, lists, a quote, code, a rule and a table.
+        @Test(arguments: Look.allCases)
+        func markdownBlocks(_ look: Look) throws {
+            let report = """
+            ## Summary
+            Fixed the **sign-on** crash and tidied the list.
+
+            ### Changes
+            - Moved rows into `BuddyRow`
+              - Kept the fade
+            1. Build
+            2. Test
+
+            > Tests pass on both machines.
+
+            ```swift
+            let rows = buddies.map(BuddyRow.init)
+            ```
+
+            ---
+
+            | File | Change |
+            |---|---|
+            | BuddyRow.swift | New |
+            """
+            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[0].id), lines: [
+                ChatLine(kind: .me, text: "# Plan\nWhat changed?"),
+                ChatLine(kind: .agent, text: report),
+                ChatLine(kind: .agent, text: "- one\n- two"),
+            ], screenName: Sandbox.buddies[0].name, model: "claude-opus-5-5")
+            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 640), look: look, name: "markdownBlocks")
+        }
+
         /// Mid-reply: work steps show in a bubble under the buddy icon, not in the transcript.
         @Test(arguments: Look.allCases)
         func doingBubble(_ look: Look) throws {

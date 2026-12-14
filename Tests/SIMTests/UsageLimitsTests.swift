@@ -58,6 +58,17 @@ extension Sandboxed {
             #expect(w.percent == 100)
         }
 
+        @Test func theBarShowsTheFiveHourWindowAndFillsAtAnyLimit() throws {
+            let reset = Date(timeIntervalSince1970: 2_000_000_000), before = reset.addingTimeInterval(-60)
+            let open = UsageLimits(windows: [.init(kind: "five_hour", used: 0.3, resets: reset, status: "allowed"),
+                                             .init(kind: "seven_day", used: 0.8, resets: reset, status: "allowed")])
+            #expect(open.fraction(at: before) == 0.3)
+            let weeklyHit = UsageLimits(windows: [.init(kind: "five_hour", used: 0.1, resets: reset, status: "allowed"),
+                                                  .init(kind: "seven_day", used: 1, resets: reset, status: "rejected")])
+            #expect(weeklyHit.fraction(at: before) == 1)
+            #expect(weeklyHit.fraction(at: reset.addingTimeInterval(1)) == 0)
+        }
+
         @Test func resetTimesReadShort() {
             var cal = Calendar(identifier: .gregorian)
             cal.timeZone = .current

@@ -16,7 +16,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             ChatHeader(chat: chat)
             if let usage = link.usage {
-                UsageBars(limits: usage, tint: tint.color, compact: true)
+                UsageBars(limits: usage, tint: tint.color)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)
             }

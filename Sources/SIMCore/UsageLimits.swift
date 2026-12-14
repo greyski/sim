@@ -69,6 +69,15 @@ public struct UsageLimits: Codable, Equatable, Sendable {
         }
     }
 
+    /// How full the usage bar is: the 5-hour window's share used, or all of it
+    /// while any window has reached its limit.
+    public func fraction(at now: Date = .now) -> Double {
+        let windows = current(at: now)
+        if windows.contains(where: \.blocked) { return 1 }
+        let short = windows.first { $0.kind == "five_hour" } ?? windows.first
+        return min(max(short?.used ?? 0, 0), 1)
+    }
+
     /// When the window resets, short: "7:30 PM" today, otherwise "Fri 2 PM".
     public static func resetText(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         if date <= now { return "now" }

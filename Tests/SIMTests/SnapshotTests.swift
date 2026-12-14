@@ -100,6 +100,34 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 520, height: 640), look: look, name: "markdownBlocks")
         }
 
+        /// A formatted report reply stays one message; a casual reply splits into IMs.
+        @Test(arguments: Look.allCases)
+        func reportReply(_ look: Look) throws {
+            func reply(_ text: String) -> [ChatLine] {
+                let obj: [String: Any] = ["message": ["content": [["type": "text", "text": text]]]]
+                return Transcript.assistantLines(obj)
+            }
+            let report = """
+            The update worked on the test copy.
+
+            ## What changed
+            - **Update bar:** asks for the newest version first,
+              then installs that one.
+            - **Menu:** Check for Updates checks right away.
+
+            ## Not done
+            1. The iPhone app doesn't send events yet.
+            2. The click itself is still untested.
+
+            > Background checks stay hourly.
+            """
+            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[0].id), lines:
+                [ChatLine(kind: .me, text: "Did it work?")] + reply(report)
+                + [ChatLine(kind: .me, text: "Nice")] + reply("Thanks!\n\nAnything else?"),
+                screenName: Sandbox.buddies[0].name, model: "claude-opus-5-5")
+            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 700), look: look, name: "reportReply")
+        }
+
         /// Mid-reply: work steps show in a bubble under the buddy icon, not in the transcript.
         @Test(arguments: Look.allCases)
         func doingBubble(_ look: Look) throws {

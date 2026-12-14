@@ -72,15 +72,29 @@ extension Sandboxed {
         }
     }
 
-    /// Replies arrive as one message per paragraph, like separate IMs.
+    /// Casual replies arrive as one message per paragraph, like separate IMs;
+    /// formatted replies stay one message.
     @Suite struct ParagraphTests {
+        @Test func formattedRepliesStayWhole() {
+            let report = "## Summary\n\nFixed it.\n\n### Next\n\nShip it."
+            #expect(Transcript.paragraphs(report) == [report])
+            for text in ["Intro.\n\n> quoted", "Intro.\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+                         "Intro.\n\n---\n\nAfter.", "Intro.\n\n```swift\nx\n```", "Steps.\n\n1. one\n2. two"] {
+                #expect(Transcript.paragraphs(text) == [text])
+            }
+        }
+
+        @Test func questionBlocksAloneDontKeepARepliesWhole() {
+            #expect(Transcript.paragraphs("Hi.\n\nPick one.\n\n```choices\nWhich?\n- A\n- B\n```").count == 3)
+            #expect(!Transcript.isFormatted("A #hashtag and 3.5 apples.\n\n#nospace"))
+        }
+
         @Test func blankLinesSplitMessages() {
             #expect(Transcript.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
         }
 
-        @Test func fencesListsAndLeadInsStayWhole() {
-            let text = "Here's the plan:\n\n- a\n\n- b\n  more b\n\n```\nx\n\ny\n```\n\nDone."
-            #expect(Transcript.paragraphs(text) == ["Here's the plan:\n\n- a\n\n- b\n  more b", "```\nx\n\ny\n```", "Done."])
+        @Test func leadInsStayWithWhatFollows() {
+            #expect(Transcript.paragraphs("Here's why:\n\nIt broke.\n\nDone.") == ["Here's why:\n\nIt broke.", "Done."])
         }
 
         @Test func choicesBlockBecomesItsOwnCard() throws {

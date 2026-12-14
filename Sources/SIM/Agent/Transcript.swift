@@ -226,8 +226,10 @@ enum Transcript {
 
     /// Splits a reply into separate messages at blank lines, IM style. Code fences
     /// stay whole, a lead-in ending in ":" stays with what follows, and list items
-    /// separated by blank lines stay one list.
+    /// separated by blank lines stay one list. A formatted reply (see `isFormatted`)
+    /// stays one message, so it reads as a whole.
     static func paragraphs(_ text: String) -> [String] {
+        if isFormatted(text) { return text.isEmpty ? [] : [text] }
         var out: [[Substring]] = []
         var cur: [Substring] = []
         var fenced = false
@@ -255,6 +257,36 @@ enum Transcript {
         }
         if !cur.isEmpty { out.append(cur) }
         return out.map { $0.joined(separator: "\n") }
+    }
+
+    /// True when a reply uses Markdown structure: headings, lists, quotes, tables,
+    /// rules or code blocks. Question and new-chat blocks don't count.
+    static func isFormatted(_ text: String) -> Bool {
+        var fence: Substring?
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.drop { $0 == " " }
+            if line.hasPrefix("```") {
+                if fence == nil {
+                    let info = line.dropFirst(3).prefix { !$0.isWhitespace }
+                    fence = info
+                    if info != "choices" && info != "split" { return true }
+                } else {
+                    fence = nil
+                }
+                continue
+            }
+            if fence != nil { continue }
+            let hashes = line.prefix { $0 == "#" }.count
+            if (1...6).contains(hashes) && line.dropFirst(hashes).first == " " { return true }
+            if line.hasPrefix("> ") || line == ">" { return true }
+            if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") { return true }
+            let digits = line.prefix { $0.isNumber }
+            if !digits.isEmpty, line.dropFirst(digits.count).hasPrefix(". ") || line.dropFirst(digits.count).hasPrefix(") ") { return true }
+            let bare = line.filter { !$0.isWhitespace }
+            if bare.count >= 3, let c = bare.first, "-*_".contains(c), bare.allSatisfy({ $0 == c }) { return true }
+            if line.hasPrefix("|"), bare.contains("---") { return true }
+        }
+        return false
     }
 
     /// A messenger-style status line for a tool call, shown with no speaker name.

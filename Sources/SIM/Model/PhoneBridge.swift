@@ -155,9 +155,13 @@ final class PhoneBridge {
             switch s {
             case .ready:
                 Log.info("phone bridge: phone connected\(via)")
+                Events.record("phone.connected", ["via": via.isEmpty ? "local" : "relay"])
                 self?.recount()
             case .failed, .cancelled:
-                if case .failed(let why) = s, !via.isEmpty { Log.info("phone bridge: relay stopped: \(why)") }
+                if case .failed(let why) = s, !via.isEmpty {
+                    Log.info("phone bridge: relay stopped: \(why)")
+                    Events.record("relay.stopped", ["reason": why])
+                }
                 self?.phones[id] = nil
                 // A dead relay is joined again on the next start.
                 if let self, self.relay === phone?.channel { self.relay = nil }

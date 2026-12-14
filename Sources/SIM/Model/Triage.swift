@@ -23,12 +23,21 @@ enum Triage {
         return nil
     }
 
+    /// Everything a side helper may use: tools that only look. It shares the folder
+    /// with the working agent, so nothing here can write a file or run a command.
+    nonisolated static let sideTools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
+
+    /// Arguments for a side helper: a fork that isn't saved, limited to `sideTools`
+    /// and cut off from connected tool servers.
+    nonisolated static func sideArguments(sessionId: String) -> [String] {
+        ["-p", "--resume", sessionId, "--fork-session", "--no-session-persistence",
+         "--dangerously-skip-permissions", "--strict-mcp-config", "--tools", sideTools.joined(separator: ",")]
+    }
+
     /// Answers `message` from a fork of the session; nothing is saved. Nil on failure.
     static func side(_ message: String, sessionId: String, cwd: URL) async -> String? {
-        let args = AgentCLI.quote(["-p", "--resume", sessionId, "--fork-session", "--no-session-persistence",
-                                   "--dangerously-skip-permissions", "--tools", "Read,Grep,Glob,Bash,WebSearch,WebFetch"])
-        return await OneShot.run(args + " --append-system-prompt \"$SIM_SYSTEM\"",
-                                 system: Choices.systemPrompt + "\n\n" + sidePrompt, input: message, cwd: cwd, timeout: 600)
+        await OneShot.run(AgentCLI.quote(sideArguments(sessionId: sessionId)) + " --append-system-prompt \"$SIM_SYSTEM\"",
+                          system: Choices.systemPrompt + "\n\n" + sidePrompt, input: message, cwd: cwd, timeout: 600)
     }
 
     /// Tells the main agent what was asked and answered on the side.
@@ -87,9 +96,9 @@ enum Triage {
     private static let sidePrompt = """
     You are a side helper. The main agent is still working on the task in this conversation; the \
     person just sent a message while it works, and you answer only that message. Be brief. You \
-    can read files and run quick read-only commands to check things, but don't edit files, build, \
-    commit, install, start long work, or stop anything. If the message asks for changes, say the \
-    main agent has it and will pick it up. The last step may look interrupted, rejected or unfinished: \
+    can read and search files and the web to check things, and nothing else: you can't run \
+    commands or change anything, so say when an answer would need that. If the message asks for \
+    changes, say the main agent has it and will pick it up. The last step may look interrupted, rejected or unfinished: \
     that's only because it's still running in the main agent. It wasn't interrupted, so never \
     mention it or offer to rerun it. Don't mention being a side helper.
     """

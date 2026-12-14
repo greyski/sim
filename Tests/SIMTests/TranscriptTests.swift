@@ -109,6 +109,19 @@ extension Sandboxed {
             #expect(lines.map(\.text) == ["Q\nwith two lines", "A"])
         }
 
+        /// A side helper works beside the main agent in the same folder, so it must
+        /// never be able to write, run commands, start agents or reach tool servers.
+        @Test func sideHelperCanOnlyLook() throws {
+            let allowed: Set = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
+            #expect(Set(Triage.sideTools).isSubset(of: allowed))
+            let args = Triage.sideArguments(sessionId: "abc")
+            let tools = try #require(args.firstIndex(of: "--tools").map { args[$0 + 1] })
+            #expect(Set(tools.split(separator: ",").map(String.init)) == Set(Triage.sideTools))
+            #expect(args.contains("--strict-mcp-config"))
+            #expect(args.contains("--no-session-persistence"))
+            #expect(!args.contains("--allowed-tools") && !args.contains("--mcp-config"))
+        }
+
         @Test func noRouteInTheSandbox() async {
             #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true) == nil)
             #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp")) == nil)

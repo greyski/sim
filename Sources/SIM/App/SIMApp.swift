@@ -43,6 +43,7 @@ struct SIMCommands: Commands {
     @AppStorage(Classic.key, store: Paths.defaults) private var classic = false
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @AppStorage(Models.defaultKey, store: Paths.defaults) private var defaultModel = ""
+    @AppStorage(Events.enabledKey, store: Paths.defaults) private var shareDiagnostics = true
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About SIM") {
@@ -62,6 +63,9 @@ struct SIMCommands: Commands {
             Toggle("Ask Before Moving to Trash", isOn: Binding(
                 get: { !skipDeleteConfirm },
                 set: { skipDeleteConfirm = !$0 }))
+            Toggle("Share Diagnostics", isOn: Binding(
+                get: { shareDiagnostics },
+                set: { shareDiagnostics = $0; Events.setEnabled($0) }))
             // New chats start on this; chats with their own pick keep it.
             Picker("Model", selection: Binding(get: { defaultModel }, set: { Models.setDefault($0) })) {
                 Text("Default").tag("")
@@ -98,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)   // a write to an exited CLI process should fail, not kill the app
+        Events.record("app.launch", ["installed": String(Updater.shared.isInstalledCopy)])
         Updater.shared.start()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
@@ -133,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Events.record("app.quit")
         AgentLink.stopAll()
         AgentCLI.terminateAll()
         Updater.shared.reopenIfUpdated()

@@ -36,6 +36,14 @@ enum SessionIndex {
         Paths.agentHome.appendingPathComponent("projects", isDirectory: true)
     }
 
+    /// Why a scan might find nothing: "missing", "unreadable", "empty" or "ok".
+    static func folderState() -> String {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: projectsDir.path) else { return "missing" }
+        guard let dirs = try? fm.contentsOfDirectory(atPath: projectsDir.path) else { return "unreadable" }
+        return dirs.isEmpty ? "empty" : "ok"
+    }
+
     private static let cache = OSAllocatedUnfairLock<[URL: (Date, Buddy?)]>(initialState: [:])
 
     /// Sessions with a real user message, most recent first.

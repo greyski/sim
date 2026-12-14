@@ -1,0 +1,27 @@
+name = "sim-events"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Self-hosting: change or remove this route, and point SIM at yours with
+# `defaults write io.github.greyski.sim eventsURL https://your.host/e`.
+routes = [{ pattern = "events.kingween.com", custom_domain = true }]
+
+# Deletes old rows once a day.
+[triggers]
+crons = ["17 4 * * *"]
+
+# Create your own with `wrangler d1 create sim-events`, then load schema.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "sim-events"
+database_id = "b271ad0b-3c48-456b-a9a4-b3ed08a05079"
+
+# Posts per client IP. Approximate and per Cloudflare location.
+# namespace_id must be unique within the account.
+[[ratelimits]]
+name = "POSTS"
+namespace_id = "7302"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

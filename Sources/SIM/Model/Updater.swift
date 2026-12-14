@@ -15,6 +15,7 @@ final class Updater {
     private(set) var working = false
     var problem: String?
     @ObservationIgnored private var dismissed: String?
+    @ObservationIgnored private var announced: String?
     @ObservationIgnored private var downloadURL: URL?
     /// Where the old copy was set aside once the new one is in place.
     @ObservationIgnored private var replaced: URL?
@@ -31,6 +32,17 @@ final class Updater {
     @ObservationIgnored private var lastCheck: Date?
     @ObservationIgnored private var activation: NSObjectProtocol?
 
+    /// Preference holding the version an update started from, until the new copy reports in.
+    nonisolated static let updatingFromKey = "updatingFrom"
+
+    /// Reports, on the first launch after an update, whether the new version is the one running.
+    private func reportFinishedUpdate() {
+        guard let from = Paths.defaults.string(forKey: Self.updatingFromKey) else { return }
+        Paths.defaults.removeObject(forKey: Self.updatingFromKey)
+        Events.record(Self.isNewer(current, than: from) ? "update.finished" : "update.failed",
+                      ["from": from, "step": "reopen", "reason": Self.isNewer(current, than: from) ? "" : "still on the old version"])
+    }
+
     /// Launch argument that installs an available update right away, without asking.
     static let installArgument = "--update"
 
@@ -44,6 +56,7 @@ final class Updater {
             return
         }
         guard Paths.sandbox == nil, timer == nil else { return }
+        reportFinishedUpdate()
         checkIfDue()
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { _ in
             Task { @MainActor in Updater.shared.checkIfDue() }
@@ -78,6 +91,10 @@ final class Updater {
         notesURL = (obj["html_url"] as? String).flatMap(URL.init(string:))
         if dismissed != version { available = version }
         Log.info("update: \(version) available (have \(current))")
+        if announced != version {
+            announced = version
+            Events.record("update.available", ["to": version, "installed": String(isInstalledCopy)])
+        }
         return version
     }
 
@@ -92,23 +109,37 @@ final class Updater {
         guard !working else { return }
         guard let downloadURL, let version = available else {
             problem = "Couldn't update: the new version wasn't found. Choose Check for Updates and try again."
+            Events.record("update.failed", ["step": "start", "reason": "no version or download"])
             return
         }
         guard isInstalledCopy else {
             problem = "Couldn't update: this copy isn't in an Applications folder. Use the install line instead."
+            Events.record("update.failed", ["step": "start", "reason": "not in Applications", "to": version])
             return
         }
+        Events.record("update.start", ["to": version])
         working = true
         problem = nil
         Log.info("update: downloading \(version)")
         Task {
             defer { working = false }
             do {
-                let app = try await Self.download(downloadURL, expecting: version)
-                replaced = try Self.swap(app, into: Bundle.main.bundleURL)
+                var step = "download"
+                let app: URL
+                do {
+                    app = try await Self.download(downloadURL, expecting: version)
+                    step = "swap"
+                    replaced = try Self.swap(app, into: Bundle.main.bundleURL)
+                } catch {
+                    Events.record("update.failed", ["step": step, "to": version, "reason": "\(error)"])
+                    throw error
+                }
                 Log.info("update: \(version) is in place at \(Bundle.main.bundleURL.path)")
+                Events.record("update.swapped", ["to": version])
+                Paths.defaults.set(current, forKey: Self.updatingFromKey)
                 NSApp.terminate(nil)
                 problem = "SIM \(version) is installed. Quit SIM to start using it."   // the quit was cancelled
+                Events.record("update.quit_cancelled", ["to": version])
             } catch {
                 Log.info("update: failed: \(error)")
                 problem = "Couldn't update: \(error.localizedDescription)"
@@ -124,7 +155,12 @@ final class Updater {
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", Self.reopenScript(pid: ProcessInfo.processInfo.processIdentifier,
                                                dest: Bundle.main.bundleURL, old: old)]
-        do { try p.run() } catch { Log.info("update: couldn't reopen: \(error)") }
+        do {
+            try p.run()
+        } catch {
+            Log.info("update: couldn't reopen: \(error)")
+            Events.record("update.failed", ["step": "reopen", "reason": "\(error)"])
+        }
         Log.info("update: reopening \(Bundle.main.bundleURL.path)")
     }
 

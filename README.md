@@ -27,6 +27,15 @@ SIM updates itself: when a new version is out, the Buddy List offers an
 Update button (or run the same line again). Details, uninstalling and building from source
 are in [INSTALL.md](INSTALL.md).
 
+## Diagnostics
+
+SIM sends anonymous diagnostic events so problems on other Macs can be found
+and fixed: launches, how many chats it found, update steps, failures to start
+a chat, and connection status. Each carries the SIM version, the macOS version
+and a random id for that copy of SIM. It never sends messages, prompts, file
+names, your name or your account. Turn it off with **SIM > Share Diagnostics**.
+The receiving end is in [events/](events/README.md).
+
 ## Build
 
 Needs Swift 6.2 or later (Xcode 26, or its Command Line Tools via

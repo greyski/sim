@@ -29,6 +29,17 @@ final class ConnectionStore {
 
     // MARK: Status
 
+    /// Sends the browser connection's status and a tally of the rest, when either changes.
+    private func report() {
+        var props = Dictionary(grouping: servers, by: \.status).mapValues { String($0.count) }
+        props["browser"] = servers.first { $0.name == Self.browserServer }?.status ?? "absent"
+        guard props != reported else { return }
+        reported = props
+        Events.record("connections.status", props)
+    }
+    private var reported: [String: String] = [:]
+    static let browserServer = "claude-in-chrome"
+
     /// Keeps rereading for up to ten seconds while a server is still connecting.
     func refresh() async {
         if Paths.sandbox != nil { return }   // tests use staged servers, never a real agent
@@ -54,9 +65,13 @@ final class ConnectionStore {
                 servers = (MCPServer.list(from: json) ?? [])
                     .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
                 problem = nil
-                if !servers.contains(where: { $0.status == "pending" }) { return }
+                if !servers.contains(where: { $0.status == "pending" }) {
+                    report()
+                    return
+                }
             case .failed(let message):
                 problem = message
+                Events.record("connections.failed", ["reason": message])
                 return
             }
         }

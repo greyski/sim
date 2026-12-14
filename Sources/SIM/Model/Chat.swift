@@ -428,6 +428,7 @@ final class Chat {
             enableRemoteControl()
             return nil
         } catch {
+            Events.record("chat.start_failed", ["reason": "\(error)", "resumed": String(sessionId != nil)])
             return "Couldn't start the agent: \(error.localizedDescription)"
         }
     }
@@ -669,6 +670,8 @@ final class Chat {
             flush()
             if busy || status != 0 {
                 let detail = stderr.split(separator: "\n").suffix(3).joined(separator: " ")
+                Events.record("chat.agent_quit", ["status": String(status), "busy": String(busy),
+                                                   "resumed": String(sent == 0), "detail": detail])
                 post(ChatLine(kind: .error, text: "The agent quit unexpectedly (\(status)). \(detail)"))
             }
             setBusy(false)

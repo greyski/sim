@@ -75,8 +75,13 @@ final class AppState {
         Task.detached(priority: .utility) {
             let list = SessionIndex.scan()
             let live = AppState.readLiveRegistry()
+            let folder = list.isEmpty ? SessionIndex.folderState() : "ok"
             await MainActor.run {
                 let s = AppState.shared
+                if s.reportedChats == nil || (s.reportedChats == 0) != list.isEmpty {
+                    Events.record("chats.found", ["count": String(list.count), "folder": folder])
+                }
+                s.reportedChats = list.count
                 let elsewhere = Set(AppState.foreignSessions(live).map(\.sessionId))
                 if elsewhere != s.liveElsewhere { s.liveElsewhere = elsewhere }
                 let titled = s.applyTitles(list)
@@ -342,6 +347,8 @@ final class AppState {
     /// Set on quit so the windows closing on the way out stay on the list.
     @ObservationIgnored var quitting = false
     @ObservationIgnored private var reopened = false
+    /// The chat count last sent as an event; nil before the first scan.
+    @ObservationIgnored fileprivate var reportedChats: Int?
 
     /// Reopens last run's chats, once, after the first scan so each window
     /// finds its buddy (title, folder, history).
@@ -351,6 +358,7 @@ final class AppState {
         let ids = openChats.filter { byId[$0] != nil }
         openChats = ids
         Log.info("reopening \(ids.count) chats")
+        Events.record("chats.reopen", ["count": String(ids.count)])
         for id in ids where !online.contains(id) { IMWindows.show(IMRef(key: id)) }
     }
 

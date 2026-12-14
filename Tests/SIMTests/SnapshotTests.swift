@@ -150,6 +150,21 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
         }
 
+        /// Find in Chat: the bar with its count, matches marked, the selected one boxed;
+        /// an answered multiple-choice card drops its Send button.
+        @Test(arguments: Look.allCases)
+        func findInChat(_ look: Look) throws {
+            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [
+                ChatLine(kind: .me, text: "Which toppings go on the pizza?"),
+                ChatLine(kind: .agent, text: "```choices multiple\nWhich toppings?\n- Cheese (Recommended)\n- Olives\n```"),
+                ChatLine(kind: .me, text: "Cheese and olives"),
+                ChatLine(kind: .agent, text: "Cheese and olives it is. The **pizza** goes in at 450°F."),
+            ], screenName: Sandbox.buddies[1].name, model: "claude-fable-5-2")
+            chat.find()
+            chat.findText = "pizza"
+            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 420), look: look, name: "findInChat")
+        }
+
         /// The pill a reader scrolled up in a chat sees when new lines arrive.
         @Test(arguments: Look.allCases)
         func newMessagesPill(_ look: Look) throws {

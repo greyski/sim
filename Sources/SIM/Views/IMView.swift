@@ -4,6 +4,9 @@ import SwiftUI
 /// Split into transcript and composer so typing and new lines each redraw only their half.
 struct IMView: View {
     @State private var chat: Chat
+    /// Files waiting to go with the next message; dropping anywhere on the window adds them.
+    @State private var files: [URL] = []
+    @State private var dropping = false
 
     init(ref: IMRef) { _chat = State(initialValue: Chat(ref: ref)) }
     init(chat: Chat) { _chat = State(initialValue: chat) }
@@ -26,12 +29,21 @@ struct IMView: View {
                 IconColumn(icon: me.mine, motif: me.wallMotif, hue: me.tint.hue,
                            help: "Your buddy icon. Change it in My Profile.",
                            tap: { AppState.shared.openProfile?() }, mine: true)
-                ComposerView(chat: chat)
+                ComposerView(chat: chat, files: $files)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding([.horizontal, .bottom], classic ? 0 : 6)
         }
         .padding(classic ? 6 : 0)
+        .overlay { if dropping { DropHighlight(tint: classic ? Classic.selection : chat.tint.color) } }
+        .dropDestination(for: URL.self) { urls, _ in
+            let found = urls.filter(\.isFileURL)
+            guard !found.isEmpty, !chat.openElsewhere else { return false }
+            for u in found where !files.contains(u) { files.append(u) }
+            return true
+        } isTargeted: { dropping = $0 }
+        .focusedSceneValue(\.chat, chat)
+        .background(ShortcutWatcher(key: "f", action: chat.find))
         .background(classic ? Classic.beige : chat.tint.body)
         .tint(classic ? Classic.selection : chat.tint.color)
         .frame(minWidth: 380, idealWidth: 560, minHeight: 360, idealHeight: 560)
@@ -46,6 +58,30 @@ struct IMView: View {
         }
         .onDisappear { chat.close() }
     }
+}
+
+/// The outline shown while files are dragged over an IM window.
+private struct DropHighlight: View {
+    let tint: Color
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(tint, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
+            .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.08)))
+            .overlay {
+                Label("Drop to attach", systemImage: "paperclip")
+                    .font(.headline)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(.regularMaterial))
+            }
+            .padding(4)
+            .allowsHitTesting(false)
+    }
+}
+
+extension FocusedValues {
+    /// The chat in the key IM window, for menu commands.
+    @Entry var chat: Chat?
 }
 
 /// Shown while the chat is open elsewhere (usually a terminal), with Move Here to carry it on in SIM.
@@ -117,6 +153,8 @@ private struct TranscriptView: View {
     @State private var pinnedStart: Int?
     /// Lines that arrived while scrolled up, for the "new messages" pill.
     @State private var unread = 0
+    /// Which match is selected, counting from the oldest.
+    @State private var current = 0
 
     static let page = 80
 
@@ -124,7 +162,27 @@ private struct TranscriptView: View {
         // Steps show in the status bubble under the buddy icon, not here.
         let all = chat.lines.filter { chat.naming ? $0.kind == .me : $0.kind != .step }
         let start = pinnedStart.map { min($0, all.count) } ?? max(0, all.count - shown)
+        let query = chat.findText
+        let matches = chat.finding && !query.isEmpty
+            ? all.filter { TextSearch.contains(query, in: $0.searchable) }.map(\.id) : []
+        let selected = matches.indices.contains(current) ? matches[current] : nil
+        let hits = Set(matches)
         ScrollViewReader { proxy in
+          VStack(spacing: 0) {
+            if chat.finding {
+                // Its own strip above the transcript, so it never covers the first line.
+                HStack {
+                    Spacer(minLength: 0)
+                    FindBar(chat: chat, position: matches.isEmpty ? nil : current, count: matches.count) { step in
+                        guard !matches.isEmpty else { return }
+                        current = (current + step + matches.count) % matches.count
+                        reveal(matches[current], in: all, start: start, proxy: proxy)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                Divider()
+            }
             FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body,
                              onGrowAtBottom: { TranscriptView.scrollToEnd(proxy) },
                              atBottom: $following) {
@@ -143,7 +201,9 @@ private struct TranscriptView: View {
                     ForEach(all[start...]) { line in
                         LineView(line: line,
                                  answered: chat.answered.contains(line.id),
-                                 chat: chat)
+                                 chat: chat,
+                                 highlight: hits.contains(line.id) ? query : nil,
+                                 selected: line.id == selected)
                             .id(line.id)
                     }
                     TypingRow(chat: chat) { follow(proxy) }
@@ -156,6 +216,7 @@ private struct TranscriptView: View {
                 .environment(\.openURL, OpenURLAction { LinkOpener.open($0) })
             }
             .overlay { LoadingSpinner(chat: chat) }
+            .onChange(of: chat.findText) { showNewest(matches, in: all, start: start, proxy: proxy) }
             .overlay(alignment: .bottom) {
                 if unread > 0 {
                     NewMessagesPill(count: unread, tint: chat.tint.color) { TranscriptView.scrollToEnd(proxy) }
@@ -163,7 +224,10 @@ private struct TranscriptView: View {
                 }
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: unread > 0)
-            .onAppear { TranscriptView.scrollToEnd(proxy) }
+            .onAppear {
+                if matches.isEmpty { TranscriptView.scrollToEnd(proxy) }
+                else { showNewest(matches, in: all, start: start, proxy: proxy) }
+            }
             .onChange(of: all.count) { old, new in
                 if !following, new > old { unread += new - old }
                 follow(proxy)
@@ -178,7 +242,22 @@ private struct TranscriptView: View {
                 }
             }
             .onChange(of: chat.sent) { TranscriptView.scrollToEnd(proxy) }
+          }
         }
+    }
+
+    /// Selects the newest match and scrolls to it.
+    private func showNewest(_ matches: [UUID], in all: [ChatLine], start: Int, proxy: ScrollViewProxy) {
+        current = max(0, matches.count - 1)
+        if let id = matches.last { reveal(id, in: all, start: start, proxy: proxy) }
+    }
+
+    /// Scrolls a line to the middle, first showing it if it's among the earlier messages.
+    private func reveal(_ id: UUID, in all: [ChatLine], start: Int, proxy: ScrollViewProxy) {
+        if let i = all.firstIndex(where: { $0.id == id }), i < start {
+            if pinnedStart != nil { pinnedStart = i } else { shown = all.count - i }
+        }
+        Task { @MainActor in proxy.scrollTo(id, anchor: .center) }
     }
 
     /// Keeps the newest lines in view, unless the reader has scrolled up.
@@ -191,6 +270,53 @@ private struct TranscriptView: View {
     /// Scrolls after the current update, once new rows have been laid out.
     static func scrollToEnd(_ proxy: ScrollViewProxy) {
         Task { @MainActor in proxy.scrollTo(TranscriptView.end, anchor: .bottom) }
+    }
+}
+
+/// Find in Chat: a search field with the match count and arrows. Return and Cmd-G go to
+/// the next match, Shift with either goes back, and Escape closes it.
+private struct FindBar: View {
+    @Bindable var chat: Chat
+    let position: Int?
+    let count: Int
+    let move: (Int) -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find in chat", text: $chat.findText)
+                .textFieldStyle(.plain)
+                .frame(width: 160)
+                .focused($focused)
+                .onSubmit { move(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? -1 : 1) }
+                .onExitCommand(perform: close)
+            if !chat.findText.isEmpty {
+                Text(position.map { "\($0 + 1) of \(count)" } ?? "Not found")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Button { move(-1) } label: { Image(systemName: "chevron.up") }
+                .help("Previous Match (Shift-Command-G)")
+            Button { move(1) } label: { Image(systemName: "chevron.down") }
+                .help("Next Match (Command-G)")
+            Button(action: close) { Image(systemName: "xmark.circle.fill") }
+                .help("Close")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Color(nsColor: .textBackgroundColor)))
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+        .background(ShortcutWatcher(key: "g") { move(1) })
+        .background(ShortcutWatcher(key: "g", shift: true) { move(-1) })
+        .onAppear { focused = true }
+        .onChange(of: chat.findAsked) { focused = true }
+    }
+
+    private func close() {
+        chat.findText = ""
+        chat.finding = false
     }
 }
 
@@ -243,9 +369,11 @@ private struct HelpersRow: View {
 /// is triaged (see `Triage`).
 private struct ComposerView: View {
     let chat: Chat
+    @Binding var files: [URL]
     @State private var draft = ""
     @State private var textHeight: CGFloat = 68
-    @State private var files: [URL] = []
+    /// Earlier messages for the Up and Down arrows, gathered on first use.
+    @State private var recall: InputHistory?
     @State private var fmt = FormatController()
     @State private var pasted = PastedText()
 
@@ -276,7 +404,9 @@ private struct ComposerView: View {
                              format: fmt,
                              onSubmit: send,
                              onFiles: add,
-                             onLongPaste: { pasted.placeholder(for: $0) })
+                             onLongPaste: { pasted.placeholder(for: $0) },
+                             onEscape: escape,
+                             onArrow: arrow)
                     .frame(height: textHeight)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
@@ -349,6 +479,23 @@ private struct ComposerView: View {
         .padding(.horizontal, 4)
     }
 
+    /// Escape stops the reply in progress.
+    private func escape() -> Bool {
+        guard chat.typing else { return false }
+        chat.stop()
+        return true
+    }
+
+    /// Up recalls earlier messages into an empty box; Down steps back toward the newest.
+    private func arrow(_ up: Bool) -> String? {
+        var history = recall ?? InputHistory(chat.lines.filter { $0.kind == .me }.map {
+            MessageHTML.plain($0.text).components(separatedBy: "\n\nAttached:\n")[0]
+        })
+        let text = up ? history.older(draft: draft) : history.newer(draft: draft)
+        recall = history
+        return text
+    }
+
     private func add(_ urls: [URL]) {
         for u in urls where !files.contains(u) { files.append(u) }
     }
@@ -381,6 +528,7 @@ private struct ComposerView: View {
         draft = ""
         files = []
         pasted = PastedText()
+        recall = nil
         // The transcript keeps the short stand-ins; the agent gets the full text.
         chat.send(text, files: sending, shown: text == typed ? nil : typed)
     }
@@ -392,12 +540,26 @@ private struct LineView: View, Equatable {
     let line: ChatLine
     let answered: Bool
     let chat: Chat
+    /// Find's search text, marked wherever it appears in this line.
+    var highlight: String? = nil
+    /// This line holds the selected match.
+    var selected = false
 
     nonisolated static func == (a: LineView, b: LineView) -> Bool {
         a.line.id == b.line.id && a.answered == b.answered && a.chat === b.chat
+            && a.highlight == b.highlight && a.selected == b.selected
     }
 
     var body: some View {
+        content
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.yellow.opacity(0.18)).padding(-4)
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         switch line.kind {
         case .me:
             if let r = line.rendered {
@@ -417,7 +579,7 @@ private struct LineView: View, Equatable {
                 }
             }
         case .system, .note, .step:
-            Text(line.text)
+            Text(marked(line.text))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -434,8 +596,20 @@ private struct LineView: View, Equatable {
         let classic = Classic.shared.on
         let base = classic ? NSFont(name: "Times New Roman", size: 15) ?? .systemFont(ofSize: 15)
                            : NSFont.preferredFont(forTextStyle: .body)
-        return MessageText(text: RichText.ns(s, base: base),
-                           linkColor: NSColor(classic ? Classic.buddyBlue : chat.tint.color))
+        let text = NSMutableAttributedString(attributedString: RichText.ns(s, base: base))
+        for r in TextSearch.ranges(of: highlight ?? "", in: text.string) {
+            text.addAttribute(.backgroundColor, value: NSColor.findHighlightColor.withAlphaComponent(0.6),
+                              range: NSRange(r, in: text.string))
+        }
+        return MessageText(text: text, linkColor: NSColor(classic ? Classic.buddyBlue : chat.tint.color))
+    }
+
+    private func marked(_ s: String) -> AttributedString {
+        var out = AttributedString(s)
+        for r in TextSearch.ranges(of: highlight ?? "", in: s) {
+            if let a = Range(r, in: out) { out[a].backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.6) }
+        }
+        return out
     }
 }
 
@@ -478,18 +652,16 @@ struct ChoiceCard: View {
                     }
                 }
             }
-            if choices.multiple {
+            if choices.multiple && !answered {
                 HStack {
-                    if !answered {
-                        Text("Pick any, or type your own answer.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("Pick any, or type your own answer.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button("Send") { chat.send(choices.answer(picks: picks)) }
                         .buttonStyle(.borderedProminent)
                         .tint(accent)
-                        .disabled(!enabled || picks.isEmpty)
+                        .disabled(picks.isEmpty)
                 }
             } else if !answered {
                 Text("Or type your own answer.")

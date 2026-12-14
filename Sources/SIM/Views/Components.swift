@@ -288,3 +288,44 @@ extension NSPasteboard {
         setString(text, forType: .string)
     }
 }
+
+/// Runs `action` for a Command-key shortcut pressed while this view's window is key,
+/// ahead of the menu bar and text views, which may claim the same keys.
+struct ShortcutWatcher: NSViewRepresentable {
+    let key: String
+    var shift = false
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) {
+        view.key = key
+        view.shift = shift
+        view.action = action
+    }
+    static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
+
+    final class Watcher: NSView {
+        var key = ""
+        var shift = false
+        var action: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, event.window === self.window,
+                      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == (self.shift ? [.command, .shift] : [.command]),
+                      event.charactersIgnoringModifiers?.lowercased() == self.key else { return event }
+                self.action?()
+                return nil
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}

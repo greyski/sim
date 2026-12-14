@@ -76,6 +76,16 @@ final class Chat {
     private(set) var sideAnswers = 0
     /// Bumped on each send so the transcript scrolls to the latest.
     var sent = 0
+    /// The find bar is open; `findAsked` is bumped by each Find so it takes focus.
+    var finding = false
+    var findText = ""
+    private(set) var findAsked = 0
+
+    /// Opens the find bar, or focuses it again.
+    func find() {
+        finding = true
+        findAsked += 1
+    }
     private(set) var loading = false
     /// Spinner word for the current reply.
     var verb = "Thinking"

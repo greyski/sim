@@ -18,6 +18,8 @@ struct ChatLine: Identifiable, Equatable {
     let rendered: AttributedString?
     let choices: Choices?
     let split: SplitOffer?
+    /// What Find searches: the text as shown.
+    let searchable: String
 
     static let myName = Paths.sandbox == nil ? NSUserName() : "Me"
 
@@ -43,6 +45,8 @@ struct ChatLine: Identifiable, Equatable {
             choices = nil
             split = nil
         }
+        searchable = ([rendered.map { String($0.characters) } ?? text] + (choices.map { [$0.question] + $0.options } ?? []))
+            .joined(separator: "\n")
     }
 
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }

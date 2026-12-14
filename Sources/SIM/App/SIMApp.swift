@@ -40,6 +40,7 @@ struct SIMApp: App {
 /// The menu bar uses the short app name; About credits the full name.
 struct SIMCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.chat) private var focusedChat
     @AppStorage(Classic.key, store: Paths.defaults) private var classic = false
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @AppStorage(Models.defaultKey, store: Paths.defaults) private var defaultModel = ""
@@ -73,6 +74,11 @@ struct SIMCommands: Commands {
                 Divider()
                 ForEach(AgentModel.all) { Text($0.label).tag($0.alias) }
             }
+        }
+        CommandGroup(after: .textEditing) {
+            Button("Find in Chat…") { focusedChat?.find() }
+            .keyboardShortcut("f")
+            .disabled(focusedChat == nil)
         }
         CommandGroup(before: .toolbar) {
             Toggle("Classic Mode", isOn: Binding(

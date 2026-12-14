@@ -3,8 +3,8 @@ import SIMCore
 import SwiftUI
 
 /// The message box, an `NSTextView` in a scroll view that grows up to `maxLines`.
-/// Return sends; Shift- or Option-Return inserts a line break. Dropped files become
-/// attachments. Clearing the text reapplies the conversation's sticky style.
+/// Return sends; Shift- or Option-Return inserts a line break. Escape and the Up and
+/// Down arrows go to their handlers first. Dropped files become attachments. Clearing the text reapplies the conversation's sticky style.
 struct ComposerText: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
@@ -20,6 +20,10 @@ struct ComposerText: NSViewRepresentable {
     var onFiles: ([URL]) -> Void
     /// Given long pasted text, returns what to insert in its place.
     var onLongPaste: ((String) -> String)? = nil
+    /// Escape; returns whether it was handled.
+    var onEscape: (() -> Bool)? = nil
+    /// Up (true) or Down (false); returns replacement text, or nil to move the caret.
+    var onArrow: ((Bool) -> String?)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -113,6 +117,14 @@ struct ComposerText: NSViewRepresentable {
         }
 
         func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
+            if sel == #selector(NSResponder.cancelOperation(_:)), parent.onEscape?() == true { return true }
+            if sel == #selector(NSResponder.moveUp(_:)) || sel == #selector(NSResponder.moveDown(_:)),
+               let text = parent.onArrow?(sel == #selector(NSResponder.moveUp(_:))) {
+                tv.string = text
+                tv.setSelectedRange(NSRange(location: tv.string.utf16.count, length: 0))
+                textDidChange(Notification(name: NSText.didChangeNotification))
+                return true
+            }
             if sel == #selector(NSResponder.insertNewline(_:)) {
                 let mods = NSApp.currentEvent?.modifierFlags ?? []
                 if mods.contains(.shift) || mods.contains(.option) {

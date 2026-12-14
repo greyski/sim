@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         AgentLink.stopAll()
         AgentCLI.terminateAll()
-        Updater.shared.installIfPending()
+        Updater.shared.reopenIfUpdated()
     }
 
     func application(_ app: NSApplication, shouldSaveSecureApplicationState coder: NSCoder) -> Bool { false }

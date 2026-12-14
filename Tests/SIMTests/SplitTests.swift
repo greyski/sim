@@ -56,7 +56,7 @@ extension Sandboxed {
             let moved = Chat.fixture(IMRef(key: "new:97:split-moved"), lines: offerLines() + [ChatLine(kind: .note, text: "Moved")],
                                      screenName: "Splitter")
             #expect(moved.answered == [moved.lines[1].id])
-            let system = Chat.fixture(IMRef(key: "new:97:split-system"), lines: offerLines() + [ChatLine(kind: .system, text: "Now using Opus.")],
+            let system = Chat.fixture(IMRef(key: "new:97:split-system"), lines: offerLines() + [ChatLine(kind: .system, text: "Reconnected.")],
                                       screenName: "Splitter")
             #expect(system.answered.isEmpty)
         }

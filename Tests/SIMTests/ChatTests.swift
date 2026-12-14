@@ -59,7 +59,7 @@ extension Sandboxed {
             #expect(Models.override(for: id) == nil)
         }
 
-        /// Picking a model announces it in the chat.
+        /// Picking a model changes the chat's model without adding a line to it.
         @Test func newChatUsesTheDefaultUntilPicked() {
             let chat = Chat(ref: IMRef(key: "new:98:model-test"))
             #expect(chat.modelOverride == nil)
@@ -67,8 +67,7 @@ extension Sandboxed {
             chat.setModel("sonnet")
             #expect(chat.model == "sonnet")
             #expect(chat.modelLabel == "Sonnet")
-            #expect(chat.lines.last?.kind == .system)
-            #expect(chat.lines.last?.text.contains(chat.modelLabel) == true)
+            #expect(chat.lines.isEmpty)
         }
     }
 

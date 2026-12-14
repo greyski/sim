@@ -161,8 +161,6 @@ final class Chat {
         let m = model
         guard !closed, m != shownModel else { return }
         shownModel = m
-        ChatLine.add([ChatLine(kind: .system, text: "Now using \(m.map(Models.label) ?? "the default model").")],
-                     to: &lines)
         runningModel = nil   // until the agent says what it moved to
         guard link.isRunning else { return }   // the next start passes it
         Task {

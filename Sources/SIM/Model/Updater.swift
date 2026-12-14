@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 /// Checks GitHub for a newer release and installs it: download, verify,
-/// quit, swap the app bundle, reopen. Only offered for an installed copy
+/// swap the app bundle, quit, reopen. Only offered for an installed copy
 /// (in an Applications folder), never for a development build.
 @MainActor
 @Observable
@@ -16,8 +16,8 @@ final class Updater {
     var problem: String?
     @ObservationIgnored private var dismissed: String?
     @ObservationIgnored private var downloadURL: URL?
-    /// Set once the new app is unpacked; the swap runs as SIM quits.
-    @ObservationIgnored private var pending: URL?
+    /// Where the old copy was set aside once the new one is in place.
+    @ObservationIgnored private var replaced: URL?
     @ObservationIgnored private var timer: Timer?
 
     nonisolated static let releaseAPI = URL(string: "https://api.github.com/repos/greyski/sim/releases/latest")!
@@ -31,8 +31,18 @@ final class Updater {
     @ObservationIgnored private var lastCheck: Date?
     @ObservationIgnored private var activation: NSObjectProtocol?
 
+    /// Launch argument that installs an available update right away, without asking.
+    static let installArgument = "--update"
+
     /// Checks now, then hourly and whenever SIM comes forward (at most once an hour).
     func start() {
+        if ProcessInfo.processInfo.arguments.contains(Self.installArgument) {
+            Task {
+                if await check() != nil { update() }
+                if let problem { Log.info("update: \(problem)") }
+            }
+            return
+        }
         guard Paths.sandbox == nil, timer == nil else { return }
         checkIfDue()
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { _ in
@@ -76,49 +86,73 @@ final class Updater {
         available = nil
     }
 
-    /// Downloads and checks the new version, then quits so it can be swapped in.
+    /// Downloads and checks the new version, puts it in place of this copy,
+    /// then quits; SIM reopens as the new version. Every failure shows in `problem`.
     func update() {
-        guard let downloadURL, let version = available, isInstalledCopy, !working else { return }
+        guard !working else { return }
+        guard let downloadURL, let version = available else {
+            problem = "Couldn't update: the new version wasn't found. Choose Check for Updates and try again."
+            return
+        }
+        guard isInstalledCopy else {
+            problem = "Couldn't update: this copy isn't in an Applications folder. Use the install line instead."
+            return
+        }
         working = true
         problem = nil
+        Log.info("update: downloading \(version)")
         Task {
             defer { working = false }
             do {
                 let app = try await Self.download(downloadURL, expecting: version)
-                pending = app
+                replaced = try Self.swap(app, into: Bundle.main.bundleURL)
+                Log.info("update: \(version) is in place at \(Bundle.main.bundleURL.path)")
                 NSApp.terminate(nil)
-                pending = nil   // reached only if the quit was cancelled
+                problem = "SIM \(version) is installed. Quit SIM to start using it."   // the quit was cancelled
             } catch {
+                Log.info("update: failed: \(error)")
                 problem = "Couldn't update: \(error.localizedDescription)"
             }
         }
     }
 
-    /// Call from `applicationWillTerminate`: hands the swap to a shell that
-    /// waits for SIM to exit, replaces the bundle and reopens it.
-    func installIfPending() {
-        guard let app = pending else { return }
+    /// Call from `applicationWillTerminate`: after an update, a shell waits
+    /// for SIM to exit, clears the old copy and opens the new one.
+    func reopenIfUpdated() {
+        guard let old = replaced else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", Self.swapScript(pid: ProcessInfo.processInfo.processIdentifier,
-                                             app: app, dest: Bundle.main.bundleURL, reopen: true)]
-        try? p.run()
-        Log.info("update: installing over \(Bundle.main.bundleURL.path)")
+        p.arguments = ["-c", Self.reopenScript(pid: ProcessInfo.processInfo.processIdentifier,
+                                               dest: Bundle.main.bundleURL, old: old)]
+        do { try p.run() } catch { Log.info("update: couldn't reopen: \(error)") }
+        Log.info("update: reopening \(Bundle.main.bundleURL.path)")
     }
 
-    /// Waits for `pid` to exit, then moves `app` to `dest`, keeping the old
-    /// copy until the new one is in place so a failure never leaves no app.
-    nonisolated static func swapScript(pid: Int32, app: URL, dest: URL, reopen: Bool) -> String {
+    /// Moves `app` to `dest`, setting the copy at `dest` aside first so a
+    /// failure never leaves no app. Returns where the old copy went.
+    @discardableResult
+    nonisolated static func swap(_ app: URL, into dest: URL) throws -> URL {
+        let fm = FileManager.default
+        let old = dest.deletingLastPathComponent().appendingPathComponent(dest.lastPathComponent + ".old")
+        try? fm.removeItem(at: old)
+        try fm.moveItem(at: dest, to: old)
+        do {
+            try fm.moveItem(at: app, to: dest)
+        } catch {
+            try? fm.moveItem(at: old, to: dest)
+            throw error
+        }
+        return old
+    }
+
+    /// Waits for `pid` to exit, removes the `old` copy and opens `dest`.
+    nonisolated static func reopenScript(pid: Int32, dest: URL, old: URL) -> String {
         let q = { AgentCLI.quote([$0]) }
-        let old = dest.path + ".old"
         return """
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-        rm -rf \(q(old))
-        if mv \(q(dest.path)) \(q(old)); then
-          if mv \(q(app.path)) \(q(dest.path)); then rm -rf \(q(old)); else mv \(q(old)) \(q(dest.path)); fi
-        fi
+        rm -rf \(q(old.path))
         xattr -dr com.apple.quarantine \(q(dest.path)) 2>/dev/null
-        \(reopen ? "open " + q(dest.path) : "true")
+        open -n \(q(dest.path))
         """
     }
 

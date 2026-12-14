@@ -14,3 +14,13 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# Connection attempts per client IP. Approximate and per Cloudflare location.
+# namespace_id must be unique within the account.
+[[ratelimits]]
+name = "CONNECTS"
+namespace_id = "7301"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60

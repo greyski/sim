@@ -10,8 +10,23 @@ It's a Cloudflare Worker with one Durable Object per paired Mac ("room").
 - Messages are sealed end to end with keys derived from the pairing key. The
   room id is a hash of a separately derived secret, so the relay can't read or
   forge anything. It stores nothing and doesn't log payloads.
-- Messages over 1 MB close the socket; the apps split bigger frames.
 - It uses the WebSocket Hibernation API, so idle connections cost nothing.
+
+## Limits
+
+| Limit | Value | When exceeded |
+| --- | --- | --- |
+| Room id / role | 64 lowercase hex / `mac` or `phone` | HTTP 400 |
+| Connection attempts per IP | 60 per minute (approximate, per location) | HTTP 429 |
+| Message size | 1 MB (the apps split bigger frames) | close 1009 |
+| Text messages from clients | not allowed | close 1003 |
+| Messages per socket | 50/s, bursts up to 500 | close 4008 |
+| Bytes per socket | 20 MB/min, bursts up to 32 MB | close 4009 |
+| Idle room | no client messages for 24 h | close 4002 |
+
+Other close codes: 4000 (a newer Mac took over), 4001 (a newer phone took over).
+The per-IP limit uses the `CONNECTS` rate-limit binding in `wrangler.toml`;
+without it the relay still runs, just without that check.
 
 ## Run it locally
 
@@ -21,11 +36,14 @@ npx wrangler dev --local     # ws://127.0.0.1:8787
 npm run smoke                # in another terminal
 ```
 
+The smoke test ends by tripping the per-IP limit, so wait a minute between runs.
+
 ## Host your own
 
 1. `npm install`, then `npx wrangler login`.
 2. In `wrangler.toml`, point `routes` at a domain on your Cloudflare account,
-   or delete it to use `sim-relay.<account>.workers.dev`.
+   or delete it to use `sim-relay.<account>.workers.dev`. Give the
+   `[[ratelimits]]` binding a `namespace_id` not used elsewhere in your account.
 3. `npx wrangler deploy`.
 4. In SIM on your Mac, open Pair Phone…, enter `wss://<your host>` under Relay,
    press Return, and scan the new code with your phone.

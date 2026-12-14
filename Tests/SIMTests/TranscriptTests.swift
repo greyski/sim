@@ -118,6 +118,7 @@ extension Sandboxed {
             let tools = try #require(args.firstIndex(of: "--tools").map { args[$0 + 1] })
             #expect(Set(tools.split(separator: ",").map(String.init)) == Set(Triage.sideTools))
             #expect(args.contains("--strict-mcp-config"))
+            #expect(args.contains("--no-chrome"))
             #expect(args.contains("--no-session-persistence"))
             #expect(!args.contains("--allowed-tools") && !args.contains("--mcp-config"))
         }

@@ -347,6 +347,13 @@ final class AppState {
     /// Set on quit so the windows closing on the way out stay on the list.
     @ObservationIgnored var quitting = false
     @ObservationIgnored private var reopened = false
+
+    /// Launch argument for starting without coming forward, so a restart
+    /// doesn't take the keyboard from whatever app is in use.
+    nonisolated static let quietArgument = "--background"
+    nonisolated static let startsQuietly = ProcessInfo.processInfo.arguments.contains(quietArgument)
+    /// True for the first moments of a quiet start, while last run's windows reopen.
+    @ObservationIgnored var settling = AppState.startsQuietly
     /// The chat count last sent as an event; nil before the first scan.
     @ObservationIgnored fileprivate var reportedChats: Int?
 

@@ -31,7 +31,7 @@ enum Triage {
     /// and cut off from connected tool servers.
     nonisolated static func sideArguments(sessionId: String) -> [String] {
         ["-p", "--resume", sessionId, "--fork-session", "--no-session-persistence",
-         "--dangerously-skip-permissions", "--strict-mcp-config", "--tools", sideTools.joined(separator: ",")]
+         "--dangerously-skip-permissions", "--strict-mcp-config", "--no-chrome", "--tools", sideTools.joined(separator: ",")]
     }
 
     /// Answers `message` from a fork of the session; nothing is saved. Nil on failure.

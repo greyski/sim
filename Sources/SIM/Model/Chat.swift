@@ -255,7 +255,7 @@ final class Chat {
         self.window = window
         window.isRestorable = false
         Log.info("IM attached \(sessionId ?? "new")")
-        NSApp.activate()
+        if !AppState.shared.settling { NSApp.activate() }
         if let sessionId { AppState.shared.register(sessionId, window: window) }
     }
 

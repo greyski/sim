@@ -33,7 +33,8 @@ enum IMWindows {
             }
         }
         AppState.shared.place(w)
-        w.makeKeyAndOrderFront(nil)
+        // A quiet start reopens windows behind whatever is in use.
+        if AppState.shared.settling { w.orderBack(nil) } else { w.makeKeyAndOrderFront(nil) }
     }
 
     /// A chat window hosting `view`, not yet shown.

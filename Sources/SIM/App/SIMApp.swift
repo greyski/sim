@@ -105,7 +105,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Events.record("app.launch", ["installed": String(Updater.shared.isInstalledCopy)])
         Updater.shared.start()
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        if AppState.startsQuietly {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(10))
+                AppState.shared.settling = false
+            }
+        } else {
+            NSApp.activate()
+        }
         Task { @MainActor in
             Auth.shared.check()
             SpinnerVerbs.loadInBackground()

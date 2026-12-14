@@ -4,7 +4,7 @@ import Foundation
 /// goes through the environment to avoid shell quoting.
 enum OneShot {
     static func ask(system: String, model: String = "haiku", input: String, timeout: TimeInterval = 300) async -> String? {
-        await run("-p --model \(AgentCLI.quote([model])) --no-session-persistence --tools '' --system-prompt \"$SIM_SYSTEM\"",
+        await run("-p --model \(AgentCLI.quote([model])) --no-session-persistence --no-chrome --tools '' --system-prompt \"$SIM_SYSTEM\"",
                   system: system, input: input, cwd: FileManager.default.temporaryDirectory, timeout: timeout)
     }
 

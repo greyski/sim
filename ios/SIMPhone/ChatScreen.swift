@@ -171,6 +171,11 @@ private struct TranscriptView: View {
     /// Whether the reader is at the newest lines; new activity only scrolls then,
     /// so someone rereading history isn't pulled back down.
     @State private var following = true
+    @State private var follow = ScrollFollow()
+    /// True while the reader's finger is moving the transcript, or it's still gliding.
+    @State private var touching = false
+    /// The transcript's frame within the scroll view.
+    @State private var content: CGRect = .zero
     /// The first line shown, frozen while scrolled up so new lines never shift the page.
     @State private var pinnedStart: Int?
     /// Lines that arrived while scrolled up, for the "new messages" pill.
@@ -210,12 +215,17 @@ private struct TranscriptView: View {
                     Color.clear.frame(height: 2).id(TranscriptView.end)
                 }
                 .padding(16)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TranscriptView.space)).maxY } action: { bottom in
-                    let near = bottom <= viewport + 60
-                    if following != near { following = near }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TranscriptView.space)) } action: { f in
+                    let grew = f.height > content.height + 0.5
+                    // Content sliding down under a finger is the reader going back to earlier messages.
+                    if touching, !grew, f.minY > content.minY + 0.5 { follow.readerScrolledUp(canMove: true) }
+                    content = f
+                    if !grew { follow.moved(to: f.maxY - viewport) }
+                    syncFollowing()
                 }
             }
             .coordinateSpace(.named(TranscriptView.space))
+            .modifier(TracksTouchScrolling(touching: $touching))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
             .overlay {
                 // History hasn't arrived from the Mac yet.
@@ -253,6 +263,11 @@ private struct TranscriptView: View {
     private static let space = "transcript"
 
     /// Keeps the newest lines in view, unless the reader has scrolled up.
+    private func syncFollowing() {
+        let now = follow.follows(distance: content.maxY - viewport)
+        if following != now { following = now }
+    }
+
     private func follow(_ proxy: ScrollViewProxy) {
         if following { scrollToEnd(proxy) }
     }
@@ -265,6 +280,22 @@ private struct TranscriptView: View {
             } else {
                 proxy.scrollTo(TranscriptView.end, anchor: .bottom)
             }
+        }
+    }
+}
+
+/// Sets `touching` while the reader scrolls by hand. Before iOS 18 there's no
+/// way to tell, so it stays false and following goes by position alone.
+private struct TracksTouchScrolling: ViewModifier {
+    @Binding var touching: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                touching = phase == .interacting || phase == .decelerating
+            }
+        } else {
+            content
         }
     }
 }

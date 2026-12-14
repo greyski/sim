@@ -1,4 +1,5 @@
 import AppKit
+import SIMCore
 import SwiftUI
 
 /// App mark and title, shown at the top of Sign On and the Buddy List.
@@ -104,9 +105,6 @@ struct MascotImage: View {
 
 private let fadingScrollSpace = "FadingScrollView"
 
-/// How far above the bottom still counts as "at the bottom" for following new rows.
-private let followSlack: CGFloat = 60
-
 /// Which edges of a scroll view have content beyond them.
 private struct ScrollOverflow: Equatable { var above = false, below = false }
 
@@ -123,27 +121,33 @@ struct FadingScrollView<Content: View>: View {
     @State private var height: CGFloat = 0
     @State private var frame: CGRect = .zero
     @State private var more = ScrollOverflow()
+    @State private var follow = ScrollFollow()
+
+    /// How far the content's end sits below the visible area.
+    private var distance: CGFloat { frame.maxY - height }
 
     var body: some View {
         ScrollView {
             content.onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .named(fadingScrollSpace))
             } action: { f in
-                let wasNearBottom = frame.maxY <= height + followSlack
+                let wasFollowing = follow.follows(distance: distance)
                 let grew = f.height > frame.height + 0.5
                 frame = f
+                if !grew { follow.moved(to: distance) }
                 update()
-                if grew && wasNearBottom { onGrowAtBottom?() }
+                if grew && wasFollowing { onGrowAtBottom?() }
             }
         }
         .coordinateSpace(.named(fadingScrollSpace))
+        .background(ScrollUpWatcher { follow.readerScrolledUp(canMove: frame.minY < -0.5); update() })
         // The visible area changes too (the composer grows and shrinks), so the fades
         // are rechecked against it, not just when the content moves.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-            let wasNearBottom = frame.maxY <= height + followSlack
+            let wasFollowing = follow.follows(distance: distance)
             height = h
             update()
-            if wasNearBottom { onGrowAtBottom?() }
+            if wasFollowing { onGrowAtBottom?() }
         }
         .overlay(alignment: .top) { edge(more.above, toward: .top) }
         .overlay(alignment: .bottom) { edge(more.below, toward: .bottom) }
@@ -153,7 +157,7 @@ struct FadingScrollView<Content: View>: View {
     private func update() {
         let m = ScrollOverflow(above: frame.minY < -1, below: frame.maxY > height + 1)
         if m != more { more = m }
-        let bottom = frame.maxY <= height + followSlack
+        let bottom = follow.follows(distance: distance)
         if let atBottom, atBottom.wrappedValue != bottom { atBottom.wrappedValue = bottom }
     }
 
@@ -164,6 +168,39 @@ struct FadingScrollView<Content: View>: View {
                            startPoint: end == .top ? .bottom : .top, endPoint: end)
                 .frame(height: 32)
                 .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Reports when the reader scrolls toward earlier content with the wheel or
+/// trackpad over this view, including the glide after lifting off.
+private struct ScrollUpWatcher: NSViewRepresentable {
+    let onScrollUp: () -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.onScrollUp = onScrollUp }
+    static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
+
+    final class Watcher: NSView {
+        var onScrollUp: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                if let self, event.window === self.window, event.scrollingDeltaY > 0,
+                   self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+                    self.onScrollUp?()
+                }
+                return event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
         }
     }
 }

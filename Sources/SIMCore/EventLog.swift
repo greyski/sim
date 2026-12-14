@@ -156,3 +156,40 @@ public final class EventLog: @unchecked Sendable {
         date.formatted(.iso8601)
     }
 }
+
+extension EventLog {
+    /// Preference for the off switch; on unless set to false.
+    public static let enabledKey = "shareDiagnostics"
+    /// Optional preference holding another endpoint, for a self-hosted one.
+    public static let endpointKey = "eventsURL"
+    /// Preference holding this copy's random id.
+    public static let installKey = "installID"
+
+    public static func isEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? true
+    }
+
+    /// The log an app uses: it names itself `app`, reads its settings and random
+    /// install id from `defaults`, and keeps unsent events in `folder`.
+    public static func standard(app: String, defaults: UserDefaults, folder: URL) -> EventLog {
+        nonisolated(unsafe) let defaults = defaults
+        let install = defaults.string(forKey: installKey) ?? {
+            let id = UUID().uuidString.lowercased()
+            defaults.set(id, forKey: installKey)
+            return id
+        }()
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        #if os(iOS)
+        let system = "iOS"
+        #else
+        let system = "macOS"
+        #endif
+        let source = Source(
+            install: install, app: app,
+            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
+            os: "\(system) \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)")
+        let endpoint = defaults.string(forKey: endpointKey).flatMap(URL.init(string:)) ?? defaultEndpoint
+        return EventLog(endpoint: endpoint, source: source, store: folder.appendingPathComponent("events.json"),
+                        enabled: { isEnabled(in: defaults) })
+    }
+}

@@ -43,7 +43,7 @@ struct SIMCommands: Commands {
     @AppStorage(Classic.key, store: Paths.defaults) private var classic = false
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @AppStorage(Models.defaultKey, store: Paths.defaults) private var defaultModel = ""
-    @AppStorage(Events.enabledKey, store: Paths.defaults) private var shareDiagnostics = true
+    @AppStorage(EventLog.enabledKey, store: Paths.defaults) private var shareDiagnostics = true
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About SIM") {

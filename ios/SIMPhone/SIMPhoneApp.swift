@@ -10,6 +10,7 @@ struct SIMPhoneApp: App {
 
     init() {
         let d = UserDefaults.standard
+        Events.record("app.launch")
         #if DEBUG
         // `-pair <link>` pairs at launch, for testing in the simulator.
         if let s = d.string(forKey: "pair"), let url = URL(string: s) { _ = PhoneLink.shared.pair(with: url) }

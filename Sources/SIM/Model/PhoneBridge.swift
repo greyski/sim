@@ -158,6 +158,7 @@ final class PhoneBridge {
                 Events.record("phone.connected", ["via": via.isEmpty ? "local" : "relay"])
                 self?.recount()
             case .failed, .cancelled:
+                if self?.phones[id] != nil { Events.record("phone.disconnected", ["via": via.isEmpty ? "local" : "relay"]) }
                 if case .failed(let why) = s, !via.isEmpty {
                     Log.info("phone bridge: relay stopped: \(why)")
                     Events.record("relay.stopped", ["reason": why])

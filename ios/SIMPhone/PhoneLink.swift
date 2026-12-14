@@ -37,6 +37,8 @@ final class PhoneLink {
     @ObservationIgnored private var relaySoon: Task<Void, Never>?
     @ObservationIgnored private var verifying: Task<Void, Never>?
     @ObservationIgnored private var wantsOn = false
+    /// When the current attempt to connect began, for timing it.
+    @ObservationIgnored private var connectStarted: Date?
     @ObservationIgnored private var openChats: Set<String> = []
     /// Counts buddy list updates, so a refresh can tell when a fresh one lands.
     @ObservationIgnored private var buddyUpdates = 0
@@ -58,12 +60,14 @@ final class PhoneLink {
         PairingStore.save(p)
         pairing = p
         problem = nil
+        Events.record("phone.paired", ["relay": p.relay == nil ? "default" : "custom"])
         signOn()
     }
 
     func signOn() {
         problem = nil
         wantsOn = true
+        Events.record("phone.sign_on")
         if demo {
             apply(.buddies(Sample.buddies))
             return
@@ -72,6 +76,7 @@ final class PhoneLink {
     }
 
     func signOff() {
+        if wantsOn { Events.record("phone.sign_off") }
         wantsOn = false
         disconnect()
         signedOn = false
@@ -85,6 +90,7 @@ final class PhoneLink {
     /// Forgets the Mac: signs off and deletes the pairing.
     func unpair() {
         signOff()
+        Events.record("phone.unpaired")
         PairingStore.clear()
         pairing = nil
         problem = nil
@@ -223,7 +229,9 @@ final class PhoneLink {
     func apply(_ u: Wire.Update) {
         switch u {
         case .version(let v):
-            if let why = Wire.versionProblem(mac: v, phone: Wire.version) { return dropped(why) }
+            if let why = Wire.versionProblem(mac: v, phone: Wire.version) {
+                return dropped(why, event: "version", ["mac": String(v), "phone": String(Wire.version)])
+            }
             // The Mac answered and speaks our version: deliver what was held.
             guard let c = channel else { return }
             for m in outbox { c.send(Wire.Action.send(chat: m.chat, text: m.text)) }
@@ -255,6 +263,7 @@ final class PhoneLink {
     private func connect() {
         guard let pairing, channel == nil, !connecting else { return }
         connecting = true
+        connectStarted = .now
         tryLAN()
         relaySoon = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -265,7 +274,7 @@ final class PhoneLink {
         timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(20))
             guard let self, !Task.isCancelled, self.connecting else { return }
-            self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open, or pair again.")
+            self.dropped("Couldn't reach SIM on \(pairing.service). Make sure it's open, or pair again.", event: "unreachable")
         }
     }
 
@@ -279,7 +288,7 @@ final class PhoneLink {
             guard let self, let c, c === self.lan else { return }
             switch s {
             case .ready: self.use(c)
-            case .refused: self.dropped("\(pairing.service) didn't accept this phone. Pair again from SIM on your Mac.")
+            case .refused: self.dropped("\(pairing.service) didn't accept this phone. Pair again from SIM on your Mac.", event: "refused")
             case .failed, .cancelled: self.lanLost()
             // Usually the Mac isn't reachable yet; keep trying until the timeout.
             default: break
@@ -303,6 +312,7 @@ final class PhoneLink {
         lan = nil
         c?.cancel()
         if wasInUse {
+            Events.record("link.lost", ["via": "local"])
             channel = nil
             tryRelay()
             connect()
@@ -320,6 +330,7 @@ final class PhoneLink {
     private func lost(_ c: any FrameChannel) {
         if c === lan { return lanLost() }
         guard c === relay else { return }
+        Events.record("link.lost", ["via": "relay"])
         relay = nil
         c.cancel()
         channel = nil
@@ -340,6 +351,7 @@ final class PhoneLink {
                 if self.lan?.isReady != true { self.use(r) }
             case .waiting where self.channel === r:
                 // The Mac left the relay; drop it until the next sign on.
+                Events.record("link.lost", ["via": "relay", "reason": "mac left"])
                 self.channel = nil
                 self.viaRelay = false
                 self.connecting = false
@@ -357,6 +369,12 @@ final class PhoneLink {
         viaRelay = c is RelayChannel
         connecting = false
         problem = nil
+        var facts = ["via": viaRelay ? "relay" : "local"]
+        if let connectStarted {
+            facts["seconds"] = String(format: "%.1f", Date.now.timeIntervalSince(connectStarted))
+            self.connectStarted = nil
+        }
+        Events.record("link.connected", facts)
         timeout?.cancel()
         relaySoon?.cancel()
         if c === lan, let r = relay {
@@ -378,7 +396,9 @@ final class PhoneLink {
         channel?.send(Wire.Action.hello(device: UIDevice.current.name, version: Wire.version))
     }
 
-    private func dropped(_ why: String?) {
+    /// `event` names the cause for diagnostics; the wording in `why` is for the person.
+    private func dropped(_ why: String?, event: String, _ facts: [String: String] = [:]) {
+        Events.record("link.dropped", facts.merging(["reason": event]) { a, _ in a })
         let wasOn = signedOn
         disconnect()
         if let why { problem = why }

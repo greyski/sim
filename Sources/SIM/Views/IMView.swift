@@ -247,6 +247,7 @@ private struct ComposerView: View {
     @State private var textHeight: CGFloat = 68
     @State private var files: [URL] = []
     @State private var fmt = FormatController()
+    @State private var pasted = PastedText()
 
     /// The session is active in another process, so the window is read-only.
     /// Reads only this chat's presence, not the app-wide set.
@@ -274,7 +275,8 @@ private struct ComposerView: View {
                              rich: Classic.shared.on,
                              format: fmt,
                              onSubmit: send,
-                             onFiles: add)
+                             onFiles: add,
+                             onLongPaste: { pasted.placeholder(for: $0) })
                     .frame(height: textHeight)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
@@ -373,10 +375,14 @@ private struct ComposerView: View {
             AppState.shared.openConnections?()
             return
         }
-        let text = (Classic.shared.on ? fmt.html() : nil) ?? draft, sending = files
+        let html = Classic.shared.on ? fmt.html() : nil
+        let typed = html ?? draft, sending = files
+        let text = pasted.expand(typed, escape: html == nil ? { $0 } : MessageHTML.escapeText)
         draft = ""
         files = []
-        chat.send(text, files: sending)
+        pasted = PastedText()
+        // The transcript keeps the short stand-ins; the agent gets the full text.
+        chat.send(text, files: sending, shown: text == typed ? nil : typed)
     }
 }
 

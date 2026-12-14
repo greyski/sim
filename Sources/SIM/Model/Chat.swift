@@ -266,7 +266,8 @@ final class Chat {
     /// the message over at the agent's next step, or answers it on the side.
     /// `display` shows a short line in place of a message SIM wrote, which is
     /// handed over without triage. `topic` names a new chat instead of the text.
-    func send(_ raw: String, files: [URL] = [], display: String? = nil, topic: String? = nil) {
+    /// `shown` replaces the text of your own line; the agent still gets the full message.
+    func send(_ raw: String, files: [URL] = [], display: String? = nil, shown: String? = nil, topic: String? = nil) {
         guard !closed else { return }
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return }
@@ -278,7 +279,7 @@ final class Chat {
             openElsewhere = true
             return
         }
-        post(display.map { ChatLine(kind: .note, text: $0) } ?? ChatLine(kind: .me, text: text))
+        post(display.map { ChatLine(kind: .note, text: $0) } ?? ChatLine(kind: .me, text: shown ?? text))
         sent += 1
         if sessionId == nil && firstPrompt == nil {
             let plain = topic ?? MessageHTML.plain(text)

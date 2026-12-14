@@ -56,6 +56,11 @@ enum MessageHTML {
         return "#" + h(c.redComponent) + h(c.greenComponent) + h(c.blueComponent)
     }
 
+    /// Plain text as HTML: special characters escaped, line breaks as <BR>.
+    static func escapeText(_ s: String) -> String {
+        escape(s).replacingOccurrences(of: "\n", with: "<BR>")
+    }
+
     private static func escape(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

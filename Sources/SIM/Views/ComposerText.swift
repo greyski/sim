@@ -1,4 +1,5 @@
 import AppKit
+import SIMCore
 import SwiftUI
 
 /// The message box, an `NSTextView` in a scroll view that grows up to `maxLines`.
@@ -17,6 +18,8 @@ struct ComposerText: NSViewRepresentable {
     var format: FormatController? = nil
     var onSubmit: () -> Void
     var onFiles: ([URL]) -> Void
+    /// Given long pasted text, returns what to insert in its place.
+    var onLongPaste: ((String) -> String)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -129,7 +132,8 @@ struct ComposerText: NSViewRepresentable {
     }
 }
 
-/// Draws its own placeholder, pastes plain text, and turns dropped file URLs into attachments.
+/// Draws its own placeholder, pastes plain text (long text as a short stand-in), and turns
+/// dropped file URLs into attachments.
 final class ComposerTextView: NSTextView {
     var placeholder = ""
     weak var coordinator: ComposerText.Coordinator?
@@ -146,7 +150,14 @@ final class ComposerTextView: NSTextView {
         (placeholder as NSString).draw(at: origin, withAttributes: attrs)
     }
 
-    override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+    override func paste(_ sender: Any?) {
+        if let text = NSPasteboard.general.string(forType: .string), PastedText.isLong(text),
+           let shorten = coordinator?.parent.onLongPaste {
+            insertText(shorten(text), replacementRange: selectedRange())
+        } else {
+            pasteAsPlainText(sender)
+        }
+    }
 
     override func didChangeText() {
         super.didChangeText()

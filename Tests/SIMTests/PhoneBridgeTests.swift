@@ -4,6 +4,14 @@ import Testing
 
 extension Sandboxed {
     /// How the Mac's transcript lines go out to the phone.
+    /// The pairing window closes itself only when a phone connects while it's showing.
+    @Suite @MainActor struct PairWindowTests {
+        @Test(arguments: [(0, 1, true), (0, 2, true), (1, 2, false), (1, 1, false), (1, 0, false), (0, 0, false)])
+        func closesOnlyOnTheFirstPhoneConnecting(_ old: Int, _ new: Int, _ closes: Bool) {
+            #expect(PairPhoneView.justPaired(from: old, to: new) == closes)
+        }
+    }
+
     @Suite @MainActor struct PhoneLineTests {
         @Test func agentCardsComeApart() {
             let text = """

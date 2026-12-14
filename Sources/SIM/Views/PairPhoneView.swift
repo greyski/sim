@@ -4,6 +4,7 @@ import SwiftUI
 /// Shows the pairing QR code for the phone app, and whether a phone is connected.
 struct PairPhoneView: View {
     private var bridge = PhoneBridge.shared
+    @Environment(\.dismissWindow) private var dismissWindow
     @State private var pairing: Pairing?
     @State private var confirmForget = false
     @State private var relayText = ""
@@ -59,6 +60,13 @@ struct PairPhoneView: View {
             pairing = bridge.pairingForDisplay()
             relayText = bridge.relayText
         }
+        .onChange(of: bridge.connected) { old, new in
+            guard PairPhoneView.justPaired(from: old, to: new) else { return }
+            Task {
+                try? await Task.sleep(for: PairPhoneView.closeDelay)
+                if bridge.connected > 0 { dismissWindow(id: "pair") }
+            }
+        }
         .confirmationDialog("Forget paired phones?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) {
                 bridge.forgetPhones()
@@ -73,6 +81,13 @@ struct PairPhoneView: View {
         badRelay = !bridge.setRelay(relayText)
         if !badRelay { pairing = bridge.pairingForDisplay() }
     }
+
+    /// The first phone connecting while the window is up means the code did its job.
+    /// A window opened with a phone already connected stays open.
+    static func justPaired(from old: Int, to new: Int) -> Bool { old == 0 && new > 0 }
+
+    /// Long enough to see the status turn to connected before the window goes.
+    static let closeDelay: Duration = .seconds(1.2)
 
     /// A crisp QR code, one pixel per module (scale it with `.interpolation(.none)`).
     static func qr(_ text: String) -> NSImage? {

@@ -45,6 +45,8 @@ struct SIMPhoneApp: App {
                      ?? "Only pair with a Mac you own.")
             }
             .onChange(of: phase) { if phase == .active { link.resume() } }
+            // The screen stays on while signed on to the Mac, so live replies keep showing.
+            .onChange(of: link.signedOn, initial: true) { UIApplication.shared.isIdleTimerDisabled = link.signedOn }
         }
     }
 }

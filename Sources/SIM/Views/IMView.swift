@@ -110,6 +110,9 @@ private struct TranscriptView: View {
     let chat: Chat
     /// How many of the newest lines are on screen.
     @State private var shown = TranscriptView.page
+    /// Whether the reader is at the newest lines; new activity only scrolls then,
+    /// so someone rereading history isn't pulled back down.
+    @State private var following = true
 
     static let page = 80
 
@@ -119,7 +122,8 @@ private struct TranscriptView: View {
         let start = max(0, all.count - shown)
         ScrollViewReader { proxy in
             FadingScrollView(fade: Classic.shared.on ? nil : chat.tint.body,
-                             onGrowAtBottom: { TranscriptView.scrollToEnd(proxy) }) {
+                             onGrowAtBottom: { TranscriptView.scrollToEnd(proxy) },
+                             atBottom: $following) {
                 VStack(alignment: .leading, spacing: 8) {
                     if start > 0 {
                         Button("Show earlier messages (\(start))") {
@@ -137,8 +141,8 @@ private struct TranscriptView: View {
                                  chat: chat)
                             .id(line.id)
                     }
-                    TypingRow(chat: chat) { TranscriptView.scrollToEnd(proxy) }
-                    HelpersRow(chat: chat) { TranscriptView.scrollToEnd(proxy) }
+                    TypingRow(chat: chat) { follow(proxy) }
+                    HelpersRow(chat: chat) { follow(proxy) }
                     // Bottom margin so scrolling to it shows the last row in full (8 + 8 spacing).
                     Color.clear.frame(height: 8).id(TranscriptView.end)
                 }
@@ -148,9 +152,14 @@ private struct TranscriptView: View {
             }
             .overlay { LoadingSpinner(chat: chat) }
             .onAppear { TranscriptView.scrollToEnd(proxy) }
-            .onChange(of: chat.lines.count) { TranscriptView.scrollToEnd(proxy) }
+            .onChange(of: chat.lines.count) { follow(proxy) }
             .onChange(of: chat.sent) { TranscriptView.scrollToEnd(proxy) }
         }
+    }
+
+    /// Keeps the newest lines in view, unless the reader has scrolled up.
+    private func follow(_ proxy: ScrollViewProxy) {
+        if following { TranscriptView.scrollToEnd(proxy) }
     }
 
     static let end = "end"

@@ -117,6 +117,8 @@ struct FadingScrollView<Content: View>: View {
     /// Called when the content grows while scrolled to (or near) the bottom, so the
     /// caller can keep the newest rows in view (rows can finish sizing after a scroll).
     var onGrowAtBottom: (() -> Void)? = nil
+    /// Kept true while the view is scrolled to (or near) the bottom.
+    var atBottom: Binding<Bool>? = nil
     @ViewBuilder var content: Content
     @State private var height: CGFloat = 0
     @State private var frame: CGRect = .zero
@@ -151,6 +153,8 @@ struct FadingScrollView<Content: View>: View {
     private func update() {
         let m = ScrollOverflow(above: frame.minY < -1, below: frame.maxY > height + 1)
         if m != more { more = m }
+        let bottom = frame.maxY <= height + followSlack
+        if let atBottom, atBottom.wrappedValue != bottom { atBottom.wrappedValue = bottom }
     }
 
     /// A gradient that darkens toward `end`, shown only when `on`.

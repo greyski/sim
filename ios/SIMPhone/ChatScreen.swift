@@ -168,6 +168,11 @@ private struct TranscriptView: View {
     static let page = 80
     static let end = "end"
 
+    /// Whether the reader is at the newest lines; new activity only scrolls then,
+    /// so someone rereading history isn't pulled back down.
+    @State private var following = true
+    @State private var viewport: CGFloat = 0
+
     init(chat: String, composing: Bool) {
         self.chat = chat
         self.composing = composing
@@ -196,11 +201,17 @@ private struct TranscriptView: View {
                                  buddy: buddy?.screenName ?? "", tint: tint)
                             .id(line.id)
                     }
-                    TypingRow(chat: chat, name: buddy?.screenName ?? "") { scrollToEnd(proxy) }
+                    TypingRow(chat: chat, name: buddy?.screenName ?? "") { follow(proxy) }
                     Color.clear.frame(height: 2).id(TranscriptView.end)
                 }
                 .padding(16)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TranscriptView.space)).maxY } action: { bottom in
+                    let near = bottom <= viewport + 60
+                    if following != near { following = near }
+                }
             }
+            .coordinateSpace(.named(TranscriptView.space))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
             .overlay {
                 // History hasn't arrived from the Mac yet.
                 if lines == nil { ProgressView().controlSize(.large) }
@@ -208,10 +219,18 @@ private struct TranscriptView: View {
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onAppear { scrollToEnd(proxy, animated: false) }
-            .onChange(of: all.last?.id) { scrollToEnd(proxy) }
-            .onChange(of: all.count) { scrollToEnd(proxy) }
+            // Your own message always brings you to the bottom.
+            .onChange(of: all.last?.id) { if all.last?.kind == .me { scrollToEnd(proxy) } else { follow(proxy) } }
+            .onChange(of: all.count) { follow(proxy) }
             .onChange(of: composing) { if composing { scrollToEnd(proxy) } }
         }
+    }
+
+    private static let space = "transcript"
+
+    /// Keeps the newest lines in view, unless the reader has scrolled up.
+    private func follow(_ proxy: ScrollViewProxy) {
+        if following { scrollToEnd(proxy) }
     }
 
     /// Scrolls after the current update, once new rows have been laid out.

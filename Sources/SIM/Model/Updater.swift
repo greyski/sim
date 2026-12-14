@@ -101,7 +101,8 @@ final class Updater {
     /// Returns the newer version found, if any.
     @discardableResult
     func check() async -> String? {
-        guard let (tag, page) = await Self.latestRelease() else { return nil }
+        guard let (tag, page) = await Self.latestRelease() else { unreachable = true; return nil }
+        unreachable = false
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard Self.isNewer(version, than: current) else { return nil }
         downloadURL = Self.downloadURL(tag: tag)
@@ -114,6 +115,9 @@ final class Updater {
         }
         return version
     }
+
+    /// The last check couldn't reach GitHub.
+    private(set) var unreachable = false
 
     func dismiss() {
         dismissed = available
@@ -134,11 +138,12 @@ final class Updater {
         }
     }
 
-    /// Checks GitHub now, as asked from the menu: a newer version shows the update
-    /// bar; otherwise an alert says why there's nothing to install.
-    func checkNow() {
+    /// Checks GitHub now. A newer version installs right away when `installing`,
+    /// or shows the update bar; otherwise an alert says why there's nothing to install.
+    func checkNow(installing: Bool = false) {
         Task {
             let found = await check()
+            if found != nil, isInstalledCopy, installing { return update() }
             let alert = NSAlert()
             switch found {
             case .some(let v) where !isInstalledCopy:
@@ -147,6 +152,9 @@ final class Updater {
             case .some:
                 if available == nil { available = found }   // shown again even if dismissed before
                 return
+            case .none where unreachable:
+                alert.messageText = "Couldn't reach GitHub."
+                alert.informativeText = "Check your connection and try again."
             case .none:
                 alert.messageText = "SIM \(current) is the latest version."
             }

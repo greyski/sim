@@ -223,9 +223,9 @@ struct BuddyListView: View {
                 barButton("Pair", icon: "pair", fallback: "iphone", help: "Pair iPhone") {
                     openWindow(id: "pair")
                 }
-                barButton("Check", icon: "update", fallback: "arrow.triangle.2.circlepath",
-                          help: "Check for Updates") {
-                    Updater.shared.checkNow()
+                barButton("Update", icon: "update", fallback: "arrow.triangle.2.circlepath",
+                          help: "Update SIM") {
+                    Updater.shared.checkNow(installing: true)
                 }
                 barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
                           help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {

@@ -1,19 +1,17 @@
 import SwiftUI
 
-/// One thin bar per usage window with the percent used, orange from 75% and red
-/// from 90%; a window that's hit its limit shows when it resets instead.
+/// One thin bar per usage window, orange from 75% and red from 90%, with the
+/// exact figure on hover; a window that's hit its limit shows when it resets instead.
 /// Refreshes each minute so a passed reset reads as fresh.
 public struct UsageBars: View {
     let limits: UsageLimits
     let tint: Color
-    let ink: Color
     /// All windows on one line, for a narrow strip; otherwise one row each.
     let compact: Bool
 
-    public init(limits: UsageLimits, tint: Color, ink: Color = .primary, compact: Bool = false) {
+    public init(limits: UsageLimits, tint: Color, compact: Bool = false) {
         self.limits = limits
         self.tint = tint
-        self.ink = ink
         self.compact = compact
     }
 
@@ -48,18 +46,24 @@ public struct UsageBars: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
-                ProgressView(value: min(max(w.used, 0), 1))
-                    .progressViewStyle(.linear)
-                    .tint(color)
-                Text("\(w.percent)%")
-                    .monospacedDigit()
-                    .foregroundStyle(w.percent >= 75 ? color : ink)
-                    .fixedSize()
-                    .frame(minWidth: compact ? nil : 34, alignment: .trailing)
+                Self.bar(min(max(w.used, 0), 1), color: color)
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue("\(w.percent)% used")
         .help("\(w.label) limit: \(w.percent)% used, resets \(UsageLimits.resetText(w.resets, now: now))")
+    }
+
+    /// Drawn rather than a system progress bar, which turns gray in inactive windows.
+    static func bar(_ fraction: Double, color: Color) -> some View {
+        Capsule()
+            .fill(color.opacity(0.2))
+            .overlay(alignment: .leading) {
+                GeometryReader { g in
+                    Capsule().fill(color).frame(width: max(g.size.height, g.size.width * fraction))
+                }
+            }
+            .frame(height: 5)
     }
 
     public static func color(_ w: UsageLimits.Window, tint: Color) -> Color {

@@ -89,7 +89,7 @@ struct BuddyListView: View {
             if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
             if Updater.shared.isInstalledCopy, let version = Updater.shared.available { UpdateNote(version: version) }
             if let limits = Usage.shared.limits {
-                UsageBars(limits: limits, tint: Classic.shared.on ? .black : BuddyIconBook.shared.tint.color, ink: Theme.ink)
+                UsageBars(limits: limits, tint: Classic.shared.on ? .black : BuddyIconBook.shared.tint.color)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
             }

@@ -90,7 +90,7 @@ struct BuddyListView: View {
             if Updater.shared.isInstalledCopy, let version = Updater.shared.available { UpdateNote(version: version) }
             if let limits = Usage.shared.limits {
                 UsageBars(limits: limits, tint: Classic.shared.on ? .black : BuddyIconBook.shared.tint.color)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 6)
                     .padding(.vertical, 6)
             }
             bottomBar
@@ -222,6 +222,10 @@ struct BuddyListView: View {
                 }
                 barButton("Pair", icon: "pair", fallback: "iphone", help: "Pair iPhone") {
                     openWindow(id: "pair")
+                }
+                barButton("Check", icon: "update", fallback: "arrow.triangle.2.circlepath",
+                          help: "Check for Updates") {
+                    Updater.shared.checkNow()
                 }
                 barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
                           help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {

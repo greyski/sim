@@ -70,6 +70,16 @@ extension Sandboxed {
             try (records.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
             #expect(Transcript.load(url).map(\.kind) == [.me, .agent, .step, .step])
         }
+
+        @Test func historyHidesSummariesOfEarlierMessages() throws {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let records = [#"{"type":"user","message":{"role":"user","content":"Go"}}"#,
+                           #"{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"Summary of earlier work"}}"#,
+                           #"{"type":"user","message":{"role":"user","content":"Next"}}"#]
+            try (records.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            #expect(Transcript.load(url).map(\.text) == ["Go", "Next"])
+        }
     }
 
     /// Casual replies arrive as one message per paragraph, like separate IMs;

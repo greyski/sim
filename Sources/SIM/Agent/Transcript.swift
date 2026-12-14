@@ -194,9 +194,10 @@ enum Transcript {
         return blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
     }
 
-    /// The person's own words; nil for tool results, harness notes and command echoes.
+    /// The person's own words; nil for tool results, harness notes, command echoes
+    /// and the summaries that stand in for earlier messages in long chats.
     static func userText(_ obj: [String: Any]) -> String? {
-        if obj["isMeta"] as? Bool == true || obj["isSidechain"] as? Bool == true { return nil }
+        if ["isMeta", "isSidechain", "isCompactSummary"].contains(where: { obj[$0] as? Bool == true }) { return nil }
         guard let msg = obj["message"] as? [String: Any] else { return nil }
         let text = textParts(msg)
             .filter { !$0.hasPrefix("<") && !$0.hasPrefix("[Request interrupted") && !$0.hasPrefix("Caveat:") }

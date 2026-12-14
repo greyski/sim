@@ -39,6 +39,41 @@ extension Sandboxed {
             guard case .send(let chat, let text) = back else { Issue.record("wrong case"); return }
             #expect(chat == "c" && text == "hi")
         }
+
+        @Test func helloCarriesVersion() throws {
+            let a = Wire.Action.hello(device: "phone", version: Wire.version)
+            let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))
+            guard case .hello(let device, let version) = back else { Issue.record("wrong case"); return }
+            #expect(device == "phone" && version == Wire.version)
+        }
+
+        @Test func helloFromBeforeVersionsDecodes() throws {
+            let old = Data(#"{"hello":{"device":"phone"}}"#.utf8)
+            guard case .hello(_, let version) = try JSONDecoder().decode(Wire.Action.self, from: old) else {
+                Issue.record("wrong case"); return
+            }
+            #expect(version == nil)
+        }
+
+        /// The version messages must stay readable by every later build.
+        @Test func versionMessagesKeepTheirShape() throws {
+            let u = String(decoding: try JSONEncoder().encode(Wire.Update.version(7)), as: UTF8.self)
+            #expect(u == #"{"version":{"_0":7}}"#)
+            let future = Data(#"{"hello":{"device":"phone","version":9}}"#.utf8)
+            guard case .hello(_, let v) = try JSONDecoder().decode(Wire.Action.self, from: future) else {
+                Issue.record("wrong case"); return
+            }
+            #expect(v == 9)
+        }
+
+        @Test func versionProblemNamesTheSideToUpdate() throws {
+            #expect(Wire.versionProblem(mac: 2, phone: 2) == nil)
+            let mac = try #require(Wire.versionProblem(mac: 1, phone: 2))
+            #expect(mac.contains("Mac is out of date"))
+            let phone = try #require(Wire.versionProblem(mac: 3, phone: 2))
+            #expect(phone.contains("iPhone"))
+            #expect(mac != phone)
+        }
     }
 
     /// A real TLS connection over loopback with the shared key, and one without it.

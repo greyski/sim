@@ -11,9 +11,6 @@ public struct RelayKeys: Sendable {
     let hostToRemote: SymmetricKey
     let remoteToHost: SymmetricKey
 
-    /// How far a frame's timestamp may be from now before it's treated as a replay.
-    static let window: TimeInterval = 300
-
     public init(secret: Data, context: String = "sim-relay-v1") {
         let ikm = SymmetricKey(data: secret)
         func derive(_ label: String) -> SymmetricKey {
@@ -30,23 +27,174 @@ public struct RelayKeys: Sendable {
         role == .mac ? hostToRemote : remoteToHost
     }
 
-    /// AES-GCM over an 8-byte millisecond timestamp plus the payload.
-    public func seal(_ payload: Data, from role: RelayChannel.Role, at date: Date = .now) throws -> Data {
-        var ms = UInt64(max(0, date.timeIntervalSince1970 * 1000)).bigEndian
-        let box = try AES.GCM.seal(Data(bytes: &ms, count: 8) + payload, using: sealingKey(from: role))
-        return box.combined!
+    /// AES-GCM over the payload, authenticating `context` alongside it.
+    public func seal(_ payload: Data, from role: RelayChannel.Role, context: Data = Data()) throws -> Data {
+        try AES.GCM.seal(payload, using: sealingKey(from: role), authenticating: context).combined!
     }
 
-    /// Opens a frame sent by the other role. Throws if it was tampered with, sealed
-    /// for the other direction, or stamped too far from `now`.
-    public func open(_ frame: Data, as role: RelayChannel.Role, now: Date = .now) throws -> Data {
+    /// Opens a frame sent by the other role. Throws if it was tampered with,
+    /// sealed for the other direction, or sealed with a different `context`.
+    public func open(_ frame: Data, as role: RelayChannel.Role, context: Data = Data()) throws -> Data {
         let sender: RelayChannel.Role = role == .mac ? .phone : .mac
-        let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: frame), using: sealingKey(from: sender))
-        guard plain.count >= 8 else { throw CryptoKitError.authenticationFailure }
-        let ms = plain.prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
-        let sent = Date(timeIntervalSince1970: Double(ms) / 1000)
-        guard abs(sent.timeIntervalSince(now)) <= Self.window else { throw CryptoKitError.authenticationFailure }
-        return Data(plain.dropFirst(8))
+        return try AES.GCM.open(AES.GCM.SealedBox(combined: frame), using: sealingKey(from: sender), authenticating: context)
+    }
+}
+
+/// Replay protection for one relay link, in constant memory and without clocks.
+///
+/// Each side picks a fresh random nonce whenever the other side (re)appears and
+/// announces it in a sealed hello. Every message then authenticates the
+/// receiver's current nonce and a counter that only goes up, so a frame can't
+/// be accepted twice or carried over from an earlier session.
+public struct RelaySession: Sendable {
+    public enum Inbound: Equatable, Sendable {
+        /// The other side announced its nonce. `changed` means it's new, so
+        /// earlier messages may have been lost; `answer` goes back to it.
+        case peer(changed: Bool, answer: Data?)
+        case message(Data)
+    }
+
+    private enum Kind: UInt8 { case hello = 0, message = 1 }
+
+    let keys: RelayKeys
+    let role: RelayChannel.Role
+    private(set) var local = RelaySession.nonce()
+    /// The other side's nonce; messages can go out once it's known.
+    public private(set) var peer: Data?
+    private var sent: UInt64 = 0
+    private var received: UInt64 = 0
+
+    public init(keys: RelayKeys, role: RelayChannel.Role) {
+        self.keys = keys
+        self.role = role
+    }
+
+    public var isReady: Bool { peer != nil }
+
+    /// Starts over with a fresh nonce and returns the hello announcing it.
+    public mutating func restart() throws -> Data {
+        rekey()
+        peer = nil
+        return try hello(reply: false)
+    }
+
+    /// The other side went away.
+    public mutating func leave() { peer = nil }
+
+    public mutating func seal(_ payload: Data) throws -> Data {
+        guard let peer else { throw CryptoKitError.authenticationFailure }
+        sent += 1
+        let count = Self.bytes(sent)
+        return Data([Kind.message.rawValue]) + count
+            + (try keys.seal(payload, from: role, context: Data([Kind.message.rawValue]) + peer + count))
+    }
+
+    public mutating func open(_ frame: Data) throws -> Inbound {
+        guard let first = frame.first, let kind = Kind(rawValue: first) else { throw CryptoKitError.authenticationFailure }
+        let body = Data(frame.dropFirst())
+        switch kind {
+        case .hello:
+            let plain = try keys.open(body, as: role, context: Data([first]))
+            guard plain.count == 17 else { throw CryptoKitError.authenticationFailure }
+            let reply = plain[plain.startIndex] == 1
+            let nonce = Data(plain.dropFirst())
+            // A fresh hello may come from a restarted sender whose counter began
+            // again, so start over unless nothing was accepted under this nonce yet.
+            if !reply && received > 0 { rekey() }
+            let changed = nonce != peer
+            peer = nonce
+            return .peer(changed: changed, answer: reply ? nil : try hello(reply: true))
+        case .message:
+            guard body.count > 8 else { throw CryptoKitError.authenticationFailure }
+            let count = body.prefix(8)
+            let n = count.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+            guard n > received else { throw CryptoKitError.authenticationFailure }
+            let plain = try keys.open(Data(body.dropFirst(8)), as: role,
+                                      context: Data([first]) + local + count)
+            received = n
+            return .message(plain)
+        }
+    }
+
+    private func hello(reply: Bool) throws -> Data {
+        Data([Kind.hello.rawValue])
+            + (try keys.seal(Data([reply ? 1 : 0]) + local, from: role, context: Data([Kind.hello.rawValue])))
+    }
+
+    private mutating func rekey() {
+        local = Self.nonce()
+        received = 0
+    }
+
+    private static func nonce() -> Data { SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) } }
+
+    static func bytes(_ n: UInt64) -> Data { withUnsafeBytes(of: n.bigEndian) { Data($0) } }
+}
+
+/// Splits messages into pieces small enough for the relay and puts them back
+/// together, holding only a few partial messages at once.
+///
+/// Each piece is a flag byte (1 if more follow), an 8-byte message id, and data.
+struct Reassembler {
+    let maxPartial: Int
+    let maxBuffered: Int
+    let maxMessage: Int
+    private var partial: [UInt64: Data] = [:]
+    /// Ids in `partial`, oldest first.
+    private var order: [UInt64] = []
+    private(set) var buffered = 0
+
+    init(maxPartial: Int = 4, maxBuffered: Int = 64 << 20, maxMessage: Int = 32 << 20) {
+        self.maxPartial = maxPartial
+        self.maxBuffered = maxBuffered
+        self.maxMessage = maxMessage
+    }
+
+    var pending: Int { partial.count }
+
+    static func pieces(of message: Data, chunk: Int) -> [Data] {
+        let id = RelaySession.bytes(UInt64.random(in: .min ... .max))
+        var out: [Data] = []
+        var at = message.startIndex
+        repeat {
+            let end = min(at + chunk, message.endIndex)
+            out.append(Data([end < message.endIndex ? 1 : 0]) + id + message[at..<end])
+            at = end
+        } while at < message.endIndex
+        return out
+    }
+
+    /// Adds one piece; returns the whole message once its last piece is in.
+    /// Messages over `maxMessage` are dropped, and the oldest partial ones make
+    /// room when too many are open or too much is buffered.
+    mutating func add(_ piece: Data) -> Data? {
+        guard piece.count > 9 else { return nil }
+        let more = piece[piece.startIndex] & 1 == 1
+        let id = piece[piece.startIndex + 1 ..< piece.startIndex + 9].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        var whole = take(id) ?? Data()
+        whole.append(piece[(piece.startIndex + 9)...])
+        guard whole.count <= maxMessage else { return nil }
+        guard more else { return whole }
+        while let oldest = order.first, order.count >= maxPartial || buffered + whole.count > maxBuffered {
+            _ = take(oldest)
+        }
+        partial[id] = whole
+        order.append(id)
+        buffered += whole.count
+        return nil
+    }
+
+    mutating func clear() {
+        partial = [:]
+        order = []
+        buffered = 0
+    }
+
+    private mutating func take(_ id: UInt64) -> Data? {
+        guard let d = partial.removeValue(forKey: id) else { return nil }
+        order.removeAll { $0 == id }
+        buffered -= d.count
+        return d
     }
 }
 
@@ -54,7 +202,9 @@ public struct RelayKeys: Sendable {
 /// The relay pairs one mac with its phones and forwards binary messages between
 /// them; every message is sealed with `RelayKeys`, so it only ever sees ciphertext.
 ///
-/// Ready means the other side is in the room too. Drops reconnect with backoff
+/// Ready means the other side is in the room and the two have swapped
+/// `RelaySession` nonces; it's reported again whenever the other side's nonce
+/// changes, so callers can resync. Drops reconnect with backoff
 /// until `cancel()`. Callbacks arrive on the main queue.
 @MainActor
 public final class RelayChannel: FrameChannel {
@@ -68,6 +218,7 @@ public final class RelayChannel: FrameChannel {
     public let role: Role
     private let keys: RelayKeys
     private let session: URLSession
+    private var link: RelaySession
 
     private var task: URLSessionWebSocketTask?
     /// Bumped on every reconnect so callbacks from an old socket are ignored.
@@ -77,20 +228,17 @@ public final class RelayChannel: FrameChannel {
     private var retry: Task<Void, Never>?
     private var nextPing: Task<Void, Never>?
     private var pongDue: Task<Void, Never>?
-    /// Fragments of large messages, by message id.
-    private var partial: [UInt64: Data] = [:]
-    /// Nonces opened recently, so a replayed frame is dropped.
-    private var seen: [Data: Date] = [:]
+    private var pieces = Reassembler()
 
     /// Relays cap message size, so big frames go out in pieces.
     static let chunk = 256 << 10
-    static let maxMessage = 32 << 20
 
     public init(url: URL, role: Role, keys: RelayKeys, session: URLSession = .shared) {
         self.url = url
         self.role = role
         self.keys = keys
         self.session = session
+        link = RelaySession(keys: keys, role: role)
     }
 
     public func start() {
@@ -108,16 +256,13 @@ public final class RelayChannel: FrameChannel {
     }
 
     public func send(frame: Data) {
-        guard isReady, let task, let sealed = try? keys.seal(frame, from: role) else { return }
-        var id = UInt64.random(in: .min ... .max).bigEndian
-        let idBytes = Data(bytes: &id, count: 8)
-        var at = sealed.startIndex
-        repeat {
-            let end = min(at + Self.chunk, sealed.endIndex)
-            let more: UInt8 = end < sealed.endIndex ? 1 : 0
-            task.send(.data(Data([more]) + idBytes + sealed[at..<end])) { _ in }
-            at = end
-        } while at < sealed.endIndex
+        guard isReady, let sealed = try? link.seal(frame) else { return }
+        transmit(sealed)
+    }
+
+    private func transmit(_ sealed: Data) {
+        guard let task else { return }
+        for piece in Reassembler.pieces(of: sealed, chunk: Self.chunk) { task.send(.data(piece)) { _ in } }
     }
 
     // MARK: Connection
@@ -143,7 +288,8 @@ public final class RelayChannel: FrameChannel {
         task = nil
         nextPing?.cancel()
         pongDue?.cancel()
-        partial = [:]
+        pieces.clear()
+        link.leave()
         isReady = false
     }
 
@@ -228,34 +374,31 @@ public final class RelayChannel: FrameChannel {
             guard let note = try? JSONDecoder().decode([String: String].self, from: Data(s.utf8)) else { return }
             switch note["peer"] {
             case "up":
-                // Sent again when a peer reconnects, so it can resync.
-                isReady = true
-                onState?(.ready)
+                // Sent to both sides whenever one (re)joins: start a fresh session.
+                isReady = false
+                if let hello = try? link.restart() { transmit(hello) }
             case "down":
                 isReady = false
+                link.leave()
                 onState?(.waiting("The other side left."))
             default: break
             }
         case .data(let d):
-            guard d.count > 9 else { return }
-            let more = d[d.startIndex] & 1 == 1
-            let id = d[d.startIndex + 1 ..< d.startIndex + 9].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
-            var whole = partial.removeValue(forKey: id) ?? Data()
-            whole.append(d[(d.startIndex + 9)...])
-            guard whole.count <= Self.maxMessage else { return }
-            if more { partial[id] = whole; return }
-            deliver(whole)
+            if let whole = pieces.add(d) { deliver(whole) }
         case .failed, .replaced: break
         }
     }
 
     private func deliver(_ sealed: Data) {
-        guard let payload = try? keys.open(sealed, as: role) else { return }
-        let now = Date.now
-        let nonce = Data(sealed.prefix(12))
-        guard seen[nonce] == nil else { return }
-        if seen.count >= 1024 { seen = seen.filter { now.timeIntervalSince($0.value) < RelayKeys.window * 2 } }
-        seen[nonce] = now
-        onMessage?(payload)
+        switch try? link.open(sealed) {
+        case .message(let payload): onMessage?(payload)
+        case .peer(let changed, let answer):
+            if let answer { transmit(answer) }
+            if changed {
+                isReady = true
+                onState?(.ready)
+            }
+        case nil: break
+        }
     }
 }

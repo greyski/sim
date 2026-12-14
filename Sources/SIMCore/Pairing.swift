@@ -79,6 +79,8 @@ public struct Pairing: Codable, Sendable, Equatable {
         let tcp = NWProtocolTCP.Options()
         tcp.enableKeepalive = true
         tcp.keepaliveIdle = 10
+        tcp.keepaliveInterval = 5
+        tcp.keepaliveCount = 3
         let p = NWParameters(tls: tls, tcp: tcp)
         p.includePeerToPeer = false
         return p
@@ -103,7 +105,10 @@ public final class WireChannel: @unchecked Sendable {
     public var onMessage: (@MainActor (Data) -> Void)?
     public var onState: (@MainActor (ChannelState) -> Void)?
     private var buffer = Data()
+    private var unviable: DispatchWorkItem?
     private static let maxFrame = 32 << 20
+    /// How long a ready connection may have no usable path before it's given up.
+    static let viabilityGrace: TimeInterval = 4
 
     public init(_ connection: NWConnection) {
         self.connection = connection
@@ -113,11 +118,27 @@ public final class WireChannel: @unchecked Sendable {
         connection.stateUpdateHandler = { [weak self] s in
             MainActor.assumeIsolated { self?.onState?(WireChannel.state(s)) }
         }
+        // A dead network path otherwise goes unnoticed until keepalives time out.
+        connection.viabilityUpdateHandler = { [weak self] viable in
+            guard let self else { return }
+            self.unviable?.cancel()
+            self.unviable = nil
+            guard !viable else { return }
+            let item = DispatchWorkItem { [weak self] in
+                guard let self, self.connection.state == .ready else { return }
+                self.cancel()
+            }
+            self.unviable = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + WireChannel.viabilityGrace, execute: item)
+        }
         receive()
         connection.start(queue: .main)
     }
 
-    public func cancel() { connection.cancel() }
+    public func cancel() {
+        unviable?.cancel()
+        connection.cancel()
+    }
 
     public var isReady: Bool { connection.state == .ready }
 

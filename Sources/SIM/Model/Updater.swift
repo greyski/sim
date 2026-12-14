@@ -108,7 +108,7 @@ final class Updater {
     func update() {
         guard !working else { return }
         guard let downloadURL, let version = available else {
-            problem = "Couldn't update: the new version wasn't found. Choose Check for Updates and try again."
+            problem = "Couldn't update: the new version wasn't found. SIM looks again within the hour."
             Events.record("update.failed", ["step": "start", "reason": "no version or download"])
             return
         }

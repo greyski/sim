@@ -16,19 +16,6 @@ final class BuddyListUI {
     var deletePermanently = false
     var summarizing: Buddy?
     var problem: String?
-    /// Result of Check for Updates when it can't offer an in-app update.
-    var notice: String?
-
-    func checkForUpdates() {
-        Task {
-            let u = Updater.shared
-            if let v = await u.check() {
-                if !u.isInstalledCopy { notice = "SIM \(v) is available. This copy isn't in Applications, so update it with the install line." }
-            } else {
-                notice = "SIM \(u.current) is the latest version."
-            }
-        }
-    }
     /// Open Merge Chats sheet, with the chats ticked when it opened.
     var merging: MergeRequest?
 
@@ -172,7 +159,6 @@ struct BuddyListView: View {
             Text("Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
         }
         .sheet(item: $ui.merging) { MergeSheet(preselected: $0.preselected) }
-        .alert(ui.notice ?? "", isPresented: isSet($ui.notice)) { Button("OK", role: .cancel) {} }
         .alert("Can't Delete", isPresented: isSet($ui.problem)) {
             Button("OK", role: .cancel) {}
         } message: { Text(ui.problem ?? "") }
@@ -236,10 +222,6 @@ struct BuddyListView: View {
                 }
                 barButton("Pair", icon: "pair", fallback: "iphone", help: "Pair iPhone") {
                     openWindow(id: "pair")
-                }
-                barButton("Update", icon: "update", fallback: "arrow.triangle.2.circlepath",
-                          help: "Check for Updates") {
-                    ui.checkForUpdates()
                 }
                 barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
                           help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {

@@ -37,7 +37,7 @@ fi
 # Mascot for in-app banners (critter trimmed to its bounds, 256 px).
 cp assets/mascot/banner.png "$APP/Contents/Resources/Mascot.png"
 # Toolbar icons: the critter doing each action (assets/icons/make_icons.py).
-for i in im group merge profile connect pair update signoff attach send stop signon; do cp "assets/icons/$i.png" "$APP/Contents/Resources/Icon-$i.png"; done
+for i in im group merge profile connect pair signoff attach send stop signon; do cp "assets/icons/$i.png" "$APP/Contents/Resources/Icon-$i.png"; done
 # Buddy icons: Blobmoji (Apache 2.0); see assets/buddy-icons/LICENSE.
 cp -R assets/buddy-icons "$APP/Contents/Resources/BuddyIcons"
 

@@ -395,12 +395,13 @@ private struct LineView: View, Equatable {
         switch line.kind {
         case .me:
             if let r = line.rendered {
-                message(ChatLine.head(ChatLine.myName, color: Theme.me) + r)
+                message(ChatLine.lead(ChatLine.head(ChatLine.myName, color: Theme.me), r))
             }
         case .agent:
             VStack(alignment: .leading, spacing: 8) {
                 if let r = line.rendered {
-                    message(ChatLine.head(chat.screenName, color: Classic.shared.on ? Classic.buddyBlue : chat.tint.color) + r)
+                    let head = ChatLine.head(chat.screenName, color: Classic.shared.on ? Classic.buddyBlue : chat.tint.color)
+                    message(ChatLine.lead(head, r))
                 }
                 if let c = line.choices { ChoiceCard(choices: c, answered: answered, chat: chat) }
                 if let offer = line.split {

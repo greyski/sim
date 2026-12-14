@@ -108,7 +108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Each time SIM comes forward, to trace focus changes.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { _ in
-            Log.info("app: came forward")
+            // A click or key press in SIM means the person brought it forward.
+            let event = NSApp.currentEvent.map { "\($0.type)" } ?? "none"
+            let from = NSWorkspace.shared.menuBarOwningApplication?.localizedName ?? "unknown"
+            Log.info("app: came forward (event: \(event), menu bar: \(from))")
         }
         if AppState.startsQuietly {
             Task { @MainActor in

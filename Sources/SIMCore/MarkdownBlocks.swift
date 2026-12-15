@@ -37,13 +37,17 @@ public enum MarkdownBlock: Hashable, Sendable {
             text.presentationIntent = nil
             let parts = intent?.components ?? []
 
-            if let cell = parts.firstIndex(where: { if case .tableCell = $0.kind { true } else { false } }) {
+            if let cell = parts.firstIndex(where: { if case .tableCell = $0.kind { true } else { false } }),
+               case .tableCell(let column) = parts[cell].kind {
                 let row = parts.indices.contains(cell + 1) ? parts[cell + 1].identity : 0
                 let id = parts.first { if case .table = $0.kind { true } else { false } }?.identity ?? 0
                 if table?.id != id { endTable() }
                 var t = table ?? (id, [], -1)
                 if t.row != row { t.rows.append([]); t.row = row }
-                t.rows[t.rows.count - 1].append(text)
+                // Empty cells have no run, so pad up to this cell's column.
+                let last = t.rows.count - 1
+                while t.rows[last].count < column { t.rows[last].append(AttributedString()) }
+                t.rows[last].append(text)
                 table = t
                 continue
             }

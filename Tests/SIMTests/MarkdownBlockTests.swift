@@ -46,6 +46,18 @@ extension Sandboxed {
             #expect(blocks[8] == .rule)
         }
 
+        @Test func emptyTableCellsKeepTheirColumn() {
+            let blocks = MarkdownBlock.parse("""
+            | | B | C |
+            |---|---|---|
+            | 1 | | 3 |
+            | 4 | 5 | |
+            """)
+            if case .table(let rows) = blocks.first {
+                #expect(rows.map { $0.map(plain) } == [["", "B", "C"], ["1", "", "3"], ["4", "5"]])
+            } else { Issue.record("expected a table") }
+        }
+
         @Test func linksSurvive() {
             let blocks = MarkdownBlock.parse("See [docs](https://example.com) or https://example.org")
             guard case .paragraph(let p) = blocks.first else { Issue.record("expected a paragraph"); return }

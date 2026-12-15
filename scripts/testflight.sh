@@ -1,5 +1,5 @@
 #!/bin/bash
-# Archives the iPhone app with the next build number and uploads it to TestFlight.
+# Archives the iPhone app and uploads it to TestFlight.
 # Needs an App Store Connect API key, described by an env file outside the repo
 # (ASC_ENV, default ~/claude/projects/sim-signing/keys/asc.env) with
 # ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH and TEAM_ID.
@@ -8,10 +8,11 @@ cd "$(dirname "$0")/../ios"
 set -a; . "${ASC_ENV:-$HOME/claude/projects/sim-signing/keys/asc.env}"; set +a
 KEY=$(eval echo "$ASC_KEY_PATH")
 
-# Next build number: one past the number in project.yml, written back so it's committed.
-BUILD=$(( $(sed -n 's/.*CURRENT_PROJECT_VERSION: "\([0-9]*\)".*/\1/p' project.yml) + 1 ))
-sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"$BUILD\"/" project.yml
-xcodegen generate >/dev/null
+# Same version and build number as the Mac release in scripts/build-app.sh, so one
+# number names both. BUILD overrides the build number to retry an upload.
+plist() { sed -n "s#.*<key>$1</key><string>\(.*\)</string>.*#\1#p" ../scripts/build-app.sh; }
+VERSION=$(plist CFBundleShortVersionString)
+BUILD=${BUILD:-$(plist CFBundleVersion)}
 
 T=$(mktemp -d)
 cat > "$T/ExportOptions.plist" <<EOF
@@ -29,8 +30,9 @@ AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
       -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 xcodebuild -quiet -project SIMPhone.xcodeproj -scheme SIMPhone -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$T/SIM.xcarchive" archive \
-  CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID"
+  CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD"
 xcodebuild -exportArchive -archivePath "$T/SIM.xcarchive" -exportOptionsPlist "$T/ExportOptions.plist" \
   -exportPath "$T/export" "${AUTH[@]}" 2>&1 | grep -E "Upload succeeded|error|EXPORT"
 rm -rf "$T"
-echo "Uploaded iPhone build $BUILD; commit ios/project.yml"
+echo "Uploaded iPhone $VERSION ($BUILD) to TestFlight"

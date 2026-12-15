@@ -44,6 +44,8 @@ Needs Swift 6.2 or later (Xcode 26, or its Command Line Tools via
 ```sh
 scripts/build-app.sh      # -> build/SIM.app (ad-hoc signed; universal with full Xcode)
 scripts/package.sh        # -> build/SIM.zip, the file attached to each release
+scripts/release.sh NOTES  # package, tag, GitHub release, check the download, TestFlight if the iPhone app changed
+scripts/testflight.sh     # upload the iPhone app to TestFlight (needs an App Store Connect API key)
 swift test                # logic and snapshot tests
 SIM_LIVE=1 swift test --filter LiveCLITests   # also talks to the real CLI
 ```

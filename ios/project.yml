@@ -21,6 +21,8 @@ targets:
         NSBonjourServices: [_sim._tcp]
         NSCameraUsageDescription: SIM scans the pairing code shown on your Mac.
         ITSAppUsesNonExemptEncryption: false
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
           - CFBundleURLName: io.github.greyski.sim.pair
             CFBundleURLSchemes: [sim-pair]

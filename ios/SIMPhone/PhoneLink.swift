@@ -29,6 +29,10 @@ final class PhoneLink {
     /// Messages sent while no connection was up, delivered once one is.
     private(set) var outbox: [(chat: String, text: String)] = []
     static let outboxLimit = 20
+    /// What the Mac said it can do beyond the wire version; see `Wire.Feature`.
+    private(set) var features: Set<String> = []
+    /// The Mac takes files with messages.
+    var canAttach: Bool { demo || features.contains(Wire.Feature.attachments) }
 
     /// The connection in use: the local one when it's up, otherwise the relay.
     @ObservationIgnored private var channel: (any FrameChannel)?
@@ -88,6 +92,7 @@ final class PhoneLink {
         status = [:]
         openChats = []
         outbox = []
+        features = []
     }
 
     /// Forgets the Mac: signs off and deletes the pairing.
@@ -167,6 +172,26 @@ final class PhoneLink {
             return true
         }
         c.send(Wire.Action.send(chat: chat, text: t))
+        return true
+    }
+
+    /// Sends a message with files. Files aren't held while disconnected (they can be
+    /// large), so this returns false then and the composer keeps them.
+    @discardableResult
+    func send(_ text: String, files: [Wire.Attachment], to chat: String) -> Bool {
+        guard !files.isEmpty else { return send(text, to: chat) }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = (t.isEmpty ? "" : t + "\n\n") + "Attached:\n" + files.map { "- " + $0.safeName }.joined(separator: "\n")
+        if demo {
+            apply(.transcript(chat: chat, lines: Sample.answering(lines[chat] ?? [])
+                + [Wire.Line(id: UUID().uuidString, kind: .me, text: shown)]))
+            Sample.reply(to: shown, in: chat, link: self)
+            return true
+        }
+        guard canAttach, let c = channel, c.isReady else { return false }
+        c.send(Wire.Action.sendFiles(chat: chat, text: t, files: files))
+        Events.record("attach.send", ["count": String(files.count),
+                                      "kb": String(files.reduce(0) { $0 + $1.data.count } / 1024)])
         return true
     }
 
@@ -256,6 +281,7 @@ final class PhoneLink {
             status[chat] = s
             if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = s.busy }
         case .usage(let l): usage = l
+        case .features(let f): features = Set(f)
         }
     }
 
@@ -481,6 +507,21 @@ enum Sample {
         .init(kind: "five_hour", used: 0.42, resets: .now.addingTimeInterval(2 * 3600), status: "allowed"),
         .init(kind: "seven_day", used: 0.78, resets: .now.addingTimeInterval(4 * 86400), status: "allowed"),
     ])
+
+    /// A photo and a file waiting in the composer.
+    static var picks: [PendingAttachment] {
+        let size = CGSize(width: 400, height: 300)
+        let photo = UIGraphicsImageRenderer(size: size).image { c in
+            UIColor.systemTeal.setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            UIColor.systemYellow.setFill()
+            c.cgContext.fillEllipse(in: CGRect(x: 250, y: 40, width: 90, height: 90))
+            UIColor.systemGreen.setFill()
+            c.fill(CGRect(x: 0, y: 210, width: 400, height: 90))
+        }
+        return [PendingAttachment(image: photo, name: "Photo 14.32.05"),
+                PendingAttachment(data: Data("notes".utf8), name: "garden-plan.pdf")]
+    }
 
     static func transcript(for chat: String) -> [Wire.Line] {
         [

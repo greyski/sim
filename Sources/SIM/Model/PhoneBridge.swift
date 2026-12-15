@@ -193,6 +193,7 @@ final class PhoneBridge {
                 Log.info("phone bridge: \(device) speaks version \(version ?? 0): \(problem)")
                 return
             }
+            phone.channel.send(Wire.Update.features([Wire.Feature.attachments]))
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
             if let limits = Usage.shared.limits { phone.channel.send(Wire.Update.usage(limits)) }
@@ -210,6 +211,11 @@ final class PhoneBridge {
             phone.open.remove(chat)
         case .send(let chat, let text):
             Task { await self.chat(chat)?.send(text) }
+        case .sendFiles(let chat, let text, let files):
+            guard let urls = Self.save(files) else { return Log.info("phone bridge: couldn't save attachments") }
+            let names = files.map { "- " + $0.safeName }.joined(separator: "\n")
+            let shown = (text.isEmpty ? "" : text + "\n\n") + "Attached:\n" + names
+            Task { await self.chat(chat)?.send(text, files: urls, shown: shown) }
         case .stop(let chat):
             Chat.live(chat)?.stop()
         case .setModel(let chat, let alias):
@@ -332,6 +338,31 @@ final class PhoneBridge {
     }
 
     /// `answered` is the chat's own mark, as the Mac's cards show it.
+    /// Where files sent from a phone are kept, one folder per message.
+    nonisolated static let inbox = Paths.appSupport.appendingPathComponent("Phone Inbox", isDirectory: true)
+
+    /// Saves a phone's files into a new folder in `inbox`, or nil if one couldn't be written
+    /// or they add up to more than `Wire.Attachment.maxTotal`.
+    nonisolated static func save(_ files: [Wire.Attachment], in root: URL = inbox) -> [URL]? {
+        guard files.reduce(0, { $0 + $1.data.count }) <= Wire.Attachment.maxTotal else { return nil }
+        let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var taken = Set<String>()
+            return try files.map { f in
+                var name = f.safeName, n = 2
+                let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
+                while taken.contains(name) { name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"; n += 1 }
+                taken.insert(name)
+                let url = dir.appendingPathComponent(name)
+                try f.data.write(to: url)
+                return url
+            }
+        } catch {
+            return nil
+        }
+    }
+
     static func wire(_ l: ChatLine, answered: Bool) -> Wire.Line {
         let kind: Wire.Line.Kind = switch l.kind {
         case .me: .me

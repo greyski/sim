@@ -40,6 +40,40 @@ extension Sandboxed {
             #expect(chat == "c" && text == "hi")
         }
 
+        @Test func filesRoundTrip() throws {
+            let a = Wire.Action.sendFiles(chat: "c", text: "look", files: [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
+            let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))
+            guard case .sendFiles(let chat, let text, let files) = back else { Issue.record("wrong case"); return }
+            #expect(chat == "c" && text == "look" && files == [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
+        }
+
+        @Test(arguments: [("photo.jpg", "photo.jpg"), ("../../etc/passwd", "passwd"), (".hidden", "hidden"),
+                          ("a:b.txt", "a-b.txt"), ("", "file"), ("/", "file")])
+        func attachmentNamesAreSafe(_ name: String, _ safe: String) {
+            #expect(Wire.Attachment(name: name, data: Data()).safeName == safe)
+        }
+
+        @Test func savesPhoneFilesUnderUniqueNames() throws {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let urls = try #require(PhoneBridge.save([Wire.Attachment(name: "IMG.jpg", data: Data([1])),
+                                                       Wire.Attachment(name: "IMG.jpg", data: Data([2]))], in: root))
+            #expect(urls.map(\.lastPathComponent) == ["IMG.jpg", "IMG 2.jpg"])
+            #expect(urls.allSatisfy { $0.path.hasPrefix(root.path) })
+            #expect(try Data(contentsOf: urls[1]) == Data([2]))
+        }
+
+        @Test func refusesFilesOverTheLimit() {
+            let big = Wire.Attachment(name: "big.bin", data: Data(count: Wire.Attachment.maxTotal + 1))
+            #expect(PhoneBridge.save([big], in: FileManager.default.temporaryDirectory) == nil)
+        }
+
+        /// A phone that predates `features` must skip it, not fail on the frames after it.
+        @Test func featuresAreAnUpdateOldPhonesCanSkip() throws {
+            let u = String(decoding: try JSONEncoder().encode(Wire.Update.features([Wire.Feature.attachments])), as: UTF8.self)
+            #expect(u == #"{"features":{"_0":["attachments"]}}"#)
+        }
+
         @Test func helloCarriesVersion() throws {
             let a = Wire.Action.hello(device: "phone", version: Wire.version)
             let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))

@@ -19,7 +19,7 @@ targets:
       properties:
         NSLocalNetworkUsageDescription: SIM connects to SIM on your Mac over your Wi-Fi.
         NSBonjourServices: [_sim._tcp]
-        NSCameraUsageDescription: SIM scans the pairing code shown on your Mac.
+        NSCameraUsageDescription: SIM uses the camera to scan the pairing code on your Mac and to take photos you send in a chat.
         ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

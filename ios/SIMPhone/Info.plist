@@ -36,7 +36,7 @@
 		<string>_sim._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>SIM scans the pairing code shown on your Mac.</string>
+	<string>SIM uses the camera to scan the pairing code on your Mac and to take photos you send in a chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SIM connects to SIM on your Mac over your Wi-Fi.</string>
 </dict>

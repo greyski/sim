@@ -105,6 +105,36 @@ public enum Wire {
         }
     }
 
+    /// A file sent from the phone with a message. `data` travels as base64.
+    public struct Attachment: Codable, Hashable, Sendable {
+        public var name: String
+        public var data: Data
+
+        public init(name: String, data: Data) {
+            self.name = name
+            self.data = data
+        }
+
+        /// The most one message's files may add up to. Base64 grows it by a third; two in a
+        /// row still fit the relay's per-connection burst.
+        public static let maxTotal = 10 << 20
+
+        /// `name` without folders or a leading dot, safe to save under, or "file".
+        public var safeName: String {
+            let base = (name as NSString).lastPathComponent
+                .replacingOccurrences(of: ":", with: "-")
+                .replacingOccurrences(of: "/", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
+            return base.isEmpty ? "file" : base
+        }
+    }
+
+    /// Things a Mac understands beyond `version`, sent after it. A phone offers
+    /// a feature only when its Mac listed it.
+    public enum Feature {
+        public static let attachments = "attachments"
+    }
+
     /// Mac to phone.
     public enum Update: Codable, Sendable {
         /// The Mac's `Wire.version`, sent first in answer to every hello.
@@ -120,6 +150,9 @@ public enum Wire {
         /// How much of the account's usage allowance is spent; phones that
         /// don't know this update skip it.
         case usage(UsageLimits)
+        /// What this Mac can do beyond `version`; see `Feature`. Phones that
+        /// don't know this update skip it.
+        case features([String])
     }
 
     /// Phone to Mac.
@@ -129,6 +162,8 @@ public enum Wire {
         case open(chat: String)
         case close(chat: String)
         case send(chat: String, text: String)
+        /// A message with files; only sent to a Mac that listed `Feature.attachments`.
+        case sendFiles(chat: String, text: String, files: [Attachment])
         case stop(chat: String)
         /// Nil goes back to the default model.
         case setModel(chat: String, alias: String?)

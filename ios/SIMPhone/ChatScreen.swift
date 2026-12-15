@@ -636,6 +636,10 @@ private struct Composer: View {
     @State private var sends = 0
     /// The last send couldn't go out or be held, so the draft stayed.
     @State private var unsent = false
+    /// Photos and files waiting to go with the next message.
+    @State private var attachments: [PendingAttachment] = []
+    /// Adding the last pick would have gone over `Wire.Attachment.maxTotal`.
+    @State private var tooBig = false
 
     init(chat: String, composing: Binding<Bool>) {
         self.chat = chat
@@ -653,9 +657,13 @@ private struct Composer: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.opacity)
             }
+            if !attachments.isEmpty {
+                AttachmentChips(items: attachments) { item in attachments.removeAll { $0 == item } }
+            }
             field(me)
         }
         .animation(.smooth(duration: 0.2), value: held)
+        .animation(.smooth(duration: 0.2), value: attachments)
         .animation(.smooth(duration: 0.2), value: unsent)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -668,10 +676,32 @@ private struct Composer: View {
         .sensoryFeedback(.impact(weight: .light), trigger: sends)
         .onChange(of: focused) { composing = focused }
         .onChange(of: draft) { unsent = false }
+        .onChange(of: attachments) { unsent = false }
+        #if DEBUG
+        // `-samplePicks YES` in demo mode starts with a photo and a file waiting (for screenshots).
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "demo"), UserDefaults.standard.bool(forKey: "samplePicks"), attachments.isEmpty {
+                add(Sample.picks)
+            }
+        }
+        #endif
+    }
+
+    /// Adds picks, leaving out any that would take the message over the size limit.
+    private func add(_ picks: [PendingAttachment]) {
+        tooBig = false
+        var total = attachments.reduce(0) { $0 + $1.file.data.count }
+        for p in picks {
+            guard total + p.file.data.count <= Wire.Attachment.maxTotal else { tooBig = true; continue }
+            total += p.file.data.count
+            attachments.append(p)
+        }
     }
 
     /// Why messages aren't going out right now, if they aren't.
     private func note(held: Int) -> String? {
+        if tooBig { return "That's too big. Photos and files can add up to \(Wire.Attachment.maxTotal >> 20) MB per message." }
+        if unsent, !attachments.isEmpty { return "Not connected. Photos and files send once your Mac is back." }
         if unsent { return "Not connected, and too many messages are waiting. Try again once your Mac is back." }
         if held == 1 { return "Not connected. Your message will send when your Mac is back." }
         if held > 1 { return "Not connected. \(held) messages will send when your Mac is back." }
@@ -680,9 +710,10 @@ private struct Composer: View {
 
     private func field(_ me: Tint) -> some View {
         let busy = link.status[chat]?.busy == true
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         let stop = busy && empty
         return HStack(alignment: .bottom, spacing: 10) {
+            if link.canAttach { AttachButton(tint: me, add: add) }
             TextField("Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($focused)
@@ -694,10 +725,12 @@ private struct Composer: View {
                 if stop {
                     link.stop(chat)
                 } else if !empty {
-                    unsent = !link.send(draft, to: chat)
+                    unsent = !link.send(draft, files: attachments.map(\.file), to: chat)
                     guard !unsent else { return }
                     sends += 1
                     draft = ""
+                    attachments = []
+                    tooBig = false
                 }
             } label: {
                 Group {

@@ -105,7 +105,7 @@ extension Sandboxed.Windows {
         func reportReply(_ look: Look) throws {
             func reply(_ text: String) -> [ChatLine] {
                 let obj: [String: Any] = ["message": ["content": [["type": "text", "text": text]]]]
-                return Transcript.assistantLines(obj)
+                return Lines.lines(Transcript.assistantItems(obj))
             }
             let report = """
             The update worked on the test copy.

@@ -37,8 +37,10 @@ final class AgentLink {
     enum Event {
         /// `model` is the full id the CLI runs, e.g. "claude-opus-5-5".
         case started(sessionId: String, model: String?)
-        case assistant([String: Any])
-        case finished(isError: Bool, text: String?)
+        /// Reply text and tool steps from the agent (not its helpers).
+        case items([AgentItem])
+        /// `authExpired` means the agent needs signing in again.
+        case finished(isError: Bool, text: String?, authExpired: Bool)
         case exited(status: Int32, stderr: String)
         /// `total` includes background shells, not just helper agents.
         case backgroundTasks(agents: [String], total: Int)
@@ -264,11 +266,12 @@ final class AgentLink {
                 }
             case "assistant":
                 if obj["parent_tool_use_id"] is String { continue } // subagent output
-                onEvent(.assistant(obj))
+                onEvent(.items(Transcript.assistantItems(obj)))
             case "user":
                 if let text = remoteText(obj) { onEvent(.remoteMessage(text)) }
             case "result":
-                onEvent(.finished(isError: obj["is_error"] as? Bool == true, text: obj["result"] as? String))
+                let isError = obj["is_error"] as? Bool == true, text = obj["result"] as? String
+                onEvent(.finished(isError: isError, text: text, authExpired: isError && Self.isAuthError(text)))
             case "control_response":
                 guard let r = obj["response"] as? [String: Any], let id = r["request_id"] as? String,
                       let cont = pending.removeValue(forKey: id) else { break }
@@ -278,6 +281,12 @@ final class AgentLink {
             default: break
             }
         }
+    }
+
+    /// Whether a failed turn's message says the sign-in lapsed.
+    static func isAuthError(_ text: String?) -> Bool {
+        let low = (text ?? "").lowercased()
+        return low.contains("login") || low.contains("log in") || low.contains("auth") || low.contains("401")
     }
 
     /// Text of a replayed human message that didn't come from SIM.

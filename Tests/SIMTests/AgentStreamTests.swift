@@ -103,7 +103,7 @@ extension Sandboxed {
         @Test func chatAnswersAndStops() async throws {
             var reply: String?, sessionId: String?
             let link = AgentLink {
-                if case .finished(_, let text) = $0 { reply = text }
+                if case .finished(_, let text, _) = $0 { reply = text }
                 if case .started(let sid, _) = $0 { sessionId = sid }
             }
             try link.start(cwd: FileManager.default.temporaryDirectory, resume: nil)

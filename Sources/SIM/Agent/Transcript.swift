@@ -161,27 +161,15 @@ struct ChatLine: Identifiable, Equatable {
     }
 }
 
-/// Turns the CLI's JSON entries (saved .jsonl or live stream-json) into
-/// `ChatLine`s, skipping helper-agent and meta entries.
+/// Reads the CLI's JSON entries (saved .jsonl or live stream-json) as `AgentItem`s,
+/// skipping helper-agent and meta entries.
 enum Transcript {
     static func load(_ url: URL) -> [ChatLine] {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         var lines: [ChatLine] = []
         for raw in data.split(separator: UInt8(ascii: "\n")) {
             guard let obj = try? JSONSerialization.jsonObject(with: Data(raw)) as? [String: Any] else { continue }
-            if obj["isSidechain"] as? Bool == true { continue }
-            switch obj["type"] as? String {
-            case "user":
-                if let t = userText(obj) {
-                    let shown = Handoff.shown(t)
-                    ChatLine.add(shown.map { [ChatLine(kind: .note, text: $0)] }
-                                 ?? (t.hasPrefix(Triage.marker) ? Triage.lines(t) : [ChatLine(kind: .me, text: t)]),
-                                 to: &lines)
-                }
-            case "assistant":
-                ChatLine.add(assistantLines(obj), to: &lines)
-            default: break
-            }
+            ChatLine.add(Lines.lines(items(obj)), to: &lines)
         }
         return lines
     }
@@ -189,6 +177,16 @@ enum Transcript {
     /// `load`, off the main thread.
     static func loadDetached(_ url: URL) async -> [ChatLine] {
         await Task.detached(priority: .userInitiated) { load(url) }.value
+    }
+
+    /// One saved entry's items: the person's words or the agent's reply and tool calls.
+    static func items(_ obj: [String: Any]) -> [AgentItem] {
+        if obj["isSidechain"] as? Bool == true { return [] }
+        switch obj["type"] as? String {
+        case "user": return userText(obj).map { [.user($0)] } ?? []
+        case "assistant": return assistantItems(obj)
+        default: return []
+        }
     }
 
     /// A message's text: its string content, or each of its text blocks.
@@ -210,88 +208,17 @@ enum Transcript {
         return text.isEmpty ? nil : text
     }
 
-    static func assistantLines(_ obj: [String: Any]) -> [ChatLine] {
+    /// An assistant message's reply text and tool calls, in order.
+    static func assistantItems(_ obj: [String: Any]) -> [AgentItem] {
         guard let msg = obj["message"] as? [String: Any],
               let blocks = msg["content"] as? [[String: Any]] else { return [] }
-        var out: [ChatLine] = []
-        for b in blocks {
+        return blocks.compactMap { b in
             switch b["type"] as? String {
-            case "text":
-                let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                for part in paragraphs(t) { out.append(ChatLine(kind: .agent, text: part)) }
-            case "tool_use":
-                out.append(ChatLine(kind: .step,
-                                    text: toolSummary(b["name"] as? String ?? "tool",
-                                                      b["input"] as? [String: Any] ?? [:])))
-            default: break
+            case "text": return .reply(b["text"] as? String ?? "")
+            case "tool_use": return .step(toolSummary(b["name"] as? String ?? "tool", b["input"] as? [String: Any] ?? [:]))
+            default: return nil
             }
         }
-        return out
-    }
-
-    /// Splits a reply into separate messages at blank lines, IM style. Code fences
-    /// stay whole, a lead-in ending in ":" stays with what follows, and list items
-    /// separated by blank lines stay one list. A formatted reply (see `isFormatted`)
-    /// stays one message, so it reads as a whole.
-    static func paragraphs(_ text: String) -> [String] {
-        if isFormatted(text) { return text.isEmpty ? [] : [text] }
-        var out: [[Substring]] = []
-        var cur: [Substring] = []
-        var fenced = false
-        var gap = false
-        func isItem(_ l: Substring) -> Bool {
-            let t = l.drop { $0 == " " }
-            if t.hasPrefix("- ") || t.hasPrefix("* ") || t.hasPrefix("+ ") { return true }
-            let digits = t.prefix { $0.isNumber }
-            return !digits.isEmpty && (t.dropFirst(digits.count).hasPrefix(". ") || t.dropFirst(digits.count).hasPrefix(") "))
-        }
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let blank = line.allSatisfy(\.isWhitespace)
-            if !fenced && blank {
-                if !cur.isEmpty { gap = true }
-                continue
-            }
-            if gap {
-                let last = cur.last { !$0.allSatisfy(\.isWhitespace) } ?? ""
-                let keep = last.hasSuffix(":") || (isItem(line) && (isItem(last) || last.first == " "))
-                if keep { cur.append("") } else { out.append(cur); cur = [] }
-                gap = false
-            }
-            if line.drop(while: { $0 == " " }).hasPrefix("```") { fenced.toggle() }
-            cur.append(line)
-        }
-        if !cur.isEmpty { out.append(cur) }
-        return out.map { $0.joined(separator: "\n") }
-    }
-
-    /// True when a reply uses Markdown structure: headings, lists, quotes, tables,
-    /// rules or code blocks. Question and new-chat blocks don't count.
-    static func isFormatted(_ text: String) -> Bool {
-        var fence: Substring?
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = raw.drop { $0 == " " }
-            if line.hasPrefix("```") {
-                if fence == nil {
-                    let info = line.dropFirst(3).prefix { !$0.isWhitespace }
-                    fence = info
-                    if info != "choices" && info != "split" { return true }
-                } else {
-                    fence = nil
-                }
-                continue
-            }
-            if fence != nil { continue }
-            let hashes = line.prefix { $0 == "#" }.count
-            if (1...6).contains(hashes) && line.dropFirst(hashes).first == " " { return true }
-            if line.hasPrefix("> ") || line == ">" { return true }
-            if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") { return true }
-            let digits = line.prefix { $0.isNumber }
-            if !digits.isEmpty, line.dropFirst(digits.count).hasPrefix(". ") || line.dropFirst(digits.count).hasPrefix(") ") { return true }
-            let bare = line.filter { !$0.isWhitespace }
-            if bare.count >= 3, let c = bare.first, "-*_".contains(c), bare.allSatisfy({ $0 == c }) { return true }
-            if line.hasPrefix("|"), bare.contains("---") { return true }
-        }
-        return false
     }
 
     /// A messenger-style status line for a tool call, shown with no speaker name.

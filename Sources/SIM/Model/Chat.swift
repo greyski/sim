@@ -652,9 +652,9 @@ final class Chat {
                 AppState.shared.register(sid, window: window)
                 AppState.shared.setBusy(sid, busy)
             }
-        case .assistant(let obj):
-            receive(Transcript.assistantLines(obj))
-        case .finished(let isError, let text):
+        case .items(let items):
+            receive(Lines.lines(items))
+        case .finished(let isError, let text, let authExpired):
             if interrupting > 0 {
                 interrupting -= 1
                 return
@@ -663,10 +663,7 @@ final class Chat {
             if isError {
                 let t = text ?? "Something went wrong."
                 post(ChatLine(kind: .error, text: t))
-                let low = t.lowercased()
-                if low.contains("login") || low.contains("log in") || low.contains("auth") || low.contains("401") {
-                    Auth.shared.reportAuthError()
-                }
+                if authExpired { Auth.shared.reportAuthError() }
             }
             nameNewChat(reply: text)
         case .backgroundTasks(let agents, let total):

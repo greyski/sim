@@ -44,11 +44,11 @@ extension Sandboxed {
             var lines = [ChatLine(kind: .me, text: "Go")]
             for raw in [assistant(tool), assistant(tool)] {
                 let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
-                ChatLine.add(Transcript.assistantLines(obj), to: &lines)
+                ChatLine.add(Lines.lines(Transcript.assistantItems(obj)), to: &lines)
             }
             #expect(lines.map(\.kind) == [.me, .step, .step])
             let reply = try #require(try JSONSerialization.jsonObject(with: Data(assistant(text).utf8)) as? [String: Any])
-            ChatLine.add(Transcript.assistantLines(reply), to: &lines)
+            ChatLine.add(Lines.lines(Transcript.assistantItems(reply)), to: &lines)
             #expect(lines.map(\.kind) == [.me, .agent])
         }
 
@@ -87,32 +87,47 @@ extension Sandboxed {
     @Suite struct ParagraphTests {
         @Test func formattedRepliesStayWhole() {
             let report = "## Summary\n\nFixed it.\n\n### Next\n\nShip it."
-            #expect(Transcript.paragraphs(report) == [report])
+            #expect(Lines.paragraphs(report) == [report])
             for text in ["Intro.\n\n> quoted", "Intro.\n\n| a | b |\n|---|---|\n| 1 | 2 |",
                          "Intro.\n\n---\n\nAfter.", "Intro.\n\n```swift\nx\n```", "Steps.\n\n1. one\n2. two"] {
-                #expect(Transcript.paragraphs(text) == [text])
+                #expect(Lines.paragraphs(text) == [text])
             }
         }
 
         @Test func questionBlocksAloneDontKeepARepliesWhole() {
-            #expect(Transcript.paragraphs("Hi.\n\nPick one.\n\n```choices\nWhich?\n- A\n- B\n```").count == 3)
-            #expect(!Transcript.isFormatted("A #hashtag and 3.5 apples.\n\n#nospace"))
+            #expect(Lines.paragraphs("Hi.\n\nPick one.\n\n```choices\nWhich?\n- A\n- B\n```").count == 3)
+            #expect(!Lines.isFormatted("A #hashtag and 3.5 apples.\n\n#nospace"))
         }
 
         @Test func blankLinesSplitMessages() {
-            #expect(Transcript.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
+            #expect(Lines.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
         }
 
         @Test func leadInsStayWithWhatFollows() {
-            #expect(Transcript.paragraphs("Here's why:\n\nIt broke.\n\nDone.") == ["Here's why:\n\nIt broke.", "Done."])
+            #expect(Lines.paragraphs("Here's why:\n\nIt broke.\n\nDone.") == ["Here's why:\n\nIt broke.", "Done."])
         }
 
         @Test func choicesBlockBecomesItsOwnCard() throws {
             let raw = #"{"type":"assistant","message":{"content":[{"type":"text","text":"Pick one.\n\n```choices\nWhich?\n- A\n- B\n```"}]}}"#
             let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
-            let lines = Transcript.assistantLines(obj)
+            let lines = Lines.lines(Transcript.assistantItems(obj))
             #expect(lines.count == 2)
             #expect(lines[0].choices == nil && lines[1].rendered == nil && lines[1].choices?.options == ["A", "B"])
+        }
+
+        /// Any agent's items become the same lines: replies split IM style, tool steps as
+        /// status lines, and SIM's own messages as their short line.
+        @Test func agentItemsBecomeLines() {
+            let lines = Lines.lines([.user("Fix the test"), .step("Read Upload.swift"), .reply("Found it.\n\nFixed."),
+                                     .user(Handoff.message(TopicSplit.marker, shown: "Moved here", body: "Brief"))])
+            #expect(lines.map(\.kind) == [.me, .step, .agent, .agent, .note])
+            #expect(lines.map(\.text) == ["Fix the test", "Read Upload.swift", "Found it.", "Fixed.", "Moved here"])
+        }
+
+        @Test func claudeToolCallsBecomeSteps() throws {
+            let raw = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/a/Upload.swift"}},{"type":"text","text":"Done."}]}}"#
+            let obj = try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            #expect(Transcript.items(obj) == [.step("Read Upload.swift"), .reply("Done.")])
         }
     }
 

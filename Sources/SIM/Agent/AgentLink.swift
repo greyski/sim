@@ -6,7 +6,7 @@ import SIMCore
 /// It lives across messages; stopping it is safe because the next `start`
 /// resumes the saved session.
 @MainActor
-final class AgentLink {
+final class AgentLink: AgentSession {
     /// Lets the live-session check tell SIM's chats from terminal sessions.
     static var ownPids: Set<Int32> = []
 
@@ -34,27 +34,6 @@ final class AgentLink {
         return Data(buf[..<len]).range(of: marker) != nil
     }
 
-    enum Event {
-        /// `model` is the full id the CLI runs, e.g. "claude-opus-5-5".
-        case started(sessionId: String, model: String?)
-        /// Reply text and tool steps from the agent (not its helpers).
-        case items([AgentItem])
-        /// `authExpired` means the agent needs signing in again.
-        case finished(isError: Bool, text: String?, authExpired: Bool)
-        case exited(status: Int32, stderr: String)
-        /// `total` includes background shells, not just helper agents.
-        case backgroundTasks(agents: [String], total: Int)
-        /// The agent follows up with a new turn.
-        case taskFinished
-        /// Any sign of life from the agent, down to a single streamed token.
-        case output
-        /// A message typed elsewhere (e.g. over Remote Control) that the agent
-        /// is now answering.
-        case remoteMessage(String)
-        /// How much of the account's usage allowance is spent.
-        case limits(UsageLimits)
-    }
-
     private var process: Process?
     private var stdin: FileHandle?
     /// Bumped on every start and stop so output from an old process is ignored.
@@ -67,7 +46,7 @@ final class AgentLink {
     /// background work it started does, hence the parent links.
     private var agentNames: [String: String] = [:]
     private var parentTask: [String: String] = [:]
-    private let onEvent: (Event) -> Void
+    private let onEvent: (AgentEvent) -> Void
     /// The CLI replays every user message; these ids mark SIM's own echoes.
     private var sentIds: Set<String> = []
     private var pending: [String: CheckedContinuation<ControlReply, Never>] = [:]
@@ -77,13 +56,14 @@ final class AgentLink {
         case failed(String)
     }
 
-    init(onEvent: @escaping (Event) -> Void) { self.onEvent = onEvent }
+    init(onEvent: @escaping (AgentEvent) -> Void) { self.onEvent = onEvent }
 
     var isRunning: Bool { process?.isRunning == true }
 
     /// `name` becomes the session name other sessions see and message it by.
     /// A nil `model` leaves the CLI's default.
-    func start(cwd: URL, resume sessionId: String?, name: String? = nil, model: String? = nil) throws {
+    func start(_ start: SessionStart) throws {
+        let sessionId = start.resume, name = start.name, model = start.model
         stop()
         buffer = Data()
         stderrTail = ""
@@ -100,7 +80,7 @@ final class AgentLink {
         if let name { args += ["--name", name] }
         args += Models.args(model)
         let p = AgentCLI.process(AgentCLI.quote(args))
-        p.currentDirectoryURL = cwd
+        p.currentDirectoryURL = start.cwd
 
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe
@@ -146,10 +126,17 @@ final class AgentLink {
         }
     }
 
-    /// `content` is a string or an array of content blocks. Returns the
-    /// message id its echo will carry.
+    /// Text alone, or a text block followed by one image block per picture.
+    static func content(_ input: AgentInput) -> Any {
+        guard !input.images.isEmpty else { return input.text }
+        return [["type": "text", "text": input.text]] + input.images.map { i -> [String: Any] in
+            ["type": "image", "source": ["type": "base64", "media_type": i.mime, "data": i.data.base64EncodedString()]]
+        }
+    }
+
     @discardableResult
-    func send(_ content: Any) -> String {
+    func send(_ input: AgentInput) -> String {
+        let content = Self.content(input)
         let id = UUID().uuidString.lowercased()
         sentIds.insert(id)
         let msg: [String: Any] = ["type": "user", "uuid": id, "message": ["role": "user", "content": content]]
@@ -160,22 +147,52 @@ final class AgentLink {
 
     /// Returns the CLI's error message on failure.
     func enableRemoteControl() async -> String? {
-        if case .failed(let why) = await control(["subtype": "remote_control", "enabled": true]) { return why }
-        return nil
+        await failure(["subtype": "remote_control", "enabled": true])
     }
 
-    /// Ends the current turn but keeps the process running.
     func interrupt() { request(["subtype": "interrupt"]) }
+
+    func setModel(_ alias: String?) async -> ModelSwitch {
+        switch await control(["subtype": "set_model", "model": alias ?? "default"]) {
+        case .ok(let data):
+            let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            return .switched(running: reply?["model"] as? String)
+        case .failed(let why):
+            Log.info("set_model failed (\(why))")
+            return .needsRestart
+        }
+    }
+
+    func connections() async -> Result<[MCPServer], ConnectionError> {
+        switch await control(["subtype": "mcp_status"]) {
+        case .ok(let json): .success(MCPServer.list(from: json) ?? [])
+        case .failed(let why): .failure(ConnectionError(message: why))
+        }
+    }
+
+    func setConnection(_ name: String, enabled: Bool) async -> String? {
+        await failure(["subtype": "mcp_toggle", "serverName": name, "enabled": enabled])
+    }
+
+    func reconnect(_ name: String) async -> String? {
+        await failure(["subtype": "mcp_reconnect", "serverName": name])
+    }
+
+    /// The control request's error, or nil once it succeeds.
+    private func failure(_ request: [String: Any]) async -> String? {
+        if case .failed(let why) = await control(request) { return why }
+        return nil
+    }
 
     func rename(_ name: String) {
         request(["subtype": "rename_session", "title": name, "source": "host"])
     }
 
     /// Fire-and-forget; see `control` to await the reply.
-    func request(_ request: [String: Any]) { write(control: request) }
+    private func request(_ request: [String: Any]) { write(control: request) }
 
     /// Fails if the process isn't running or exits before replying.
-    func control(_ request: [String: Any]) async -> ControlReply {
+    private func control(_ request: [String: Any]) async -> ControlReply {
         guard stdin != nil else { return .failed("The agent isn't running.") }
         let id = UUID().uuidString
         return await withCheckedContinuation { cont in

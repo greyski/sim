@@ -18,7 +18,7 @@ final class ConnectionStore {
     /// Applied to each chat as it starts; chats start with every server on.
     private(set) var disabled: Set<String>
 
-    @ObservationIgnored private var probe: AgentLink?
+    @ObservationIgnored private var probe: (any AgentSession)?
     @ObservationIgnored var windowOpen = false
 
     private static let key = "disabledConnections"
@@ -49,7 +49,7 @@ final class ConnectionStore {
             guard windowOpen else { return }
             let link = AgentLink { _ in }
             do {
-                try link.start(cwd: FileManager.default.homeDirectoryForCurrentUser, resume: nil)
+                try link.start(SessionStart(cwd: FileManager.default.homeDirectoryForCurrentUser))
             } catch {
                 problem = "Couldn't start the agent: \(error.localizedDescription)"
                 return
@@ -60,16 +60,17 @@ final class ConnectionStore {
         for attempt in 0..<10 {
             if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
             guard let probe else { return }
-            switch await probe.control(["subtype": "mcp_status"]) {
-            case .ok(let json):
-                servers = (MCPServer.list(from: json) ?? [])
+            switch await probe.connections() {
+            case .success(let list):
+                servers = list
                     .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
                 problem = nil
                 if !servers.contains(where: { $0.status == "pending" }) {
                     report()
                     return
                 }
-            case .failed(let message):
+            case .failure(let e):
+                let message = e.message
                 problem = message
                 Events.record("connections.failed", ["reason": message])
                 return
@@ -93,43 +94,35 @@ final class ConnectionStore {
     // MARK: Actions
 
     /// Turns off the disabled servers in an agent that just started.
-    func applyDisabled(to link: AgentLink) {
-        for name in disabled { link.request(Self.toggleRequest(name, on: false)) }
+    func applyDisabled(to session: any AgentSession) {
+        for name in disabled { Task { _ = await session.setConnection(name, enabled: false) } }
     }
 
     func setEnabled(_ name: String, _ on: Bool) {
         if on { disabled.remove(name) } else { disabled.insert(name) }
         saveDisabled()
-        run(name) { await self.broadcast(Self.toggleRequest(name, on: on)) }
+        run(name) { await self.broadcast { await $0.setConnection(name, enabled: on) } }
     }
 
     func reconnect(_ name: String) {
-        run(name) { await self.broadcast(Self.reconnectRequest(name)) }
+        run(name) { await self.broadcast { await $0.reconnect(name) } }
     }
 
     /// Finishes in the browser.
     func signIn(_ name: String) {
         run(name) {
             let out = await Self.cli(["mcp", "login", name])
-            _ = await self.broadcast(Self.reconnectRequest(name))
+            _ = await self.broadcast { await $0.reconnect(name) }
             return out.status == 0 ? nil : Self.firstLine(out.output) ?? "Sign-in didn't finish."
         }
     }
 
-    private static func toggleRequest(_ name: String, on: Bool) -> [String: Any] {
-        ["subtype": "mcp_toggle", "serverName": name, "enabled": on]
-    }
-
-    private static func reconnectRequest(_ name: String) -> [String: Any] {
-        ["subtype": "mcp_reconnect", "serverName": name]
-    }
-
-    /// Sends to every running chat and the status process. Returns the status
-    /// process's error, if any.
-    private func broadcast(_ request: [String: Any]) async -> String? {
-        for chat in Chat.running { chat.request(request) }
-        if case .failed(let m) = await probe?.control(request) ?? .ok(Data()) { return m }
-        return nil
+    /// Runs `change` on every running chat and the status session. Returns the status
+    /// session's error, if any.
+    private func broadcast(_ change: @escaping @MainActor (any AgentSession) async -> String?) async -> String? {
+        for chat in Chat.running { Task { _ = await change(chat.link) } }
+        guard let probe else { return nil }
+        return await change(probe)
     }
 
     private func saveDisabled() {

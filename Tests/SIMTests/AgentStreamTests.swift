@@ -48,7 +48,7 @@ extension Sandboxed {
         @Test func dropsOwnEchoesAndPassesPhoneMessages() {
             var seen: [String] = []
             let link = AgentLink { if case .remoteMessage(let t) = $0 { seen.append(t) } }
-            let mine = link.send("Hello from SIM")
+            let mine = link.send(AgentInput("Hello from SIM"))
             link.consume(Data(([
                 #"{"type":"user","message":{"role":"user","content":"Hello from SIM"},"parent_tool_use_id":null,"uuid":"\#(mine)","isReplay":true}"#,
                 #"{"type":"user","message":{"role":"user","content":[{"text":"Hello","type":"text"}]},"parent_tool_use_id":null,"uuid":"fceccfb2-9cfe-8b34-921d-8f9fe35fbaa9","isReplay":true,"origin":{"kind":"human"}}"#,
@@ -59,9 +59,27 @@ extension Sandboxed {
             #expect(seen == ["Hello"])
         }
 
+        /// Pictures go inline after the text; other files and oversized pictures don't.
+        @Test func picturesGoInlineAfterTheText() throws {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let photo = dir.appendingPathComponent("a.JPG"), notes = dir.appendingPathComponent("b.txt")
+            let huge = dir.appendingPathComponent("c.png")
+            try Data([1, 2]).write(to: photo)
+            try Data("x".utf8).write(to: notes)
+            try Data(count: AgentInput.maxImage + 1).write(to: huge)
+            let input = AgentInput("look", files: [photo, notes, huge])
+            #expect(input.images.map(\.mime) == ["image/jpeg"])
+            let blocks = try #require(AgentLink.content(input) as? [[String: Any]])
+            #expect(blocks.map { $0["type"] as? String } == ["text", "image"])
+            #expect((blocks[1]["source"] as? [String: Any])?["data"] as? String == Data([1, 2]).base64EncodedString())
+            #expect(AgentLink.content(AgentInput("plain")) as? String == "plain")
+        }
+
         @Test func controlFailsWhenNotRunning() async {
             let link = AgentLink { _ in }
-            guard case .failed = await link.control(["subtype": "mcp_status"]) else {
+            guard case .failure = await link.connections() else {
                 Issue.record("expected a failure"); return
             }
         }
@@ -106,8 +124,8 @@ extension Sandboxed {
                 if case .finished(_, let text, _) = $0 { reply = text }
                 if case .started(let sid, _) = $0 { sessionId = sid }
             }
-            try link.start(cwd: FileManager.default.temporaryDirectory, resume: nil)
-            link.send("Reply with just the word: pong")
+            try link.start(SessionStart(cwd: FileManager.default.temporaryDirectory))
+            link.send(AgentInput("Reply with just the word: pong"))
             for _ in 0..<120 where reply == nil { try await Task.sleep(for: .milliseconds(500)) }
             #expect(reply?.lowercased().contains("pong") == true)
             link.stop()

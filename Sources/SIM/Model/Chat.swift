@@ -43,7 +43,7 @@ final class Chat {
     @ObservationIgnored private(set) var delivered: [String] = []
 
     @ObservationIgnored weak var window: NSWindow?
-    @ObservationIgnored private var link: AgentLink!
+    @ObservationIgnored private(set) var link: (any AgentSession)!
     /// Kept until the chat is titled.
     @ObservationIgnored private var firstPrompt: String?
     /// The emoji that came with the screen name, kept until the chat is titled.
@@ -151,9 +151,6 @@ final class Chat {
     /// True once saved history has loaded, so new lines land after it.
     var ready: Bool { historyPath == nil && !loading }
 
-    /// Dropped if the agent isn't running.
-    func request(_ request: [String: Any]) { if link.isRunning { link.request(request) } }
-
     /// Nil goes back to the default.
     func setModel(_ alias: String?) {
         modelOverride = alias
@@ -174,12 +171,10 @@ final class Chat {
         runningModel = nil   // until the agent says what it moved to
         guard link.isRunning else { return }   // the next start passes it
         Task {
-            switch await link.control(["subtype": "set_model", "model": m ?? "default"]) {
-            case .ok(let data):
-                let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                if m == model { runningModel = reply?["model"] as? String }
-            case .failed(let why):
-                Log.info("set_model failed (\(why)); restarting on the next send")
+            switch await link.setModel(m) {
+            case .switched(let running):
+                if m == model { runningModel = running }
+            case .needsRestart:
                 restartForModel = true
             }
         }
@@ -298,7 +293,7 @@ final class Chat {
             if screenName == Chat.defaultScreenName { nameFromFirstMessage(plain) }
         }
         if busy && link.isRunning && display != nil {
-            link.send(Chat.content(text, files: files))
+            link.send(AgentInput(text, files: files))
             return
         }
         if busy && link.isRunning {
@@ -326,7 +321,7 @@ final class Chat {
         }
         let notes = sideNotes.joined(separator: "\n\n")
         sideNotes = []
-        link.send(Chat.content(notes.isEmpty ? text : notes + "\n\n" + text, files: files))
+        link.send(AgentInput(notes.isEmpty ? text : notes + "\n\n" + text, files: files))
         Log.info("sent \(text.count) chars to \(sessionId ?? "new")")
         setBusy(true)
     }
@@ -344,11 +339,11 @@ final class Chat {
         case .interrupt where backgroundTasks == 0:
             interrupting += 1
             link.interrupt()
-            link.send(Chat.content(text, files: files))
+            link.send(AgentInput(text, files: files))
         case .side:
             Task { await self.answerOnSide(plain, original: text) }
         default:
-            link.send(Chat.content(text, files: files))
+            link.send(AgentInput(text, files: files))
         }
     }
 
@@ -362,12 +357,12 @@ final class Chat {
         guard !closed else { return }
         guard let answer else {
             Log.info("side answer failed; handing the message over")
-            if busy && link.isRunning { link.send(Chat.content(original, files: [])) } else { deliver(original, files: []) }
+            if busy && link.isRunning { link.send(AgentInput(original)) } else { deliver(original, files: []) }
             return
         }
         receive([ChatLine(kind: .agent, text: answer)])
         let note = Triage.note(asked: plain, answered: answer)
-        if busy && link.isRunning { link.send(note) } else { sideNotes.append(note) }
+        if busy && link.isRunning { link.send(AgentInput(note)) } else { sideNotes.append(note) }
     }
 
     /// What the agent is doing, for triage: the request it's on and its latest
@@ -435,8 +430,8 @@ final class Chat {
     private func startIfNeeded() -> String? {
         guard !link.isRunning else { return nil }
         do {
-            try link.start(cwd: cwd, resume: sessionId,
-                           name: screenName == Chat.defaultScreenName ? nil : screenName, model: model)
+            try link.start(SessionStart(cwd: cwd, resume: sessionId,
+                                        name: screenName == Chat.defaultScreenName ? nil : screenName, model: model))
             restartForModel = false
             ConnectionStore.shared.applyDisabled(to: link)
             enableRemoteControl()
@@ -445,21 +440,6 @@ final class Chat {
             Events.record("chat.start_failed", ["reason": "\(error)", "resumed": String(sessionId != nil)])
             return "Couldn't start the agent: \(error.localizedDescription)"
         }
-    }
-
-    /// Plain text, plus inline image blocks (5 MB max each) for attached pictures.
-    static func content(_ text: String, files: [URL]) -> Any {
-        let kinds = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-                     "gif": "image/gif", "webp": "image/webp"]
-        var blocks: [[String: Any]] = [["type": "text", "text": text]]
-        for f in files {
-            guard let mime = kinds[f.pathExtension.lowercased()],
-                  let size = try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 5_000_000,
-                  let d = try? Data(contentsOf: f) else { continue }
-            blocks.append(["type": "image",
-                           "source": ["type": "base64", "media_type": mime, "data": d.base64EncodedString()]])
-        }
-        return blocks.count == 1 ? text : blocks
     }
 
     func stop() {
@@ -634,7 +614,7 @@ final class Chat {
         if let sessionId { AppState.shared.setPace(sessionId, p) }
     }
 
-    private func handle(_ e: AgentLink.Event) {
+    private func handle(_ e: AgentEvent) {
         switch e {
         case .output:
             lastOutput = Date()

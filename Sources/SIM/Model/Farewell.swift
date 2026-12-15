@@ -10,7 +10,7 @@ enum Farewell {
         case .empty: return "There's nothing in \"\(b.title)\" to summarize."
         case .failed: return "Couldn't summarize \"\(b.title)\", so it wasn't deleted."
         case .done(let reply):
-            return write(reply, title: b.title, dir: b.path.deletingLastPathComponent().appendingPathComponent("memory"))
+            return write(reply, title: b.title, dir: Backends.get(b.backend).memoryFolder(b))
         }
     }
 
@@ -20,8 +20,8 @@ enum Farewell {
     static func summarize(_ b: Buddy, system: String, preamble: String = "") async -> Summary {
         let text = transcriptText(await Chat.read(b))
         guard !text.isEmpty else { return .empty }
-        guard let reply = await OneShot.ask(system: system, model: "sonnet",
-                                          input: "\(preamble)Chat title: \(b.title)\n\nTranscript:\n\(text)")
+        guard let reply = await Backends.get(b.backend).ask(system: system,
+                                          input: "\(preamble)Chat title: \(b.title)\n\nTranscript:\n\(text)", model: .strong)
         else { return .failed }
         return .done(reply)
     }

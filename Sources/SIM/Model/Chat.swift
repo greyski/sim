@@ -17,7 +17,7 @@ struct IMRef: Hashable {
     }
 }
 
-/// One IM window's conversation, backed by a single `AgentLink` process.
+/// One IM window's conversation with one agent session. The agent is fixed for the chat's life.
 ///
 /// `init` stays cheap because SwiftUI may build it more than once; history
 /// is parsed later in `load()`.
@@ -43,6 +43,8 @@ final class Chat {
     @ObservationIgnored private(set) var delivered: [String] = []
 
     @ObservationIgnored weak var window: NSWindow?
+    /// The agent this chat runs on; it never changes.
+    let agent: any AgentBackend
     @ObservationIgnored private(set) var link: (any AgentSession)!
     /// Kept until the chat is titled.
     @ObservationIgnored private var firstPrompt: String?
@@ -121,11 +123,12 @@ final class Chat {
         title = b?.title ?? "Buddy #\(ref.number ?? 1)"
         cwd = Chat.workingFolder(b?.cwd)
         history = b
+        agent = Backends.get(b?.backend ?? Backends.preferred.id)
         firstTint = Tints.tint(for: ref.sessionId)
         screenName = ScreenNames.name(for: ref.sessionId) ?? Chat.defaultScreenName
         modelOverride = Models.override(for: ref.sessionId)
         shownModel = model
-        link = AgentLink { [weak self] in self?.handle($0) }
+        link = agent.session { [weak self] in self?.handle($0) }
         Chat.all.add(self)
     }
 
@@ -212,7 +215,7 @@ final class Chat {
         lines = loaded
         if let sid = sessionId, screenName == Chat.defaultScreenName, let t = AppState.shared.buddy(sid)?.title {
             Task {
-                guard let n = await ScreenNames.make(for: sid, topic: t) else { return }
+                guard let n = await ScreenNames.make(for: sid, topic: t, on: agent) else { return }
                 self.adopt(n)
                 self.pickIcon(for: sid, title: t)
             }
@@ -221,7 +224,7 @@ final class Chat {
 
     /// A saved chat's lines, read off the main thread.
     static func read(_ b: Buddy) async -> [ChatLine] {
-        let store = AgentStores.history(b.backend)
+        let store = Backends.get(b.backend).history
         return await Task.detached(priority: .userInitiated) { store.load(b) }.value
     }
 
@@ -230,7 +233,7 @@ final class Chat {
         guard lastModel == nil else { return }
         let saved = history ?? sessionId.flatMap { AppState.shared.buddy($0) }
         let recent = AppState.shared.buddies.max { $0.modified < $1.modified }
-        let store = AgentStores.history(saved?.backend ?? .claude)
+        let store = agent.history
         lastModel = await Task.detached(priority: .utility) {
             saved.flatMap(store.lastModel) ?? store.defaultModel(recent: recent)
         }.value
@@ -338,7 +341,7 @@ final class Chat {
         let plain = MessageHTML.plain(text)
         let route = await Triage.route(plain, context: context,
                                        canInterrupt: backgroundTasks == 0,
-                                       canSide: sessionId != nil && files.isEmpty) ?? .fold
+                                       canSide: sessionId != nil && files.isEmpty, on: agent) ?? .fold
         guard !closed else { return }
         guard busy, link.isRunning else { return deliver(text, files: files) }   // the turn ended meanwhile
         Log.info("mid-reply message: \(route.rawValue)")
@@ -359,7 +362,7 @@ final class Chat {
     private func answerOnSide(_ plain: String, original: String) async {
         guard let sid = sessionId else { return }
         sideAnswers += 1
-        let answer = await Triage.side(plain, sessionId: sid, cwd: cwd)
+        let answer = await Triage.side(plain, sessionId: sid, cwd: cwd, on: agent)
         sideAnswers -= 1
         guard !closed else { return }
         guard let answer else {
@@ -485,7 +488,7 @@ final class Chat {
             if self.naming { self.naming = false; Log.info("screen name: timed out") }
         }
         Task {
-            if let n = await ScreenNames.ask(topic: prompt), self.screenName == Chat.defaultScreenName {
+            if let n = await ScreenNames.ask(topic: prompt, on: self.agent), self.screenName == Chat.defaultScreenName {
                 self.adopt(n)
                 if let sid = self.sessionId { ScreenNames.keep(n.name, for: sid) }
             }
@@ -510,13 +513,13 @@ final class Chat {
         guard let prompt = firstPrompt, let sid = sessionId, !AppState.shared.hasTitle(sid) else { return }
         firstPrompt = nil
         Task {
-            if let t = await Titles.generate(prompt: prompt, reply: reply ?? "") {
+            if let t = await Titles.generate(prompt: prompt, reply: reply ?? "", on: self.agent) {
                 AppState.shared.setTitle(sid, to: t)
                 self.title = t
             }
             if self.screenName == Chat.defaultScreenName {
                 let topic = "\(self.title)\n\(prompt.prefix(400))"
-                if let n = await ScreenNames.make(for: sid, topic: topic) { self.adopt(n) }
+                if let n = await ScreenNames.make(for: sid, topic: topic, on: self.agent) { self.adopt(n) }
             } else {
                 ScreenNames.keep(self.screenName, for: sid)
             }

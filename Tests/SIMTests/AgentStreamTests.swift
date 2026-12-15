@@ -3,11 +3,11 @@ import Testing
 @testable import SIM
 
 extension Sandboxed {
-    /// Replays stream-json events through `AgentLink`, and sends it control requests.
-    @Suite @MainActor struct AgentLinkTests {
+    /// Replays stream-json events through `ClaudeLink`, and sends it control requests.
+    @Suite @MainActor struct ClaudeLinkTests {
         private func helpers(_ lines: [String]) -> [[String]] {
             var seen: [[String]] = []
-            let link = AgentLink { if case .backgroundTasks(let agents, _) = $0 { seen.append(agents) } }
+            let link = ClaudeLink { if case .backgroundTasks(let agents, _) = $0 { seen.append(agents) } }
             link.consume(Data((lines.joined(separator: "\n") + "\n").utf8))
             return seen
         }
@@ -47,7 +47,7 @@ extension Sandboxed {
         /// Replayed user messages: our own are dropped, one typed on the phone becomes `remoteMessage`.
         @Test func dropsOwnEchoesAndPassesPhoneMessages() {
             var seen: [String] = []
-            let link = AgentLink { if case .remoteMessage(let t) = $0 { seen.append(t) } }
+            let link = ClaudeLink { if case .remoteMessage(let t) = $0 { seen.append(t) } }
             let mine = link.send(AgentInput("Hello from SIM"))
             link.consume(Data(([
                 #"{"type":"user","message":{"role":"user","content":"Hello from SIM"},"parent_tool_use_id":null,"uuid":"\#(mine)","isReplay":true}"#,
@@ -71,14 +71,14 @@ extension Sandboxed {
             try Data(count: AgentInput.maxImage + 1).write(to: huge)
             let input = AgentInput("look", files: [photo, notes, huge])
             #expect(input.images.map(\.mime) == ["image/jpeg"])
-            let blocks = try #require(AgentLink.content(input) as? [[String: Any]])
+            let blocks = try #require(ClaudeLink.content(input) as? [[String: Any]])
             #expect(blocks.map { $0["type"] as? String } == ["text", "image"])
             #expect((blocks[1]["source"] as? [String: Any])?["data"] as? String == Data([1, 2]).base64EncodedString())
-            #expect(AgentLink.content(AgentInput("plain")) as? String == "plain")
+            #expect(ClaudeLink.content(AgentInput("plain")) as? String == "plain")
         }
 
         @Test func controlFailsWhenNotRunning() async {
-            let link = AgentLink { _ in }
+            let link = ClaudeLink { _ in }
             guard case .failure = await link.connections() else {
                 Issue.record("expected a failure"); return
             }
@@ -101,7 +101,7 @@ extension Sandboxed {
     @Suite(.enabled(if: ProcessInfo.processInfo.environment["SIM_LIVE"] == "1")) @MainActor
     struct LiveCLITests {
         @Test func oneOffCallReturns() async {
-            let r = await AgentCLI.run("--version", timeout: 30)
+            let r = await AgentCLI.run(ClaudeBackend.command, "--version", timeout: 30)
             #expect(r.status == 0)
             #expect(!r.output.isEmpty)
         }
@@ -120,7 +120,7 @@ extension Sandboxed {
 
         @Test func chatAnswersAndStops() async throws {
             var reply: String?, sessionId: String?
-            let link = AgentLink {
+            let link = ClaudeLink {
                 if case .finished(_, let text, _) = $0 { reply = text }
                 if case .started(let sid, _) = $0 { sessionId = sid }
             }

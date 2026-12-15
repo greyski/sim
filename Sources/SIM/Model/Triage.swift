@@ -11,33 +11,21 @@ enum Triage {
     nonisolated static let end = "[/SIM side]"
 
     /// Nil when the quick model can't decide in time.
-    static func route(_ message: String, context: String, canInterrupt: Bool, canSide: Bool) async -> Route? {
+    static func route(_ message: String, context: String, canInterrupt: Bool, canSide: Bool, on agent: any AgentBackend) async -> Route? {
         var options = ["FOLD"]
         if canInterrupt { options.insert("INTERRUPT", at: 0) }
         if canSide { options.append("SIDE") }
         let input = "\(context)\n\nAllowed answers: \(options.joined(separator: ", "))\n\nNew message:\n\(message)"
-        guard let out = await OneShot.ask(system: system, input: input, timeout: 20)?.uppercased() else { return nil }
+        guard let out = await agent.ask(system: system, input: input, timeout: 20)?.uppercased() else { return nil }
         if canInterrupt, out.contains("INTERRUPT") { return .interrupt }
         if canSide, out.contains("SIDE") { return .side }
         if out.contains("FOLD") || out.contains("INTERRUPT") { return .fold }
         return nil
     }
 
-    /// Everything a side helper may use: tools that only look. It shares the folder
-    /// with the working agent, so nothing here can write a file or run a command.
-    nonisolated static let sideTools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
-
-    /// Arguments for a side helper: a fork that isn't saved, limited to `sideTools`
-    /// and cut off from connected tool servers.
-    nonisolated static func sideArguments(sessionId: String) -> [String] {
-        ["-p", "--resume", sessionId, "--fork-session", "--no-session-persistence",
-         "--dangerously-skip-permissions", "--strict-mcp-config", "--no-chrome", "--tools", sideTools.joined(separator: ",")]
-    }
-
-    /// Answers `message` from a fork of the session; nothing is saved. Nil on failure.
-    static func side(_ message: String, sessionId: String, cwd: URL) async -> String? {
-        await OneShot.run(AgentCLI.quote(sideArguments(sessionId: sessionId)) + " --append-system-prompt \"$SIM_SYSTEM\"",
-                          system: Choices.systemPrompt + "\n\n" + sidePrompt, input: message, cwd: cwd, timeout: 600)
+    /// Answers `message` from a look-only copy of the session; nothing is saved. Nil on failure.
+    static func side(_ message: String, sessionId: String, cwd: URL, on agent: any AgentBackend) async -> String? {
+        await agent.side(message, system: Choices.systemPrompt + "\n\n" + sidePrompt, sessionId: sessionId, cwd: cwd)
     }
 
     /// Tells the main agent what was asked and answered on the side.

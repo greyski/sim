@@ -2,38 +2,11 @@ import Darwin
 import Foundation
 import SIMCore
 
-/// A long-running agent process in stream-json mode, one per IM window.
+/// A long-running Claude CLI process in stream-json mode, one per IM window.
 /// It lives across messages; stopping it is safe because the next `start`
 /// resumes the saved session.
 @MainActor
-final class AgentLink: AgentSession {
-    /// Lets the live-session check tell SIM's chats from terminal sessions.
-    static var ownPids: Set<Int32> = []
-
-    /// Call at quit, where `onDisappear` and `deinit` don't run.
-    static func stopAll() {
-        for pid in ownPids { kill(pid, SIGTERM) }
-        ownPids.removeAll()
-    }
-
-    /// Prefix of SIM's system prompt; identifies a SIM chat in a process's args.
-    private nonisolated static let marker = Data(Choices.systemPrompt.prefix(40).utf8)
-
-    /// A SIM chat orphaned by a previous app run: reparented to launchd and
-    /// started with SIM's system prompt.
-    nonisolated static func isLeftoverSIMChat(_ pid: Int32) -> Bool {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
-              info.pbi_ppid == 1 else { return false }
-        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var len = 0
-        guard sysctl(&mib, 3, nil, &len, nil, 0) == 0, len > 0 else { return false }
-        var buf = [UInt8](repeating: 0, count: len)
-        guard sysctl(&mib, 3, &buf, &len, nil, 0) == 0 else { return false }
-        return Data(buf[..<len]).range(of: marker) != nil
-    }
-
+final class ClaudeLink: AgentSession {
     private var process: Process?
     private var stdin: FileHandle?
     /// Bumped on every start and stop so output from an old process is ignored.
@@ -79,7 +52,7 @@ final class AgentLink: AgentSession {
         if let sessionId { args += ["--resume", sessionId] }
         if let name { args += ["--name", name] }
         args += Models.args(model)
-        let p = AgentCLI.process(AgentCLI.quote(args))
+        let p = AgentCLI.process(ClaudeBackend.command, AgentCLI.quote(args))
         p.currentDirectoryURL = start.cwd
 
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
@@ -97,7 +70,7 @@ final class AgentLink: AgentSession {
             let restErr = errPipe.fileHandleForReading.readDataToEndOfFile()
             let pid = proc.processIdentifier, status = proc.terminationStatus
             Task { @MainActor in
-                AgentLink.ownPids.remove(pid)
+                SIMProcesses.own.remove(pid)
                 guard let self, self.generation == gen, self.process?.processIdentifier == pid else { return }
                 self.consume(restOut)
                 self.appendStderr(restErr)
@@ -108,14 +81,14 @@ final class AgentLink: AgentSession {
             }
         }
         try p.run()
-        AgentLink.ownPids.insert(p.processIdentifier)   // zsh execs the CLI: same pid
+        SIMProcesses.own.insert(p.processIdentifier)   // zsh execs the CLI: same pid
         process = p
         stdin = inPipe.fileHandleForWriting
     }
 
     /// Hands each chunk from `pipe` to `sink` on the main actor, while `gen` is current.
     private func read(_ pipe: Pipe, generation gen: Int,
-                      _ sink: @escaping @MainActor @Sendable (AgentLink, Data) -> Void) {
+                      _ sink: @escaping @MainActor @Sendable (ClaudeLink, Data) -> Void) {
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             guard !d.isEmpty else { return }

@@ -104,9 +104,8 @@ struct BuddyListView: View {
             w.setFrameAutosaveName("BuddyList")
         }
         .task(id: state.buddies.count) {
-            let buddies = state.buddies.map { ($0.id, $0.title) }
-            ScreenNames.backfill(buddies)
-            BuddyIcons.backfill(buddies)
+            ScreenNames.backfill(state.buddies)
+            BuddyIcons.backfill(state.buddies.map { ($0.id, $0.title) })
         }
         .onChange(of: auth.state) {
             if auth.state == .signedOut {

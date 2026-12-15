@@ -50,7 +50,7 @@ final class AppState {
 
     /// Watches each agent's live-session registry so liveness updates between scans.
     private func watchRegistry() {
-        for folder in AgentStores.registries.compactMap(\.watchFolder) {
+        for folder in Backends.all.compactMap({ $0.registry?.watchFolder }) {
             let fd = open(folder.path, O_EVTONLY)
             guard fd >= 0 else { continue }
             let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
@@ -63,7 +63,7 @@ final class AppState {
 
     /// Cheap: re-reads the live registry only, not the transcripts.
     func refreshLive() {
-        let elsewhere = Set(AppState.foreignSessions(AgentStores.live()).map(\.sessionId))
+        let elsewhere = Set(AppState.foreignSessions(Backends.live()).map(\.sessionId))
         if elsewhere != liveElsewhere {
             liveElsewhere = elsewhere
             Log.info("live elsewhere: \(elsewhere.count)")
@@ -75,9 +75,9 @@ final class AppState {
         guard !scanning else { return }
         scanning = true
         Task.detached(priority: .utility) {
-            let list = AgentStores.scan()
-            let live = AgentStores.live()
-            let folder = list.isEmpty ? AgentStores.histories.map { $0.folderState() }.joined(separator: ",") : "ok"
+            let list = Backends.scan()
+            let live = Backends.live()
+            let folder = list.isEmpty ? Backends.folderState() : "ok"
             await MainActor.run {
                 let s = AppState.shared
                 if s.reportedChats == nil || (s.reportedChats == 0) != list.isEmpty {
@@ -219,12 +219,12 @@ final class AppState {
 
     /// Live sessions whose process isn't one of SIM's own chats.
     private static func foreignSessions(_ live: [LiveSession]) -> [LiveSession] {
-        live.filter { !AgentLink.ownPids.contains($0.pid) }
+        live.filter { !SIMProcesses.own.contains($0.pid) }
     }
 
     /// The session's process when it's running outside SIM, and whether it's idle.
     func elsewhereSession(_ sessionId: String) -> (pid: Int32, idle: Bool)? {
-        AppState.foreignSessions(AgentStores.live())
+        AppState.foreignSessions(Backends.live())
             .first { $0.sessionId == sessionId }
             .map { ($0.pid, $0.idle) }
     }
@@ -259,7 +259,7 @@ final class AppState {
     func delete(_ b: Buddy, permanently: Bool = false) -> String? {
         if let problem = elsewhereProblem(b) { return problem }
         windows[b.id]?.window?.performClose(nil)
-        let result = AgentStores.history(b.backend).delete(b, permanently: permanently)
+        let result = Backends.get(b.backend).history.delete(b, permanently: permanently)
         guard result.removed else { return "Couldn't delete \"\(b.title)\"." }   // still there: keep the buddy
         titles[b.id] = nil
         Titles.save(titles)

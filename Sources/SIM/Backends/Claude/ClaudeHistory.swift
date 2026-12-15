@@ -49,7 +49,7 @@ struct ClaudeRegistry: LiveRegistry {
                   let sid = obj["sessionId"] as? String,
                   let pid = (obj["pid"] as? NSNumber)?.int32Value else { continue }
             guard kill(pid, 0) == 0 || errno == EPERM else { continue }
-            if AgentLink.isLeftoverSIMChat(pid) {
+            if SIMProcesses.isLeftoverSIMChat(pid) {
                 kill(pid, SIGTERM)
                 Log.info("stopped leftover SIM chat \(sid) (pid \(pid))")
                 continue

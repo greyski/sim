@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// Runs the agent CLI through a login shell. The usual install folders are
+/// Runs an agent's CLI through a login shell. The usual install folders are
 /// appended to PATH because Dock-launched apps get launchd's bare PATH and
 /// `zsh -l` skips ~/.zshrc.
 enum AgentCLI {
@@ -13,17 +13,17 @@ enum AgentCLI {
         return env
     }
 
-    /// Where the CLI is usually installed, in PATH order.
+    /// Where agent CLIs are usually installed, in PATH order.
     nonisolated static var installFolders: [String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return [home + "/.local/bin", home + "/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"]
     }
 
     /// `quotedArgs` must already be shell-quoted (see `quote`).
-    nonisolated static func process(_ quotedArgs: String) -> Process {
+    nonisolated static func process(_ command: String, _ quotedArgs: String) -> Process {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", "exec claude \(quotedArgs)"]
+        p.arguments = ["-lc", "exec \(quote([command])) \(quotedArgs)"]
         p.environment = environment
         spawned.withLockUnchecked { $0.add(p) }
         return p
@@ -39,10 +39,10 @@ enum AgentCLI {
 
     /// Runs the CLI to completion and returns its exit status and stdout
     /// (plus stderr when `mergeStderr`). Stopped after `timeout` seconds.
-    nonisolated static func run(_ quotedArgs: String, input: Data? = nil, mergeStderr: Bool = false,
+    nonisolated static func run(_ command: String, _ quotedArgs: String, input: Data? = nil, mergeStderr: Bool = false,
                                 cwd: URL? = nil, extraEnv: [String: String] = [:],
                                 timeout: TimeInterval) async -> (status: Int32, output: Data) {
-        let p = process(quotedArgs)
+        let p = process(command, quotedArgs)
         for (k, v) in extraEnv { p.environment?[k] = v }
         if let cwd { p.currentDirectoryURL = cwd }
         let out = Pipe(), inPipe = Pipe()

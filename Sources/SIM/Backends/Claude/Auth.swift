@@ -54,7 +54,7 @@ final class Auth {
         let e = email.trimmingCharacters(in: .whitespaces)
         if !e.isEmpty { args += ["--email", e] }
 
-        let p = AgentCLI.process(AgentCLI.quote(args))
+        let p = AgentCLI.process(ClaudeBackend.command, AgentCLI.quote(args))
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
@@ -135,7 +135,7 @@ final class Auth {
 
     /// Status 127 if the CLI can't start, matching the shell's not-found code.
     private static func run(_ args: [String]) async -> (status: Int32, output: String) {
-        let r = await AgentCLI.run(AgentCLI.quote(args), timeout: 30)
+        let r = await AgentCLI.run(ClaudeBackend.command, AgentCLI.quote(args), timeout: 30)
         return (r.status, String(decoding: r.output, as: UTF8.self))
     }
 }

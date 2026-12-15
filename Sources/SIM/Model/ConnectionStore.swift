@@ -47,7 +47,7 @@ final class ConnectionStore {
         defer { loading = false }
         if probe?.isRunning != true {
             guard windowOpen else { return }
-            let link = AgentLink { _ in }
+            let link = Backends.preferred.session { _ in }
             do {
                 try link.start(SessionStart(cwd: FileManager.default.homeDirectoryForCurrentUser))
             } catch {
@@ -180,7 +180,7 @@ final class ConnectionStore {
 
     /// Runs the CLI; output is stdout and stderr combined.
     private static func cli(_ args: [String]) async -> (output: String, status: Int32) {
-        let r = await AgentCLI.run(AgentCLI.quote(args), mergeStderr: true,
+        let r = await AgentCLI.run(ClaudeBackend.command, AgentCLI.quote(args), mergeStderr: true,
                                    cwd: FileManager.default.homeDirectoryForCurrentUser, timeout: 120)
         return (String(decoding: r.output, as: UTF8.self), r.status)
     }

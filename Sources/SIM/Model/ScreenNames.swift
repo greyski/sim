@@ -28,7 +28,7 @@ enum ScreenNames {
     private static var backfilling = false
 
     /// One request at a time.
-    static func backfill(_ buddies: [(id: String, title: String)]) {
+    static func backfill(_ buddies: [Buddy]) {
         guard !backfilling else { return }
         let todo = buddies.filter { names[$0.id] == nil && !$0.title.isEmpty }
         guard !todo.isEmpty else { return }
@@ -36,7 +36,7 @@ enum ScreenNames {
         Task {
             Log.info("screen names: naming \(todo.count) buddies")
             for b in todo where names[b.id] == nil {
-                if let n = await make(for: b.id, topic: b.title) {
+                if let n = await make(for: b.id, topic: b.title, on: Backends.get(b.backend)) {
                     BuddyIcons.autoPick(for: b.id, emoji: n.emoji, title: b.title, name: n.name)
                 }
             }
@@ -57,8 +57,8 @@ enum ScreenNames {
 
     /// A name and emoji for a chat about `topic`. Saves nothing, so a chat with
     /// no session id yet can `keep` it once the id arrives.
-    static func ask(topic: String) async -> Named? {
-        guard let raw = await OneShot.ask(system: system, input: "Chat: \(topic.prefix(1200))") else { return nil }
+    static func ask(topic: String, on agent: any AgentBackend) async -> Named? {
+        guard let raw = await agent.ask(system: system, input: "Chat: \(topic.prefix(1200))") else { return nil }
         return parse(raw)
     }
 
@@ -76,11 +76,11 @@ enum ScreenNames {
     }
 
     /// Asks and saves. Nil if the chat already has a name or a request is in flight.
-    static func make(for sessionId: String, topic: String) async -> Named? {
+    static func make(for sessionId: String, topic: String, on agent: any AgentBackend) async -> Named? {
         guard names[sessionId] == nil, !asking.contains(sessionId) else { return nil }
         asking.insert(sessionId)
         defer { asking.remove(sessionId) }
-        guard let n = await ask(topic: topic) else { return nil }
+        guard let n = await ask(topic: topic, on: agent) else { return nil }
         store(n.name, for: sessionId)
         return n
     }

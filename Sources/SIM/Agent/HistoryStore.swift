@@ -40,20 +40,3 @@ protocol LiveRegistry: Sendable {
     /// Live sessions; leftover SIM processes from an earlier run are stopped, not listed.
     func live() -> [LiveSession]
 }
-
-/// The saved history and live sessions of every agent SIM drives.
-enum AgentStores {
-    static let histories: [any HistoryStore] = [ClaudeHistory()]
-    static let registries: [any LiveRegistry] = [ClaudeRegistry()]
-
-    static func history(_ backend: BackendID) -> any HistoryStore {
-        histories.first { $0.backend == backend } ?? histories[0]
-    }
-
-    /// Every agent's chats, most recent first.
-    static func scan() -> [Buddy] {
-        histories.flatMap { $0.scan() }.sorted { $0.modified > $1.modified }
-    }
-
-    static func live() -> [LiveSession] { registries.flatMap { $0.live() } }
-}

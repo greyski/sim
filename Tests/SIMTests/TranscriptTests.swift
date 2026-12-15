@@ -152,10 +152,10 @@ extension Sandboxed {
         /// never be able to write, run commands, start agents or reach tool servers.
         @Test func sideHelperCanOnlyLook() throws {
             let allowed: Set = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
-            #expect(Set(Triage.sideTools).isSubset(of: allowed))
-            let args = Triage.sideArguments(sessionId: "abc")
+            #expect(Set(ClaudeBackend.sideTools).isSubset(of: allowed))
+            let args = ClaudeBackend.sideArguments(sessionId: "abc")
             let tools = try #require(args.firstIndex(of: "--tools").map { args[$0 + 1] })
-            #expect(Set(tools.split(separator: ",").map(String.init)) == Set(Triage.sideTools))
+            #expect(Set(tools.split(separator: ",").map(String.init)) == Set(ClaudeBackend.sideTools))
             #expect(args.contains("--strict-mcp-config"))
             #expect(args.contains("--no-chrome"))
             #expect(args.contains("--no-session-persistence"))
@@ -163,8 +163,8 @@ extension Sandboxed {
         }
 
         @Test func noRouteInTheSandbox() async {
-            #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true) == nil)
-            #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp")) == nil)
+            #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true, on: Backends.preferred) == nil)
+            #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp"), on: Backends.preferred) == nil)
         }
     }
 

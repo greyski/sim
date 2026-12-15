@@ -161,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Events.record("app.quit")
-        AgentLink.stopAll()
+        SIMProcesses.stopAll()
         AgentCLI.terminateAll()
         Updater.shared.reopenIfUpdated()
     }

@@ -409,7 +409,7 @@ private struct TranscriptView: View {
         }
     }
 
-    private static let space = "transcript"
+    nonisolated private static let space = "transcript"
 
     /// Selects the newest match and scrolls to it.
     private func showNewest(_ matches: [String], in all: [Wire.Line], start: Int, proxy: ScrollViewProxy) {

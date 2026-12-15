@@ -345,7 +345,7 @@ final class PhoneBridge {
     private var settings: Wire.Settings {
         let alias = ModelBook.shared.fallback
         return Wire.Settings(groups: AppState.shared.groups.groups, defaultModel: alias,
-                             defaultModelLabel: alias.isEmpty ? nil : Models.label(alias))
+                             defaultModelLabel: alias.isEmpty ? nil : Models.label(alias), models: AgentModel.all)
     }
 
     private var buddies: [Wire.Buddy] {

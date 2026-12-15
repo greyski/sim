@@ -158,9 +158,13 @@ public enum Wire {
         public var defaultModel: String?
         /// What the default resolves to, like "Sonnet 5.5", when known.
         public var defaultModelLabel: String?
+        /// The models the Mac's agent can run, in menu order.
+        public var models: [AgentModel]?
 
-        public init(groups: [String], defaultModel: String? = nil, defaultModelLabel: String? = nil) {
+        public init(groups: [String], defaultModel: String? = nil, defaultModelLabel: String? = nil,
+                    models: [AgentModel]? = nil) {
             self.groups = groups
+            self.models = models
             self.defaultModel = defaultModel
             self.defaultModelLabel = defaultModelLabel
         }

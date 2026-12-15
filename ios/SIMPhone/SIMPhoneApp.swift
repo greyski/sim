@@ -34,6 +34,7 @@ struct SIMPhoneApp: App {
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: link.signedOn)
+            .overlay(alignment: .top) { NoticeBanner() }
             .tint(Art.coral)
             // A link can come from anywhere, so it never re-pairs without asking.
             .onOpenURL { incoming = Pairing(url: $0) }

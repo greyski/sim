@@ -8,10 +8,30 @@ import SIMCore
 final class BuddyListUI {
     var renaming: Wire.Buddy?
     var moving: Wire.Buddy?
+    var renamingGroup: String?
+    /// `.some(nil)` adds an empty group; `.some(buddy)` also moves the buddy into it.
+    var addingGroupFor: Wire.Buddy??
+    var deletingGroup: String?
+    var deleting: Wire.Buddy?
+    var deletePermanently = false
+    /// The chat whose style sheet is open.
+    var styling: String?
+    var editingProfile = false
+    var composing = false
+    /// Open Merge Chats sheet, with the chats ticked when it opened.
+    var merging: MergeRequest?
     var nameField = ""
     var collapsed: Set<String> = []
     /// Bumped on each action, to play a light tap.
     private(set) var taps = 0
+
+    struct MergeRequest: Identifiable {
+        let id = UUID()
+        let preselected: [String]
+    }
+
+    /// The Mac's catch-all group: it can't be renamed or deleted, and it's hidden while empty.
+    static let fallbackGroup = "Buddies"
 
     func tap() { taps += 1 }
 
@@ -19,6 +39,23 @@ final class BuddyListUI {
         nameField = b.screenName
         renaming = b
     }
+
+    func renameGroup(_ g: String) {
+        nameField = g
+        renamingGroup = g
+    }
+
+    func newGroup(for b: Wire.Buddy? = nil) {
+        nameField = ""
+        addingGroupFor = .some(b)
+    }
+
+    func askDelete(_ b: Wire.Buddy, permanently: Bool) {
+        deletePermanently = permanently
+        deleting = b
+    }
+
+    func merge(_ ids: [String] = []) { merging = MergeRequest(preselected: ids) }
 
     func toggle(_ group: String) {
         if collapsed.contains(group) { collapsed.remove(group) } else { collapsed.insert(group) }
@@ -44,6 +81,8 @@ struct BuddyListScreen: View {
     @State private var confirmUnpair = false
     /// `-open <chat>` at launch starts inside that chat (for screenshots).
     @State private var path: [String] = UserDefaults.standard.string(forKey: "open").map { [$0] } ?? []
+    /// A chat started from the New IM sheet, opened once the sheet is gone.
+    @State private var startedChat: String?
 
     var body: some View {
         @Bindable var ui = ui
@@ -81,33 +120,121 @@ struct BuddyListScreen: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("3 to 16 letters, numbers or underscores.") }
         .confirmationDialog("Move \(ui.moving?.screenName ?? "") to", isPresented: isSet($ui.moving),
-                            titleVisibility: .visible) {
-            if let b = ui.moving {
-                ForEach(link.groups.map(\.name).filter { $0 != b.group }, id: \.self) { g in
-                    Button(g) { ui.move(b, to: g) }
-                }
+                            titleVisibility: .visible, presenting: ui.moving) { b in
+            ForEach(link.groupNames.filter { $0 != b.group }, id: \.self) { g in
+                Button(g) { ui.move(b, to: g) }
+            }
+            if link.canManage {
+                Button("New Group…") { ui.newGroup(for: b) }
             }
         }
+        .alert("Rename Group", isPresented: isSet($ui.renamingGroup)) {
+            TextField("Group name", text: $ui.nameField)
+            Button("Rename") {
+                if let g = ui.renamingGroup {
+                    link.renameGroup(g, to: ui.nameField)
+                    ui.tap()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("New Group", isPresented: isSet($ui.addingGroupFor)) {
+            TextField("Group name", text: $ui.nameField)
+            Button("Add") { addGroup() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete the group \"\(ui.deletingGroup ?? "")\"?", isPresented: isSet($ui.deletingGroup),
+                            titleVisibility: .visible, presenting: ui.deletingGroup) { g in
+            Button("Delete Group", role: .destructive) {
+                link.deleteGroup(g)
+                ui.tap()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its buddies move to \(BuddyListUI.fallbackGroup).")
+        }
+        .confirmationDialog(ui.deletePermanently ? "Permanently delete \"\(ui.deleting?.title ?? "")\"?"
+                                                 : "Delete \"\(ui.deleting?.title ?? "")\"?",
+                            isPresented: isSet($ui.deleting), titleVisibility: .visible, presenting: ui.deleting) { b in
+            Button(ui.deletePermanently ? "Delete Permanently" : "Move to Trash", role: .destructive) {
+                link.delete(b.id, summarize: !ui.deletePermanently, permanently: ui.deletePermanently)
+                ui.tap()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(ui.deletePermanently
+                 ? "The conversation is erased right away. This can't be undone."
+                 : "Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
+        }
+        .sheet(isPresented: $ui.composing, onDismiss: openStarted) {
+            NewChatSheet { startedChat = $0 }
+        }
+        .sheet(item: $ui.merging) { MergeSheet(preselected: $0.preselected) }
+        .sheet(isPresented: isSet($ui.styling)) {
+            if let chat = ui.styling { BuddyStyleSheet(chat: chat) }
+        }
+        .sheet(isPresented: $ui.editingProfile) { ProfileSheet() }
         .unpairDialog(from: link.macName ?? "your Mac", isPresented: $confirmUnpair, confirm: "Sign Off and Unpair")
         // A chat deleted on the Mac closes here too.
         .onChange(of: link.buddies) {
             path.removeAll { link.buddy($0) == nil }
         }
+        #if DEBUG
+        .onAppear(perform: debugLaunch)
+        #endif
     }
+
+    /// Adds the group from the New Group alert, then moves the buddy it was opened for into it.
+    private func addGroup() {
+        let name = ui.nameField.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        link.addGroup(name)
+        if case .some(.some(let b)) = ui.addingGroupFor { link.move(b.id, to: name) }
+        ui.tap()
+    }
+
+    private func openStarted() {
+        guard let chat = startedChat else { return }
+        startedChat = nil
+        path = [chat]
+    }
+
+    #if DEBUG
+    /// `-sheet newChat|merge|profile|style|newGroup|deleteGroup|delete` opens that dialog and
+    /// `-notice <text>` shows a notice at launch (for screenshots).
+    private func debugLaunch() {
+        let d = UserDefaults.standard
+        if let text = d.string(forKey: "notice") { link.notice = PhoneLink.Notice(text: text, done: false) }
+        let first = link.buddies.first
+        switch d.string(forKey: "sheet") {
+        case "newChat": ui.composing = true
+        case "merge": ui.merge(first.map { [$0.id] } ?? [])
+        case "profile": ui.editingProfile = true
+        case "style": ui.styling = first?.id
+        case "newGroup": ui.newGroup(for: first)
+        case "deleteGroup": ui.deletingGroup = link.groupNames.last
+        case "delete": if let first { ui.askDelete(first, permanently: false) }
+        default: break
+        }
+    }
+    #endif
 
     /// The groups and buddies in a rounded box, like the Mac's.
     private func list(_ me: Tint) -> some View {
-        let groups = link.groups
+        let groups = link.groups.filter { $0.name != BuddyListUI.fallbackGroup || !$0.buddies.isEmpty }
         let names = groups.map(\.name)
+        let manage = link.canManage
         return List {
-            ForEach(groups, id: \.name) { group in
+            ForEach(Array(groups.enumerated()), id: \.element.name) { i, group in
                 let open = !ui.collapsed.contains(group.name)
                 GroupHeader(name: group.name, online: group.buddies.filter(\.online).count,
                             total: group.buddies.count, open: open, accent: me.color, ui: ui)
+                    .groupActions(group.name, members: group.buddies.map(\.id), first: i == 0,
+                                  last: i == groups.count - 1, manage: manage, ui: ui)
                 if open {
                     ForEach(group.buddies) { b in
                         NavigationLink(value: b.id) { BuddyRow(buddy: b) }
-                            .buddyActions(b, groups: names, ui: ui)
+                            .buddyActions(b, groups: names, manage: manage, ui: ui)
                     }
                 }
             }
@@ -134,8 +261,20 @@ struct BuddyListScreen: View {
                 .font(.headline)
                 .foregroundStyle(me.color)
         }
+        if link.canManage {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("New IM", systemImage: "square.and.pencil") { ui.composing = true }
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                if link.canManage {
+                    Section {
+                        Button("My Profile…", systemImage: "person.crop.circle") { ui.editingProfile = true }
+                        Button("New Group…", systemImage: "folder.badge.plus") { ui.newGroup() }
+                        Button("Merge Chats…", systemImage: "arrow.triangle.merge") { ui.merge() }
+                    }
+                }
                 if let mac = link.macName, !link.demo {
                     Section(link.viaRelay ? "Paired with \(mac), via relay" : "Paired with \(mac)") {
                         Button("Unpair…", systemImage: "link", role: .destructive) { confirmUnpair = true }
@@ -184,7 +323,7 @@ private struct GroupHeader: View {
 }
 
 /// One buddy: presence, icon, and screen name. A busy buddy's name has a band
-/// of its color sweeping across it.
+/// of its color sweeping across it; a terminal marks a chat open in another app.
 private struct BuddyRow: View {
     let buddy: Wire.Buddy
 
@@ -203,21 +342,33 @@ private struct BuddyRow: View {
                 .font(.body.weight(b.online ? .semibold : .regular))
                 .foregroundStyle(b.online ? Color.primary : Color.secondary)
                 .lineLimit(1)
+            if b.elsewhere == true {
+                Image(systemName: "terminal")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
         // Nested under the group's name, like an opened outline.
         .padding(.leading, 16)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(b.busy ? "Working" : b.online ? "Online" : "Offline")
+        .accessibilityValue(b.elsewhere == true ? "Running in another window, read-only here"
+                            : b.busy ? "Working" : b.online ? "Online" : "Offline")
         .accessibilityHint(b.title)
     }
 }
 
 private extension View {
-    /// Swipe for Rename and Move; long-press for those plus Copy Screen Name.
-    func buddyActions(_ b: Wire.Buddy, groups: [String], ui: BuddyListUI) -> some View {
-        swipeActions(edge: .trailing) {
+    /// Swipe for Rename, Move and Delete; long-press for those plus Copy Screen Name,
+    /// and with `manage`, Edit Style, Merge, New Group and Delete Permanently.
+    func buddyActions(_ b: Wire.Buddy, groups: [String], manage: Bool, ui: BuddyListUI) -> some View {
+        swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if manage {
+                Button("Delete", systemImage: "trash") { ui.askDelete(b, permanently: false) }
+                    .tint(.red)
+            }
             Button("Move", systemImage: "folder") { ui.moving = b }
                 .tint(.gray)
             Button("Rename", systemImage: "pencil") { ui.rename(b) }
@@ -226,11 +377,60 @@ private extension View {
             Button("Copy Screen Name", systemImage: "doc.on.doc") { ui.copyName(b) }
             Divider()
             Button("Rename…", systemImage: "pencil") { ui.rename(b) }
+            if manage {
+                Button("Edit Style…", systemImage: "paintpalette") { ui.styling = b.id }
+            }
             Menu("Move to", systemImage: "folder") {
                 ForEach(groups, id: \.self) { g in
                     Button(g) { ui.move(b, to: g) }.disabled(g == b.group)
                 }
+                if manage {
+                    Divider()
+                    Button("New Group…", systemImage: "folder.badge.plus") { ui.newGroup(for: b) }
+                }
             }
+            if manage {
+                Button("Merge…", systemImage: "arrow.triangle.merge") { ui.merge([b.id]) }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { ui.askDelete(b, permanently: false) }
+                Button("Delete Permanently", systemImage: "trash.slash", role: .destructive) {
+                    ui.askDelete(b, permanently: true)
+                }
+            }
+        }
+    }
+
+    /// Long-press a group for New Group, Rename, Merge This Group, Move Up and Down, and Delete.
+    @ViewBuilder
+    func groupActions(_ name: String, members: [String], first: Bool, last: Bool, manage: Bool,
+                      ui: BuddyListUI) -> some View {
+        if manage {
+            let fixed = name == BuddyListUI.fallbackGroup
+            contextMenu {
+                Button("New Group…", systemImage: "folder.badge.plus") { ui.newGroup() }
+                if !fixed {
+                    Button("Rename Group…", systemImage: "pencil") { ui.renameGroup(name) }
+                }
+                if members.count > 1 {
+                    Button("Merge This Group…", systemImage: "arrow.triangle.merge") { ui.merge(members) }
+                }
+                Button("Move Up", systemImage: "arrow.up") {
+                    PhoneLink.shared.moveGroup(name, by: -1)
+                    ui.tap()
+                }
+                .disabled(first)
+                Button("Move Down", systemImage: "arrow.down") {
+                    PhoneLink.shared.moveGroup(name, by: 1)
+                    ui.tap()
+                }
+                .disabled(last)
+                if !fixed {
+                    Divider()
+                    Button("Delete Group…", systemImage: "trash", role: .destructive) { ui.deletingGroup = name }
+                }
+            }
+        } else {
+            self
         }
     }
 }

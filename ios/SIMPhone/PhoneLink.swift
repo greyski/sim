@@ -39,6 +39,9 @@ final class PhoneLink {
     private(set) var settings: Wire.Settings?
     /// The latest notice from the Mac, shown until it's replaced or dismissed.
     var notice: Notice?
+    /// The models a chat can run, as the Mac lists them; older Macs don't, so the
+    /// shared list stands in.
+    var models: [AgentModel] { settings?.models ?? AgentModel.all }
     /// Chats started from here by request id, once the Mac has given them an id.
     private(set) var started: [String: String] = [:]
 
@@ -282,12 +285,11 @@ final class PhoneLink {
         manage(.renameGroup(old: old, new: n))
     }
 
-    /// Its buddies move to the first group.
+    /// Its buddies move to the default group, "Buddies", as on the Mac.
     func deleteGroup(_ name: String) {
         if demo {
-            let rest = groupNames.filter { $0 != name }
-            settings = Wire.Settings(groups: rest)
-            for b in buddies where b.group == name { edit(b.id) { $0.group = rest.first ?? "Buddies" } }
+            settings = Wire.Settings(groups: groupNames.filter { $0 != name })
+            for b in buddies where b.group == name { edit(b.id) { $0.group = "Buddies" } }
             return
         }
         manage(.deleteGroup(name: name))
@@ -333,7 +335,7 @@ final class PhoneLink {
     func setDefaultModel(_ alias: String) {
         if demo {
             settings = Wire.Settings(groups: groupNames, defaultModel: alias,
-                                     defaultModelLabel: AgentModel.all.first { $0.alias == alias }?.label)
+                                     defaultModelLabel: models.first { $0.alias == alias }?.label, models: settings?.models)
             return
         }
         manage(.setDefaultModel(alias: alias))
@@ -361,7 +363,7 @@ final class PhoneLink {
         if demo {
             edit(chat) { b in
                 b.modelOverride = alias
-                b.model = alias.flatMap { a in AgentModel.all.first { $0.alias == a }?.label }
+                b.model = alias.flatMap { a in models.first { $0.alias == a }?.label }
             }
             return
         }

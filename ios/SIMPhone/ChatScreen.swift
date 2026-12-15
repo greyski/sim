@@ -725,7 +725,7 @@ private struct Composer: View {
                 if stop {
                     link.stop(chat)
                 } else if !empty {
-                    unsent = !link.send(draft, files: attachments.map(\.file), to: chat)
+                    unsent = !link.send(draft, shown: nil, files: attachments.map(\.file), to: chat)
                     guard !unsent else { return }
                     sends += 1
                     draft = ""

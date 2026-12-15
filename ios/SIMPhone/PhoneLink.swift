@@ -33,6 +33,21 @@ final class PhoneLink {
     private(set) var features: Set<String> = []
     /// The Mac takes files with messages.
     var canAttach: Bool { demo || features.contains(Wire.Feature.attachments) }
+    /// The Mac takes new chat, delete, groups, merge, styles, profile and default model.
+    var canManage: Bool { demo || features.contains(Wire.Feature.manage) }
+    /// Groups and the default model, from Macs that send them.
+    private(set) var settings: Wire.Settings?
+    /// The latest notice from the Mac, shown until it's replaced or dismissed.
+    var notice: Notice?
+    /// Chats started from here by request id, once the Mac has given them an id.
+    private(set) var started: [String: String] = [:]
+
+    struct Notice: Equatable, Identifiable {
+        let id = UUID()
+        let text: String
+        /// False while the Mac is still working on it.
+        let done: Bool
+    }
 
     /// The connection in use: the local one when it's up, otherwise the relay.
     @ObservationIgnored private var channel: (any FrameChannel)?
@@ -93,6 +108,9 @@ final class PhoneLink {
         openChats = []
         outbox = []
         features = []
+        settings = nil
+        notice = nil
+        started = [:]
     }
 
     /// Forgets the Mac: signs off and deletes the pairing.
@@ -175,24 +193,158 @@ final class PhoneLink {
         return true
     }
 
-    /// Sends a message with files. Files aren't held while disconnected (they can be
+    /// Sends a message with files, or with `shown`, a shorter text for its line (like a
+    /// long paste's placeholder). These aren't held while disconnected (files can be
     /// large), so this returns false then and the composer keeps them.
     @discardableResult
-    func send(_ text: String, files: [Wire.Attachment], to chat: String) -> Bool {
-        guard !files.isEmpty else { return send(text, to: chat) }
+    func send(_ text: String, shown: String?, files: [Wire.Attachment], to chat: String) -> Bool {
+        guard !files.isEmpty || shown != nil else { return send(text, to: chat) }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let shown = (t.isEmpty ? "" : t + "\n\n") + "Attached:\n" + files.map { "- " + $0.safeName }.joined(separator: "\n")
         if demo {
             apply(.transcript(chat: chat, lines: Sample.answering(lines[chat] ?? [])
-                + [Wire.Line(id: UUID().uuidString, kind: .me, text: shown)]))
-            Sample.reply(to: shown, in: chat, link: self)
+                + [Wire.Line(id: UUID().uuidString, kind: .me, text: Self.shown(t, shown: shown, files: files))]))
+            Sample.reply(to: t, in: chat, link: self)
             return true
         }
         guard canAttach, let c = channel, c.isReady else { return false }
-        c.send(Wire.Action.sendFiles(chat: chat, text: t, files: files))
-        Events.record("attach.send", ["count": String(files.count),
-                                      "kb": String(files.reduce(0) { $0 + $1.data.count } / 1024)])
+        c.send(Wire.Action.message(chat: chat, text: t, shown: shown, files: files))
+        if !files.isEmpty {
+            Events.record("attach.send", ["count": String(files.count),
+                                          "kb": String(files.reduce(0) { $0 + $1.data.count } / 1024)])
+        }
         return true
+    }
+
+    /// How a line from here reads: `shown` or the text, then the files by name.
+    static func shown(_ text: String, shown: String?, files: [Wire.Attachment]) -> String {
+        let head = shown ?? text
+        guard !files.isEmpty else { return head }
+        return (head.isEmpty ? "" : head + "\n\n") + "Attached:\n" + files.map { "- " + $0.safeName }.joined(separator: "\n")
+    }
+
+    // MARK: Managing chats (Feature.manage)
+
+    /// Starts a chat with a first message. Returns the request id; `started[id]` is the
+    /// chat once the Mac has made it. Nil when not connected.
+    func newChat(_ text: String, shown: String? = nil, files: [Wire.Attachment] = [], group: String? = nil) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty || !files.isEmpty else { return nil }
+        let request = UUID().uuidString
+        if demo {
+            let id = "new-" + request.prefix(8)
+            buddies.append(Wire.Buddy(id: id, screenName: "NewBuddy", title: String(t.prefix(40)),
+                                      group: group ?? buddies.first?.group ?? "Buddies", online: true, busy: true,
+                                      tint: "sky", icon: "robot"))
+            apply(.transcript(chat: id, lines: [Wire.Line(id: UUID().uuidString, kind: .me,
+                                                          text: Self.shown(t, shown: shown, files: files))]))
+            started[request] = id
+            return request
+        }
+        guard canManage, let c = channel, c.isReady else { return nil }
+        c.send(Wire.Action.newChat(request: request, text: t, shown: shown, files: files, group: group))
+        return request
+    }
+
+    /// `summarize` saves a summary to the project's memory and moves the chat to the
+    /// Trash; otherwise `permanently` picks between the Trash and gone for good.
+    func delete(_ chat: String, summarize: Bool, permanently: Bool = false) {
+        if demo { buddies.removeAll { $0.id == chat }; return }
+        manage(.delete(chat: chat, summarize: summarize, permanently: permanently))
+    }
+
+    /// Summarizes `others` into `keep` and moves them to the Trash.
+    func merge(keep: String, others: [String]) {
+        if demo { buddies.removeAll { others.contains($0.id) }; return }
+        manage(.merge(keep: keep, others: others))
+    }
+
+    /// Carries a chat open elsewhere (like a terminal) on in SIM, once it's idle there.
+    func moveHere(_ chat: String) {
+        if demo { edit(chat) { $0.elsewhere = nil }; return }
+        manage(.moveHere(chat: chat))
+    }
+
+    func addGroup(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        if demo { settings = Wire.Settings(groups: groupNames + [n]); return }
+        manage(.addGroup(name: n))
+    }
+
+    func renameGroup(_ old: String, to new: String) {
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, n != old else { return }
+        if demo {
+            settings = Wire.Settings(groups: groupNames.map { $0 == old ? n : $0 })
+            for b in buddies where b.group == old { edit(b.id) { $0.group = n } }
+            return
+        }
+        manage(.renameGroup(old: old, new: n))
+    }
+
+    /// Its buddies move to the first group.
+    func deleteGroup(_ name: String) {
+        if demo {
+            let rest = groupNames.filter { $0 != name }
+            settings = Wire.Settings(groups: rest)
+            for b in buddies where b.group == name { edit(b.id) { $0.group = rest.first ?? "Buddies" } }
+            return
+        }
+        manage(.deleteGroup(name: name))
+    }
+
+    /// Up is negative.
+    func moveGroup(_ name: String, by offset: Int) {
+        if demo {
+            var g = groupNames
+            guard let i = g.firstIndex(of: name) else { return }
+            let j = min(max(i + offset, 0), g.count - 1)
+            g.insert(g.remove(at: i), at: j)
+            settings = Wire.Settings(groups: g)
+            return
+        }
+        manage(.moveGroup(name: name, by: offset))
+    }
+
+    /// Nil leaves that part as it is.
+    func setStyle(_ chat: String, icon: String? = nil, wall: String? = nil, tint: String? = nil) {
+        if demo {
+            edit(chat) { b in
+                if let icon { b.icon = icon }
+                if let wall { b.wall = wall }
+                if let tint { b.tint = tint }
+            }
+            return
+        }
+        manage(.setStyle(chat: chat, icon: icon, wall: wall, tint: tint))
+    }
+
+    /// Your own icon, wallpaper and color. Nil leaves that part as it is.
+    func setProfile(icon: String? = nil, wallMotif: String? = nil, wallColor: String? = nil) {
+        if demo {
+            profile = Wire.Profile(name: profile.name, icon: icon ?? profile.icon,
+                                   wallMotif: wallMotif ?? profile.wallMotif, wallColor: wallColor ?? profile.wallColor)
+            return
+        }
+        manage(.setProfile(icon: icon, wallMotif: wallMotif, wallColor: wallColor))
+    }
+
+    /// Empty goes back to the CLI's own default.
+    func setDefaultModel(_ alias: String) {
+        if demo {
+            settings = Wire.Settings(groups: groupNames, defaultModel: alias,
+                                     defaultModelLabel: AgentModel.all.first { $0.alias == alias }?.label)
+            return
+        }
+        manage(.setDefaultModel(alias: alias))
+    }
+
+    private func manage(_ a: Wire.Action) {
+        guard canManage, let c = channel, c.isReady else {
+            notice = Notice(text: "Not connected. Try again once your Mac is back.", done: true)
+            return
+        }
+        c.send(a)
     }
 
     func stop(_ chat: String) {
@@ -247,11 +399,17 @@ final class PhoneLink {
 
     func buddy(_ id: String) -> Wire.Buddy? { buddies.first { $0.id == id } }
 
-    /// Groups in first-seen order, each with its buddies.
-    var groups: [(name: String, buddies: [Wire.Buddy])] {
-        var order: [String] = []
+    /// Every group name: the Mac's order, including empty groups, when it sends it,
+    /// else the order buddies first name them.
+    var groupNames: [String] {
+        var order = settings?.groups ?? []
         for b in buddies where !order.contains(b.group) { order.append(b.group) }
-        return order.map { g in (g, buddies.filter { $0.group == g }) }
+        return order
+    }
+
+    /// Groups in order, each with its buddies.
+    var groups: [(name: String, buddies: [Wire.Buddy])] {
+        groupNames.map { g in (g, buddies.filter { $0.group == g }) }
     }
 
     func apply(_ u: Wire.Update) {
@@ -282,6 +440,9 @@ final class PhoneLink {
             if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = s.busy }
         case .usage(let l): usage = l
         case .features(let f): features = Set(f)
+        case .settings(let st): settings = st
+        case .opened(let request, let chat): started[request] = chat
+        case .notice(let text, let done): notice = Notice(text: text, done: done)
         }
     }
 

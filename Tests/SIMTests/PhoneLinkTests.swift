@@ -41,10 +41,26 @@ extension Sandboxed {
         }
 
         @Test func filesRoundTrip() throws {
-            let a = Wire.Action.sendFiles(chat: "c", text: "look", files: [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
+            let a = Wire.Action.message(chat: "c", text: "look", shown: nil, files: [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
             let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))
-            guard case .sendFiles(let chat, let text, let files) = back else { Issue.record("wrong case"); return }
-            #expect(chat == "c" && text == "look" && files == [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
+            guard case .message(let chat, let text, let shown, let files) = back else { Issue.record("wrong case"); return }
+            #expect(chat == "c" && text == "look" && shown == nil && files == [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
+        }
+
+        /// A phone message's line names its files, never where the Mac saved them.
+        @Test func phoneLinesShowFileNames() {
+            let photo = Wire.Attachment(name: "Photo.jpg", data: Data())
+            #expect(PhoneBridge.shown("hi", shown: nil, files: []) == nil)
+            #expect(PhoneBridge.shown("long paste", shown: "[Pasted text #1]", files: []) == "[Pasted text #1]")
+            #expect(PhoneBridge.shown("look", shown: nil, files: [photo]) == "look\n\nAttached:\n- Photo.jpg")
+            #expect(PhoneBridge.shown("", shown: nil, files: [photo]) == "Attached:\n- Photo.jpg")
+        }
+
+        /// Fields added after version 1 are optional, so a phone can read a Mac from before them.
+        @Test func buddiesFromOlderMacsDecode() throws {
+            let old = Data(#"{"id":"a","screenName":"S","title":"T","group":"G","online":true,"busy":false,"tint":"sky","icon":"robot"}"#.utf8)
+            let b = try JSONDecoder().decode(Wire.Buddy.self, from: old)
+            #expect(b.wall == nil && b.elsewhere == nil)
         }
 
         @Test(arguments: [("photo.jpg", "photo.jpg"), ("../../etc/passwd", "passwd"), (".hidden", "hidden"),

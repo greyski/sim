@@ -40,6 +40,10 @@ public enum IconCatalog {
     }()
 
     public static let ids: [String] = entries.map(\.id)
+    private static let idSet = Set(ids)
+
+    /// Whether `id` names an icon in the catalog.
+    public static func contains(_ id: String) -> Bool { idSet.contains(id) }
 
     /// Category names in order.
     public static let groups: [String] = entries.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } }

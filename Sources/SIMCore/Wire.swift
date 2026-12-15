@@ -33,10 +33,16 @@ public enum Wire {
         public var model: String?
         /// The chat's own model alias, or nil for the default.
         public var modelOverride: String?
+        /// The background pattern's icon; nil from Macs before it was sent, meaning `icon`.
+        public var wall: String?
+        /// Open in another app, like a terminal, so messages from here can't reach it.
+        public var elsewhere: Bool?
 
         public init(id: String, screenName: String, title: String, group: String, online: Bool, busy: Bool,
                     tint: String, icon: String, model: String? = nil, modelOverride: String? = nil,
-                    pace: Double? = nil) {
+                    pace: Double? = nil, wall: String? = nil, elsewhere: Bool? = nil) {
+            self.wall = wall
+            self.elsewhere = elsewhere
             self.id = id
             self.pace = pace
             self.screenName = screenName
@@ -97,11 +103,17 @@ public enum Wire {
         public var verb: String
         /// How fast busy motion runs; see `Pace`. Nil means normal.
         public var pace: Double?
+        /// What each background helper or command is doing; nil when none run.
+        public var helpers: [String]?
+        /// Side helpers answering a message right now; nil when none.
+        public var sideAnswers: Int?
 
-        public init(busy: Bool, verb: String, pace: Double? = nil) {
+        public init(busy: Bool, verb: String, pace: Double? = nil, helpers: [String]? = nil, sideAnswers: Int? = nil) {
             self.busy = busy
             self.verb = verb
             self.pace = pace
+            self.helpers = helpers
+            self.sideAnswers = sideAnswers
         }
     }
 
@@ -132,7 +144,26 @@ public enum Wire {
     /// Things a Mac understands beyond `version`, sent after it. A phone offers
     /// a feature only when its Mac listed it.
     public enum Feature {
+        /// `Action.message`: files and a short shown text with a message.
         public static let attachments = "attachments"
+        /// New chat, delete, groups, merge, styles, profile and default model.
+        public static let manage = "manage"
+    }
+
+    /// App-wide settings the phone shows and can change.
+    public struct Settings: Codable, Hashable, Sendable {
+        /// Every group in Buddy List order, including empty ones.
+        public var groups: [String]
+        /// The default model's alias; nil or empty means the CLI's own default.
+        public var defaultModel: String?
+        /// What the default resolves to, like "Sonnet 5.5", when known.
+        public var defaultModelLabel: String?
+
+        public init(groups: [String], defaultModel: String? = nil, defaultModelLabel: String? = nil) {
+            self.groups = groups
+            self.defaultModel = defaultModel
+            self.defaultModelLabel = defaultModelLabel
+        }
     }
 
     /// Mac to phone.
@@ -153,6 +184,12 @@ public enum Wire {
         /// What this Mac can do beyond `version`; see `Feature`. Phones that
         /// don't know this update skip it.
         case features([String])
+        case settings(Settings)
+        /// The chat a phone's `newChat` started, once it has an id.
+        case opened(request: String, chat: String)
+        /// Something the person asked for didn't work, or is under way ("Writing a summary…").
+        /// `done` is false while it's still going.
+        case notice(text: String, done: Bool)
     }
 
     /// Phone to Mac.
@@ -162,8 +199,9 @@ public enum Wire {
         case open(chat: String)
         case close(chat: String)
         case send(chat: String, text: String)
-        /// A message with files; only sent to a Mac that listed `Feature.attachments`.
-        case sendFiles(chat: String, text: String, files: [Attachment])
+        /// A message that may carry files, and `shown`, the shorter text its line shows
+        /// (like a long paste's placeholder). Only for a Mac listing `Feature.attachments`.
+        case message(chat: String, text: String, shown: String?, files: [Attachment])
         case stop(chat: String)
         /// Nil goes back to the default model.
         case setModel(chat: String, alias: String?)
@@ -171,5 +209,25 @@ public enum Wire {
         case move(chat: String, group: String)
         /// Starts the new chat a line's split offer suggested.
         case acceptSplit(chat: String, line: String)
+
+        // The rest need `Feature.manage`.
+        /// Starts a chat with a first message; the Mac answers `opened` with `request`.
+        case newChat(request: String, text: String, shown: String?, files: [Attachment], group: String?)
+        /// `summarize` saves a summary to the project's memory first; otherwise
+        /// `permanently` picks between the Trash and gone for good.
+        case delete(chat: String, summarize: Bool, permanently: Bool)
+        case merge(keep: String, others: [String])
+        /// Stops a chat open elsewhere (like a terminal) once it's idle and carries it on in SIM.
+        case moveHere(chat: String)
+        case addGroup(name: String)
+        case renameGroup(old: String, new: String)
+        case deleteGroup(name: String)
+        /// Moves a group up (negative) or down in the Buddy List.
+        case moveGroup(name: String, by: Int)
+        /// Nil leaves that part as it is.
+        case setStyle(chat: String, icon: String?, wall: String?, tint: String?)
+        case setProfile(icon: String?, wallMotif: String?, wallColor: String?)
+        /// Empty goes back to the CLI's own default.
+        case setDefaultModel(alias: String)
     }
 }

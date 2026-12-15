@@ -193,7 +193,8 @@ final class PhoneBridge {
                 Log.info("phone bridge: \(device) speaks version \(version ?? 0): \(problem)")
                 return
             }
-            phone.channel.send(Wire.Update.features([Wire.Feature.attachments]))
+            phone.channel.send(Wire.Update.features([Wire.Feature.attachments, Wire.Feature.manage]))
+            phone.channel.send(Wire.Update.settings(settings))
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
             if let limits = Usage.shared.limits { phone.channel.send(Wire.Update.usage(limits)) }
@@ -210,12 +211,9 @@ final class PhoneBridge {
         case .close(let chat):
             phone.open.remove(chat)
         case .send(let chat, let text):
-            Task { await self.chat(chat)?.send(text) }
-        case .sendFiles(let chat, let text, let files):
-            guard let urls = Self.save(files) else { return Log.info("phone bridge: couldn't save attachments") }
-            let names = files.map { "- " + $0.safeName }.joined(separator: "\n")
-            let shown = (text.isEmpty ? "" : text + "\n\n") + "Attached:\n" + names
-            Task { await self.chat(chat)?.send(text, files: urls, shown: shown) }
+            deliver(text, shown: nil, files: [], to: chat, from: phone)
+        case .message(let chat, let text, let shown, let files):
+            deliver(text, shown: shown, files: files, to: chat, from: phone)
         case .stop(let chat):
             Chat.live(chat)?.stop()
         case .setModel(let chat, let alias):
@@ -234,7 +232,107 @@ final class PhoneBridge {
                 TopicSplit.accept(offer, line: l, in: c)
                 self.queueBuddies()
             }
+        case .newChat(let request, let text, let shown, let files, let group):
+            startChat(request: request, text: text, shown: shown, files: files, group: group, for: phone)
+        case .delete(let chat, let summarize, let permanently):
+            guard let b = AppState.shared.buddy(chat) else { return queueBuddies() }
+            Task {
+                if summarize { notify("Writing a summary of \"\(b.title)\"…", done: false) }
+                let problem = summarize ? await AppState.shared.deleteWithSummary(b)
+                    : AppState.shared.delete(b, permanently: permanently)
+                notify(problem ?? (summarize ? "Saved a summary and moved \"\(b.title)\" to the Trash." : nil), done: true)
+                queueBuddies()
+            }
+        case .merge(let keep, let others):
+            let s = AppState.shared
+            guard let k = s.buddy(keep) else { return queueBuddies() }
+            let rest = others.compactMap(s.buddy)
+            Task {
+                notify("Merging \(rest.count + 1) chats into \"\(k.title)\"…", done: false)
+                notify(await Merger.shared.merge(keep: k, others: rest) ?? "Merged into \"\(k.title)\".", done: true)
+                queueBuddies()
+            }
+        case .moveHere(let chat):
+            Task {
+                guard let c = await self.chat(chat) else { return }
+                notify(await c.moveHere(), done: true)
+                queueBuddies()
+            }
+        case .addGroup(let name):
+            AppState.shared.addGroup(name)
+        case .renameGroup(let old, let new):
+            AppState.shared.renameGroup(old, to: new)
+        case .deleteGroup(let name):
+            AppState.shared.deleteGroup(name)
+        case .moveGroup(let name, let by):
+            AppState.shared.moveGroup(name, by: by)
+        case .setStyle(let chat, let icon, let wall, let tint):
+            if let icon, IconCatalog.contains(icon) { BuddyIcons.set(icon, for: chat) }
+            if let wall, IconCatalog.contains(wall) { BuddyIcons.setWall(wall, for: chat) }
+            if let t = tint.flatMap(Tint.named) { Tints.keep(t, for: chat) }
+            queueBuddies()
+        case .setProfile(let icon, let motif, let color):
+            let book = BuddyIconBook.shared
+            if let icon, IconCatalog.contains(icon) { book.mine = icon }
+            if let motif, IconCatalog.contains(motif) { book.wallMotif = motif }
+            if let t = color.flatMap(Tint.named) { book.tint = t }
+        case .setDefaultModel(let alias):
+            guard alias.isEmpty || AgentModel.all.contains(where: { $0.alias == alias }) else { return }
+            Models.setDefault(alias)
+            queueBuddies()
         }
+    }
+
+    /// A message from a phone. A chat open elsewhere (like a terminal) can't take it,
+    /// so the phone hears why instead of the message vanishing.
+    private func deliver(_ text: String, shown: String?, files: [Wire.Attachment], to chat: String, from phone: Phone) {
+        if AppState.shared.runningElsewhere(chat) {
+            let title = AppState.shared.buddy(chat)?.title ?? "This chat"
+            phone.channel.send(Wire.Update.notice(
+                text: "\"\(title)\" is open somewhere else, like a terminal, so your message wasn't sent. Use Move Here to carry it on in SIM.",
+                done: true))
+            return queueBuddies()
+        }
+        guard let urls = Self.save(files) else {
+            return phone.channel.send(Wire.Update.notice(text: "Your Mac couldn't save those files.", done: true))
+        }
+        let shownText = Self.shown(text, shown: shown, files: files)
+        Task { await self.chat(chat)?.send(text, files: urls, shown: shownText) }
+    }
+
+    /// What the message's line shows: `shown` or the text, then the files by name
+    /// (not where the Mac saved them). Nil when that's just the text.
+    nonisolated static func shown(_ text: String, shown: String?, files: [Wire.Attachment]) -> String? {
+        guard shown != nil || !files.isEmpty else { return nil }
+        let head = shown ?? text
+        guard !files.isEmpty else { return head }
+        let names = files.map { "- " + $0.safeName }.joined(separator: "\n")
+        return (head.isEmpty ? "" : head + "\n\n") + "Attached:\n" + names
+    }
+
+    /// Starts a chat from a phone and tells it the chat's id once there is one.
+    private func startChat(request: String, text: String, shown: String?, files: [Wire.Attachment],
+                           group: String?, for phone: Phone) {
+        guard let urls = Self.save(files) else {
+            return phone.channel.send(Wire.Update.notice(text: "Your Mac couldn't save those files.", done: true))
+        }
+        let c = Chat(ref: .fresh())
+        if let group, AppState.shared.groups.groups.contains(group) { c.group = group }
+        c.send(text, files: urls, shown: Self.shown(text, shown: shown, files: files))
+        IMWindows.show(c)
+        Task {
+            guard await Handoff.wait(seconds: 120, until: { c.sessionId != nil }), let id = c.sessionId else {
+                return phone.channel.send(Wire.Update.notice(text: "The new chat didn't start. Try again from your Mac.", done: true))
+            }
+            phone.channel.send(Wire.Update.opened(request: request, chat: id))
+            queueBuddies()
+        }
+    }
+
+    /// Tells every phone, unless `text` is nil.
+    private func notify(_ text: String?, done: Bool) {
+        guard let text else { return }
+        for p in phones.values { p.channel.send(Wire.Update.notice(text: text, done: done)) }
     }
 
     // MARK: Buddies
@@ -242,6 +340,12 @@ final class PhoneBridge {
     private var profile: Wire.Profile {
         let b = BuddyIconBook.shared
         return Wire.Profile(name: ChatLine.myName, icon: b.mine, wallMotif: b.wallMotif, wallColor: b.tint.name)
+    }
+
+    private var settings: Wire.Settings {
+        let alias = ModelBook.shared.fallback
+        return Wire.Settings(groups: AppState.shared.groups.groups, defaultModel: alias,
+                             defaultModelLabel: alias.isEmpty ? nil : Models.label(alias))
     }
 
     private var buddies: [Wire.Buddy] {
@@ -252,7 +356,8 @@ final class PhoneBridge {
                            group: g, online: s.isOnline(b.id), busy: s.busy.contains(b.id),
                            tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id),
                            model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id),
-                           pace: s.paces[b.id])
+                           pace: s.paces[b.id], wall: BuddyIcons.wall(for: b.id),
+                           elsewhere: s.liveElsewhere.contains(b.id) ? true : nil)
             }
         }
     }
@@ -267,7 +372,7 @@ final class PhoneBridge {
     private func watchBuddies() {
         guard !watchingBuddies else { return }
         watchingBuddies = true
-        observe { [weak self] in _ = self?.buddies; _ = self?.profile } changed: { [weak self] in
+        observe { [weak self] in _ = self?.buddies; _ = self?.profile; _ = self?.settings } changed: { [weak self] in
             self?.queueBuddies()
         }
     }
@@ -279,9 +384,10 @@ final class PhoneBridge {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(200))
             buddiesQueued = false
-            let p = profile, b = buddies
+            let p = profile, b = buddies, st = settings
             for phone in phones.values {
                 phone.channel.send(Wire.Update.profile(p))
+                phone.channel.send(Wire.Update.settings(st))
                 phone.channel.send(Wire.Update.buddies(b))
             }
         }
@@ -310,7 +416,7 @@ final class PhoneBridge {
         guard !watched.contains(id) else { return }
         watched.insert(id)
         queueBuddies()   // the buddy list now reads this chat's model
-        observe { _ = c.lines; _ = c.answered; _ = c.typing; _ = c.verb; _ = c.motionPace } changed: { [weak self, weak c] in
+        observe { _ = c.lines; _ = c.answered; _ = c.typing; _ = c.verb; _ = c.motionPace; _ = c.helpers; _ = c.sideAnswers } changed: { [weak self, weak c] in
             guard let self, let c else { return }
             Task { @MainActor in self.push(c, id) }
         }
@@ -319,7 +425,8 @@ final class PhoneBridge {
     /// Sends each phone with the chat open what changed since it last heard.
     private func push(_ c: Chat, _ id: String) {
         let lines = c.lines.map { Self.wire($0, answered: c.answered.contains($0.id)) }
-        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased(), pace: c.motionPace == Pace.normal ? nil : c.motionPace)
+        let status = Wire.Status(busy: c.typing, verb: c.verb.lowercased(), pace: c.motionPace == Pace.normal ? nil : c.motionPace,
+                                 helpers: c.helpers.isEmpty ? nil : c.helpers, sideAnswers: c.sideAnswers == 0 ? nil : c.sideAnswers)
         for phone in phones.values where phone.open.contains(id) {
             if let old = phone.sent[id] {
                 let same = zip(old, lines).prefix { $0.id == $1.id }.count
@@ -337,7 +444,6 @@ final class PhoneBridge {
         }
     }
 
-    /// `answered` is the chat's own mark, as the Mac's cards show it.
     /// Where files sent from a phone are kept, one folder per message.
     nonisolated static let inbox = Paths.appSupport.appendingPathComponent("Phone Inbox", isDirectory: true)
 
@@ -363,6 +469,7 @@ final class PhoneBridge {
         }
     }
 
+    /// `answered` is the chat's own mark, as the Mac's cards show it.
     static func wire(_ l: ChatLine, answered: Bool) -> Wire.Line {
         let kind: Wire.Line.Kind = switch l.kind {
         case .me: .me

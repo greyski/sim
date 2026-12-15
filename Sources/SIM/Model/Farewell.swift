@@ -18,7 +18,7 @@ enum Farewell {
 
     /// Sends the chat's transcript to the model with `system`, after `preamble`.
     static func summarize(_ b: Buddy, system: String, preamble: String = "") async -> Summary {
-        let text = await Task.detached(priority: .userInitiated) { transcriptText(b.path) }.value
+        let text = transcriptText(await Chat.read(b))
         guard !text.isEmpty else { return .empty }
         guard let reply = await OneShot.ask(system: system, model: "sonnet",
                                           input: "\(preamble)Chat title: \(b.title)\n\nTranscript:\n\(text)")
@@ -27,8 +27,8 @@ enum Farewell {
     }
 
     /// Plain text; long transcripts keep only the start and the end.
-    nonisolated static func transcriptText(_ url: URL) -> String {
-        let lines = Transcript.load(url).compactMap { l -> String? in
+    nonisolated static func transcriptText(_ chat: [ChatLine]) -> String {
+        let lines = chat.compactMap { l -> String? in
             switch l.kind {
             case .me: return "Person: " + MessageHTML.plain(l.text)
             case .agent: return "Assistant: " + l.text

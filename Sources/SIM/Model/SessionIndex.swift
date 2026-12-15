@@ -1,5 +1,6 @@
 import Foundation
 import os
+import SIMCore
 
 /// One saved conversation, shown as a buddy in the Buddy List.
 struct Buddy: Identifiable, Hashable {
@@ -14,9 +15,12 @@ struct Buddy: Identifiable, Hashable {
     let modified: Date
     /// Tooltip text, formatted once.
     let info: String
+    /// The agent the chat runs on; it never changes.
+    let backend: BackendID
 
-    init(id: String, path: URL, title: String, cwd: String?, modified: Date) {
+    init(id: String, path: URL, title: String, cwd: String?, modified: Date, backend: BackendID = .claude) {
         self.id = id
+        self.backend = backend
         self.path = path
         self.title = title
         self.baseTitle = title

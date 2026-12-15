@@ -48,7 +48,8 @@ final class Chat {
     @ObservationIgnored private var firstPrompt: String?
     /// The emoji that came with the screen name, kept until the chat is titled.
     @ObservationIgnored private var nameEmoji: String?
-    @ObservationIgnored private var historyPath: URL?
+    /// The saved chat to load, until it has loaded.
+    @ObservationIgnored private var history: Buddy?
     static let defaultScreenName = "Buddy"
     var screenName: String = Chat.defaultScreenName {
         didSet {
@@ -119,7 +120,7 @@ final class Chat {
         let b = ref.sessionId.flatMap { AppState.shared.buddy($0) }
         title = b?.title ?? "Buddy #\(ref.number ?? 1)"
         cwd = Chat.workingFolder(b?.cwd)
-        historyPath = b?.path
+        history = b
         firstTint = Tints.tint(for: ref.sessionId)
         screenName = ScreenNames.name(for: ref.sessionId) ?? Chat.defaultScreenName
         modelOverride = Models.override(for: ref.sessionId)
@@ -149,7 +150,7 @@ final class Chat {
     }
 
     /// True once saved history has loaded, so new lines land after it.
-    var ready: Bool { historyPath == nil && !loading }
+    var ready: Bool { history == nil && !loading }
 
     /// Nil goes back to the default.
     func setModel(_ alias: String?) {
@@ -187,7 +188,7 @@ final class Chat {
                         model: String? = nil) -> Chat {
         let c = Chat(ref: ref)
         c.runningModel = model
-        c.historyPath = nil
+        c.history = nil
         c.lines = lines
         c.screenName = screenName
         c.busy = busy
@@ -201,14 +202,14 @@ final class Chat {
     /// Call from `.task`. Also names a saved chat that has no screen name yet.
     func load() async {
         await guessModel()
-        guard let path = historyPath, lines.isEmpty else { return }
-        historyPath = nil
+        guard let saved = history, lines.isEmpty else { return }
+        history = nil
         loading = true
         let t0 = Date()
-        let history = await Transcript.loadDetached(path)
-        Log.info("history: \(history.count) lines parsed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+        let loaded = await Chat.read(saved)
+        Log.info("history: \(loaded.count) lines parsed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         loading = false
-        lines = history
+        lines = loaded
         if let sid = sessionId, screenName == Chat.defaultScreenName, let t = AppState.shared.buddy(sid)?.title {
             Task {
                 guard let n = await ScreenNames.make(for: sid, topic: t) else { return }
@@ -218,14 +219,20 @@ final class Chat {
         }
     }
 
+    /// A saved chat's lines, read off the main thread.
+    static func read(_ b: Buddy) async -> [ChatLine] {
+        let store = AgentStores.history(b.backend)
+        return await Task.detached(priority: .userInitiated) { store.load(b) }.value
+    }
+
     /// Fills `lastModel` so the model tag names a real model before the agent starts.
     private func guessModel() async {
         guard lastModel == nil else { return }
-        let path = historyPath ?? sessionId.flatMap { AppState.shared.buddy($0)?.path }
-        let recent = AppState.shared.buddies.max { $0.modified < $1.modified }?.path
-        let settings = Paths.agentHome.appendingPathComponent("settings.json")
+        let saved = history ?? sessionId.flatMap { AppState.shared.buddy($0) }
+        let recent = AppState.shared.buddies.max { $0.modified < $1.modified }
+        let store = AgentStores.history(saved?.backend ?? .claude)
         lastModel = await Task.detached(priority: .utility) {
-            path.flatMap(Models.lastModel(in:)) ?? Models.cliDefault(settings: settings, recent: recent)
+            saved.flatMap(store.lastModel) ?? store.defaultModel(recent: recent)
         }.value
     }
 
@@ -411,9 +418,9 @@ final class Chat {
         }
         guard kill(other.pid, 0) != 0 else { return "It didn't stop there. Quit it in that window instead." }
         Log.info("moved \(sid) here from pid \(other.pid)")
-        if let path = AppState.shared.buddy(sid)?.path {   // it may have moved on since this window loaded
+        if let b = AppState.shared.buddy(sid) {   // it may have moved on since this window loaded
             flush()
-            lines = await Transcript.loadDetached(path)
+            lines = await Chat.read(b)
         }
         connect()
         return nil

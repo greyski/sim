@@ -174,11 +174,6 @@ enum Transcript {
         return lines
     }
 
-    /// `load`, off the main thread.
-    static func loadDetached(_ url: URL) async -> [ChatLine] {
-        await Task.detached(priority: .userInitiated) { load(url) }.value
-    }
-
     /// One saved entry's items: the person's words or the agent's reply and tool calls.
     static func items(_ obj: [String: Any]) -> [AgentItem] {
         if obj["isSidechain"] as? Bool == true { return [] }

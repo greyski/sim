@@ -38,7 +38,7 @@ final class AppState {
     @ObservationIgnored private var scanning = false
     /// New IMs opened this run, for "Buddy #n" numbering.
     @ObservationIgnored var newChats = 0
-    @ObservationIgnored private var registryWatch: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var registryWatches: [DispatchSourceFileSystemObject] = []
 
     private init() {
         refresh()
@@ -48,20 +48,22 @@ final class AppState {
         watchRegistry()
     }
 
-    /// Watches the CLI's session registry so liveness updates between scans.
+    /// Watches each agent's live-session registry so liveness updates between scans.
     private func watchRegistry() {
-        let fd = open(Paths.sessions.path, O_EVTONLY)
-        guard fd >= 0 else { return }
-        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
-        src.setEventHandler { MainActor.assumeIsolated { AppState.shared.refreshLive() } }
-        src.setCancelHandler { close(fd) }
-        src.resume()
-        registryWatch = src
+        for folder in AgentStores.registries.compactMap(\.watchFolder) {
+            let fd = open(folder.path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
+            src.setEventHandler { MainActor.assumeIsolated { AppState.shared.refreshLive() } }
+            src.setCancelHandler { close(fd) }
+            src.resume()
+            registryWatches.append(src)
+        }
     }
 
     /// Cheap: re-reads the live registry only, not the transcripts.
     func refreshLive() {
-        let elsewhere = Set(AppState.foreignSessions(AppState.readLiveRegistry()).map(\.sessionId))
+        let elsewhere = Set(AppState.foreignSessions(AgentStores.live()).map(\.sessionId))
         if elsewhere != liveElsewhere {
             liveElsewhere = elsewhere
             Log.info("live elsewhere: \(elsewhere.count)")
@@ -73,9 +75,9 @@ final class AppState {
         guard !scanning else { return }
         scanning = true
         Task.detached(priority: .utility) {
-            let list = SessionIndex.scan()
-            let live = AppState.readLiveRegistry()
-            let folder = list.isEmpty ? SessionIndex.folderState() : "ok"
+            let list = AgentStores.scan()
+            let live = AgentStores.live()
+            let folder = list.isEmpty ? AgentStores.histories.map { $0.folderState() }.joined(separator: ",") : "ok"
             await MainActor.run {
                 let s = AppState.shared
                 if s.reportedChats == nil || (s.reportedChats == 0) != list.isEmpty {
@@ -215,29 +217,6 @@ final class AppState {
         commit(gs)
     }
 
-    typealias LiveSession = (sessionId: String, pid: Int32, idle: Bool)
-
-    /// Live sessions from the CLI's registry. Leftover chat processes from a
-    /// previous SIM run are killed, or their sessions would be read-only here.
-    nonisolated static func readLiveRegistry() -> [LiveSession] {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: Paths.sessions, includingPropertiesForKeys: nil) else { return [] }
-        var out: [LiveSession] = []
-        for f in files where f.pathExtension == "json" {
-            guard let d = try? Data(contentsOf: f),
-                  let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  let sid = obj["sessionId"] as? String,
-                  let pid = (obj["pid"] as? NSNumber)?.int32Value else { continue }
-            guard kill(pid, 0) == 0 || errno == EPERM else { continue }
-            if AgentLink.isLeftoverSIMChat(pid) {
-                kill(pid, SIGTERM)
-                Log.info("stopped leftover SIM chat \(sid) (pid \(pid))")
-                continue
-            }
-            out.append((sid, pid, obj["status"] as? String == "idle"))
-        }
-        return out
-    }
-
     /// Live sessions whose process isn't one of SIM's own chats.
     private static func foreignSessions(_ live: [LiveSession]) -> [LiveSession] {
         live.filter { !AgentLink.ownPids.contains($0.pid) }
@@ -245,7 +224,7 @@ final class AppState {
 
     /// The session's process when it's running outside SIM, and whether it's idle.
     func elsewhereSession(_ sessionId: String) -> (pid: Int32, idle: Bool)? {
-        AppState.foreignSessions(AppState.readLiveRegistry())
+        AppState.foreignSessions(AgentStores.live())
             .first { $0.sessionId == sessionId }
             .map { ($0.pid, $0.idle) }
     }
@@ -280,21 +259,8 @@ final class AppState {
     func delete(_ b: Buddy, permanently: Bool = false) -> String? {
         if let problem = elsewhereProblem(b) { return problem }
         windows[b.id]?.window?.performClose(nil)
-        let fm = FileManager.default
-        let helpers = b.path.deletingPathExtension()   // <dir>/<session>/
-        var failed: [String] = []
-        for url in [b.path, helpers] where fm.fileExists(atPath: url.path) {
-            do {
-                if permanently { try fm.removeItem(at: url) }
-                else { try fm.trashItem(at: url, resultingItemURL: nil) }
-            } catch {
-                Log.info("delete failed \(url.path): \(error)")
-                failed.append(url.lastPathComponent)
-            }
-        }
-        if fm.fileExists(atPath: b.path.path) {
-            return "Couldn't delete \"\(b.title)\"."   // transcript still there: keep the buddy
-        }
+        let result = AgentStores.history(b.backend).delete(b, permanently: permanently)
+        guard result.removed else { return "Couldn't delete \"\(b.title)\"." }   // still there: keep the buddy
         titles[b.id] = nil
         Titles.save(titles)
         var gs = groups
@@ -302,7 +268,7 @@ final class AppState {
         commit(gs)
         buddies.removeAll { $0.id == b.id }
         Log.info("deleted \(b.id) permanently=\(permanently)")
-        return failed.isEmpty ? nil : "Deleted, but some of its files couldn't be removed."
+        return result.leftovers.isEmpty ? nil : "Deleted, but some of its files couldn't be removed."
     }
 
     /// Puts a new IM window beside the Buddy List, cascading.

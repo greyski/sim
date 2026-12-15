@@ -7,3 +7,42 @@ public struct BackendID: RawRepresentable, Codable, Hashable, Sendable {
 
     public static let claude = BackendID(rawValue: "claude")
 }
+
+/// Something an agent can do natively. Where one is missing SIM emulates the
+/// feature, or, for data only the agent's service has (like usage limits), leaves it out.
+public enum AgentCapability: String, Codable, CaseIterable, Sendable {
+    /// Picks up a saved chat by id.
+    case resume
+    /// Changes model without restarting.
+    case liveModelSwitch
+    /// Takes a message while it's working.
+    case steer
+    case interrupt
+    case backgroundTasks
+    case usageLimits
+    /// Manages tool servers (MCP) itself.
+    case mcp
+    /// Its own remote access, beside SIM's relay.
+    case remoteControl
+    /// Answers from a copy of a session while the session works.
+    case sideAnswers
+    case images
+}
+
+/// An agent the Mac drives, for the phone.
+public struct AgentInfo: Codable, Hashable, Sendable {
+    public var id: String
+    /// Like "Claude".
+    public var name: String
+    /// New chats need a signed-in agent; chats on a signed-out one are read-only.
+    public var signedIn: Bool
+    /// `AgentCapability` raw values; unknown ones from newer Macs are kept as strings.
+    public var capabilities: [String]
+
+    public init(id: String, name: String, signedIn: Bool, capabilities: [String]) {
+        self.id = id
+        self.name = name
+        self.signedIn = signedIn
+        self.capabilities = capabilities
+    }
+}

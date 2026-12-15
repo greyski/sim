@@ -42,6 +42,15 @@ final class PhoneLink {
     /// The models a chat can run, as the Mac lists them; older Macs don't, so the
     /// shared list stands in.
     var models: [AgentModel] { settings?.models ?? AgentModel.all }
+    /// Agents a new chat can start on, the Mac's pick first; empty from older Macs.
+    var readyAgents: [AgentInfo] { settings?.agents?.filter(\.signedIn) ?? [] }
+    /// False only when the Mac says no agent is signed in.
+    var canStartChat: Bool { settings?.agents.map { $0.contains(where: \.signedIn) } ?? true }
+
+    /// What a buddy's agent is called; chats from older Macs ran the only agent there was.
+    func agentName(_ id: String?) -> String {
+        settings?.agents?.first { $0.id == id }?.name ?? "The agent"
+    }
     /// Chats started from here by request id, once the Mac has given them an id.
     private(set) var started: [String: String] = [:]
 
@@ -229,7 +238,8 @@ final class PhoneLink {
 
     /// Starts a chat with a first message. Returns the request id; `started[id]` is the
     /// chat once the Mac has made it. Nil when not connected.
-    func newChat(_ text: String, shown: String? = nil, files: [Wire.Attachment] = [], group: String? = nil) -> String? {
+    func newChat(_ text: String, shown: String? = nil, files: [Wire.Attachment] = [], group: String? = nil,
+                 agent: String? = nil) -> String? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty || !files.isEmpty else { return nil }
         let request = UUID().uuidString
@@ -244,7 +254,7 @@ final class PhoneLink {
             return request
         }
         guard canManage, let c = channel, c.isReady else { return nil }
-        c.send(Wire.Action.newChat(request: request, text: t, shown: shown, files: files, group: group))
+        c.send(Wire.Action.newChat(request: request, text: t, shown: shown, files: files, group: group, agent: agent))
         return request
     }
 

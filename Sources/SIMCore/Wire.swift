@@ -37,10 +37,17 @@ public enum Wire {
         public var wall: String?
         /// Open in another app, like a terminal, so messages from here can't reach it.
         public var elsewhere: Bool?
+        /// The `AgentInfo.id` of the agent the chat runs on; nil from Macs before there was a choice.
+        public var agent: String?
+        /// Its agent isn't signed in on the Mac, so the chat is read-only.
+        public var signedOut: Bool?
 
         public init(id: String, screenName: String, title: String, group: String, online: Bool, busy: Bool,
                     tint: String, icon: String, model: String? = nil, modelOverride: String? = nil,
-                    pace: Double? = nil, wall: String? = nil, elsewhere: Bool? = nil) {
+                    pace: Double? = nil, wall: String? = nil, elsewhere: Bool? = nil,
+                    agent: String? = nil, signedOut: Bool? = nil) {
+            self.agent = agent
+            self.signedOut = signedOut
             self.wall = wall
             self.elsewhere = elsewhere
             self.id = id
@@ -160,10 +167,13 @@ public enum Wire {
         public var defaultModelLabel: String?
         /// The models the Mac's agent can run, in menu order.
         public var models: [AgentModel]?
+        /// The agents the Mac drives, the one new chats start on first; nil from older Macs.
+        public var agents: [AgentInfo]?
 
         public init(groups: [String], defaultModel: String? = nil, defaultModelLabel: String? = nil,
-                    models: [AgentModel]? = nil) {
+                    models: [AgentModel]? = nil, agents: [AgentInfo]? = nil) {
             self.groups = groups
+            self.agents = agents
             self.models = models
             self.defaultModel = defaultModel
             self.defaultModelLabel = defaultModelLabel
@@ -216,7 +226,8 @@ public enum Wire {
 
         // The rest need `Feature.manage`.
         /// Starts a chat with a first message; the Mac answers `opened` with `request`.
-        case newChat(request: String, text: String, shown: String?, files: [Attachment], group: String?)
+        /// `agent` is an `AgentInfo.id`; nil means the Mac's pick.
+        case newChat(request: String, text: String, shown: String?, files: [Attachment], group: String?, agent: String?)
         /// `summarize` saves a summary to the project's memory first; otherwise
         /// `permanently` picks between the Trash and gone for good.
         case delete(chat: String, summarize: Bool, permanently: Bool)

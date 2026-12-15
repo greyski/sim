@@ -90,6 +90,7 @@ struct SIMCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New IM") { IMWindows.show(IMRef.fresh()) }
                 .keyboardShortcut("n")
+                .disabled(Backends.forNewChat == nil)
             Button("Buddy List") { openWindow(id: "buddies") }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
             Button("Sign On…") { openWindow(id: "signon") }

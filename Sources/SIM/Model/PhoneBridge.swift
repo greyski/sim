@@ -232,8 +232,9 @@ final class PhoneBridge {
                 TopicSplit.accept(offer, line: l, in: c)
                 self.queueBuddies()
             }
-        case .newChat(let request, let text, let shown, let files, let group):
-            startChat(request: request, text: text, shown: shown, files: files, group: group, for: phone)
+        case .newChat(let request, let text, let shown, let files, let group, let agent):
+            startChat(request: request, text: text, shown: shown, files: files, group: group,
+                      agent: agent.map(BackendID.init(rawValue:)), for: phone)
         case .delete(let chat, let summarize, let permanently):
             guard let b = AppState.shared.buddy(chat) else { return queueBuddies() }
             Task {
@@ -293,6 +294,12 @@ final class PhoneBridge {
                 done: true))
             return queueBuddies()
         }
+        if let b = AppState.shared.buddy(chat), !Backends.get(b.backend).signedIn {
+            phone.channel.send(Wire.Update.notice(
+                text: "Sign on to \(Backends.get(b.backend).name) on your Mac to keep chatting in \"\(b.title)\". Your message wasn't sent.",
+                done: true))
+            return queueBuddies()
+        }
         guard let urls = Self.save(files) else {
             return phone.channel.send(Wire.Update.notice(text: "Your Mac couldn't save those files.", done: true))
         }
@@ -312,11 +319,16 @@ final class PhoneBridge {
 
     /// Starts a chat from a phone and tells it the chat's id once there is one.
     private func startChat(request: String, text: String, shown: String?, files: [Wire.Attachment],
-                           group: String?, for phone: Phone) {
+                           group: String?, agent: BackendID?, for phone: Phone) {
+        let pick = agent.map(Backends.get).flatMap { $0.signedIn ? $0 : nil } ?? Backends.forNewChat
+        guard let pick else {
+            return phone.channel.send(Wire.Update.notice(text: "Sign on to an agent on your Mac to start a chat.", done: true))
+        }
         guard let urls = Self.save(files) else {
             return phone.channel.send(Wire.Update.notice(text: "Your Mac couldn't save those files.", done: true))
         }
-        let c = Chat(ref: .fresh())
+        Backends.picked(pick.id)
+        let c = Chat(ref: .fresh(agent: pick.id))
         if let group, AppState.shared.groups.groups.contains(group) { c.group = group }
         c.send(text, files: urls, shown: Self.shown(text, shown: shown, files: files))
         IMWindows.show(c)
@@ -345,7 +357,8 @@ final class PhoneBridge {
     private var settings: Wire.Settings {
         let alias = ModelBook.shared.fallback
         return Wire.Settings(groups: AppState.shared.groups.groups, defaultModel: alias,
-                             defaultModelLabel: alias.isEmpty ? nil : Models.label(alias), models: AgentModel.all)
+                             defaultModelLabel: alias.isEmpty ? nil : Models.label(alias), models: AgentModel.all,
+                             agents: Backends.info)
     }
 
     private var buddies: [Wire.Buddy] {
@@ -357,7 +370,8 @@ final class PhoneBridge {
                            tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id),
                            model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id),
                            pace: s.paces[b.id], wall: BuddyIcons.wall(for: b.id),
-                           elsewhere: s.liveElsewhere.contains(b.id) ? true : nil)
+                           elsewhere: s.liveElsewhere.contains(b.id) ? true : nil,
+                           agent: b.backend.rawValue, signedOut: Backends.get(b.backend).signedIn ? nil : true)
             }
         }
     }

@@ -8,8 +8,11 @@ struct ClaudeBackend: AgentBackend {
 
     let id = BackendID.claude
     let name = "Claude"
+    let capabilities = Set(AgentCapability.allCases)
     let history: any HistoryStore = ClaudeHistory()
     let registry: (any LiveRegistry)? = ClaudeRegistry()
+
+    @MainActor var signedIn: Bool { [.signedIn, .unknown].contains(Auth.shared.state) }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession {
         ClaudeLink(onEvent: onEvent)

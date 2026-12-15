@@ -74,7 +74,6 @@ struct BuddyListView: View {
     @State private var ui = BuddyListUI()
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
     private static let screenName: String = {
         let full = NSFullUserName()
@@ -108,10 +107,8 @@ struct BuddyListView: View {
             BuddyIcons.backfill(state.buddies.map { ($0.id, $0.title) })
         }
         .onChange(of: auth.state) {
-            if auth.state == .signedOut {
-                openWindow(id: "signon")
-                dismissWindow(id: "buddies")
-            }
+            // Chats stay readable while signed off; Sign On is how to carry them on.
+            if auth.state == .signedOut { openWindow(id: "signon") }
         }
         .alert("Rename Buddy", isPresented: isSet($ui.renaming)) {
             TextField("Screen name", text: $ui.nameField)
@@ -202,9 +199,11 @@ struct BuddyListView: View {
     private var bottomBar: some View {
         Grid(horizontalSpacing: 0, verticalSpacing: 6) {
             GridRow {
-                barButton("IM", icon: "im", fallback: "square.and.pencil", help: "New IM") {
+                barButton("IM", icon: "im", fallback: "square.and.pencil",
+                          help: Backends.forNewChat == nil ? "Sign on to start a new IM" : "New IM") {
                     IMWindows.show(IMRef.fresh())
                 }
+                .disabled(Backends.forNewChat == nil)
                 barButton("Group", icon: "group", fallback: "folder.badge.plus", help: "New Group") {
                     ui.newGroup()
                 }
@@ -226,9 +225,15 @@ struct BuddyListView: View {
                           help: "Update SIM") {
                     Updater.shared.checkNow(installing: true)
                 }
-                barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
-                          help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {
-                    auth.signOff()
+                if auth.state == .signedOut {
+                    barButton("Sign On", icon: "signon", fallback: "figure.walk", help: "Sign On") {
+                        openWindow(id: "signon")
+                    }
+                } else {
+                    barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
+                              help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {
+                        auth.signOff()
+                    }
                 }
             }
         }

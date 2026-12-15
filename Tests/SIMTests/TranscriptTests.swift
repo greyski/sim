@@ -163,8 +163,8 @@ extension Sandboxed {
         }
 
         @Test func noRouteInTheSandbox() async {
-            #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true, on: Backends.preferred) == nil)
-            #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp"), on: Backends.preferred) == nil)
+            #expect(await Triage.route("hi", context: "", canInterrupt: true, canSide: true, on: Backends.get(.claude)) == nil)
+            #expect(await Triage.side("hi", sessionId: "x", cwd: URL(fileURLWithPath: "/tmp"), on: Backends.get(.claude)) == nil)
         }
     }
 

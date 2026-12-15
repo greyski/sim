@@ -47,7 +47,8 @@ final class ConnectionStore {
         defer { loading = false }
         if probe?.isRunning != true {
             guard windowOpen else { return }
-            let link = Backends.preferred.session { _ in }
+            guard let agent = Backends.toolServers else { return }
+            let link = agent.session { _ in }
             do {
                 try link.start(SessionStart(cwd: FileManager.default.homeDirectoryForCurrentUser))
             } catch {

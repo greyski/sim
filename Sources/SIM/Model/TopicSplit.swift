@@ -24,7 +24,8 @@ enum TopicSplit {
         let trigger = chat.lines.prefix { $0.id != line.id }.last { $0.kind == .me }.map { MessageHTML.plain($0.text) }
         let next = Handoff.newChat(brief(offer, from: from, trigger: trigger),
                                    topic: "\(offer.topic)\n\(offer.brief)",
-                                   group: chat.sessionId.map { AppState.shared.groups.group(of: $0) })
+                                   group: chat.sessionId.map { AppState.shared.groups.group(of: $0) },
+                                   agent: chat.agent.id)
         Task {
             // The note names the new buddy, so it waits for the screen name.
             _ = await Handoff.wait(seconds: 10, until: { !next.naming })

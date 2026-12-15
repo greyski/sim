@@ -92,8 +92,11 @@ The Claude ACP adapter is useful as a debug-only conformance check for the ACP b
 3. Claude history and live registry behind `HistoryStore` and `LiveRegistry`; `Buddy.backend`.
 4. `AgentBackend` and the `Backends` registry; Claude files move to `Backends/Claude/`;
    helpers run on the chat's own agent.
-5. Capabilities decide between native and emulated paths (not whether a feature exists);
-   Wire carries each buddy's agent; signed-out agents leave chats readable.
+5. Each backend declares its capabilities and sign-in; the Wire carries each buddy's agent,
+   whether it's signed in, and the agent list (New IM on the phone picks one when more than
+   one is signed in); signed-out agents leave chats readable. The emulated paths themselves
+   (queued mid-reply messages, transcript-primed side answers and resume) land with the ACP
+   backend in steps 7 and 8, where there is an agent to exercise them.
 6. ACP JSON-RPC connection.
 7. ACP session and SIM-owned history.
 8. ACP backend from `agents.json` with a Gemini preset; New IM picks the agent.

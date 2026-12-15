@@ -60,7 +60,24 @@ extension Sandboxed {
         @Test func buddiesFromOlderMacsDecode() throws {
             let old = Data(#"{"id":"a","screenName":"S","title":"T","group":"G","online":true,"busy":false,"tint":"sky","icon":"robot"}"#.utf8)
             let b = try JSONDecoder().decode(Wire.Buddy.self, from: old)
-            #expect(b.wall == nil && b.elsewhere == nil)
+            #expect(b.wall == nil && b.elsewhere == nil && b.agent == nil && b.signedOut == nil)
+        }
+
+        /// A phone from before agents could be picked still starts chats, on the Mac's pick.
+        @Test func newChatWithoutAnAgentDecodes() throws {
+            let old = Data(#"{"newChat":{"request":"r","text":"hi","files":[]}}"#.utf8)
+            guard case .newChat(_, let text, _, _, _, let agent) = try JSONDecoder().decode(Wire.Action.self, from: old) else {
+                Issue.record("wrong case"); return
+            }
+            #expect(text == "hi" && agent == nil)
+        }
+
+        /// A capability added by a newer Mac reaches an older phone as a plain string.
+        @Test func agentInfoKeepsUnknownCapabilities() throws {
+            let json = Data(#"{"groups":[],"agents":[{"id":"x","name":"X","signedIn":false,"capabilities":["mcp","teleport"]}]}"#.utf8)
+            let s = try JSONDecoder().decode(Wire.Settings.self, from: json)
+            #expect(s.agents?.first?.capabilities == ["mcp", "teleport"])
+            #expect(s.agents?.first?.signedIn == false)
         }
 
         @Test(arguments: [("photo.jpg", "photo.jpg"), ("../../etc/passwd", "passwd"), (".hidden", "hidden"),

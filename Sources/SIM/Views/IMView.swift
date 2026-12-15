@@ -24,6 +24,7 @@ struct IMView: View {
                     .classicBox()
             }
             if chat.openElsewhere { ElsewhereNote(chat: chat) }
+            else if !chat.agent.signedIn { SignedOutNote(agent: chat.agent.name) }
             HStack(alignment: .top, spacing: 6) {
                 let me = BuddyIconBook.shared
                 IconColumn(icon: me.mine, motif: me.wallMotif, hue: me.tint.hue,
@@ -82,6 +83,30 @@ private struct DropHighlight: View {
 extension FocusedValues {
     /// The chat in the key IM window, for menu commands.
     @Entry var chat: Chat?
+}
+
+/// Shown while the chat's agent is signed out: the chat stays readable, and Sign On carries it on.
+struct SignedOutNote: View {
+    let agent: String
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "person.crop.circle.badge.xmark")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(agent) is signed off.").font(.callout.weight(.semibold))
+                Text("Sign on to keep chatting. Everything here stays saved.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Sign On") { openWindow(id: "signon") }
+        }
+        .foregroundStyle(Theme.ink)
+        .noteBackground()
+        .padding(.horizontal, Classic.shared.on ? 0 : 6)
+    }
 }
 
 /// Shown while the chat is open elsewhere (usually a terminal), with Move Here to carry it on in SIM.
@@ -388,7 +413,7 @@ private struct ComposerView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty
     }
 
-    private var canSend: Bool { !live && !chat.openElsewhere && hasDraft }
+    private var canSend: Bool { !live && !chat.openElsewhere && chat.agent.signedIn && hasDraft }
 
     var body: some View {
         let me = BuddyIconBook.shared.tint

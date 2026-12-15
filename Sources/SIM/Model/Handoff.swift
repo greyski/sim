@@ -23,8 +23,8 @@ enum Handoff {
     /// Opens a new chat whose first message is `text`. `topic` names the chat;
     /// `group` is the Buddy List group it joins.
     @MainActor
-    static func newChat(_ text: String, topic: String, group: String?) -> Chat {
-        let chat = Chat(ref: .fresh())
+    static func newChat(_ text: String, topic: String, group: String?, agent: BackendID) -> Chat {
+        let chat = Chat(ref: .fresh(agent: agent))
         chat.group = group
         chat.send(text, display: shown(text), topic: topic)
         IMWindows.show(chat)

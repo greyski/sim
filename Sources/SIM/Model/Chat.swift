@@ -6,14 +6,16 @@ import Foundation
 /// for a chat with no session yet.
 struct IMRef: Hashable {
     var key: String
+    /// A new chat's agent; nil takes `Backends.forNewChat`. Saved chats use their own.
+    var agent: BackendID?
     var sessionId: String? { key.hasPrefix("new:") ? nil : key }
     /// The "Buddy #n" label of a new chat, until it's titled.
     var number: Int? { key.hasPrefix("new:") ? Int(key.split(separator: ":")[1]) : nil }
 
-    @MainActor static func fresh() -> IMRef {
+    @MainActor static func fresh(agent: BackendID? = nil) -> IMRef {
         let s = AppState.shared
         s.newChats += 1
-        return IMRef(key: "new:\(s.buddies.count + s.newChats):" + UUID().uuidString)
+        return IMRef(key: "new:\(s.buddies.count + s.newChats):" + UUID().uuidString, agent: agent)
     }
 }
 
@@ -123,7 +125,7 @@ final class Chat {
         title = b?.title ?? "Buddy #\(ref.number ?? 1)"
         cwd = Chat.workingFolder(b?.cwd)
         history = b
-        agent = Backends.get(b?.backend ?? Backends.preferred.id)
+        agent = Backends.get(b?.backend ?? ref.agent ?? Backends.forNewChat?.id ?? Backends.all[0].id)
         firstTint = Tints.tint(for: ref.sessionId)
         screenName = ScreenNames.name(for: ref.sessionId) ?? Chat.defaultScreenName
         modelOverride = Models.override(for: ref.sessionId)
@@ -431,6 +433,7 @@ final class Chat {
 
     /// Failures are reported to `PhoneAccess`.
     func enableRemoteControl() {
+        guard agent.capabilities.contains(.remoteControl) else { return }
         Task {
             if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why) }
         }

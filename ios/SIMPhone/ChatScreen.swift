@@ -25,6 +25,7 @@ struct ChatScreen: View {
             }
             TranscriptView(chat: chat, composing: composing, finding: $finding, findText: $findText)
             if buddy?.elsewhere == true { ElsewhereNote(chat: chat) }
+            else if buddy?.signedOut == true { SignedOutNote(chat: chat) }
             Composer(chat: chat, composing: $composing)
         }
         .background(tint.body.ignoresSafeArea())
@@ -75,6 +76,35 @@ struct ChatScreen: View {
         }
     }
     #endif
+}
+
+/// Shown while the chat's agent is signed off on the Mac: the chat stays readable.
+private struct SignedOutNote: View {
+    let chat: String
+    private var link = PhoneLink.shared
+
+    init(chat: String) { self.chat = chat }
+
+    var body: some View {
+        let buddy = link.buddy(chat)
+        let tint = buddy?.look ?? Tint.all[0]
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "person.crop.circle.badge.xmark").foregroundStyle(tint.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(link.agentName(buddy?.agent)) is signed off on your Mac.").font(.footnote.weight(.semibold))
+                Text("Sign on there to keep chatting. Everything here stays saved.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.surface)
+        .overlay(alignment: .top) { Rectangle().fill(tint.border).frame(height: 0.5) }
+    }
 }
 
 /// Shown while the chat is open elsewhere (usually a terminal), with Move Here to carry it on
@@ -1112,8 +1142,8 @@ private struct Composer: View {
         let busy = link.status[chat]?.busy == true
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         let stop = busy && empty
-        let elsewhere = link.buddy(chat)?.elsewhere == true
-        let canSend = !empty && !elsewhere
+        let readOnly = link.buddy(chat).map { $0.elsewhere == true || $0.signedOut == true } ?? false
+        let canSend = !empty && !readOnly
         return HStack(alignment: .bottom, spacing: 10) {
             if link.canAttach { AttachButton(tint: me, add: add) }
             TextField("Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, axis: .vertical)

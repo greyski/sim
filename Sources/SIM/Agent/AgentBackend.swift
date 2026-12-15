@@ -11,8 +11,12 @@ protocol AgentBackend: Sendable {
     var id: BackendID { get }
     /// What the person sees, like "Claude".
     var name: String { get }
+    var capabilities: Set<AgentCapability> { get }
     var history: any HistoryStore { get }
     var registry: (any LiveRegistry)? { get }
+
+    /// Signed in, or not known yet. Chats on a signed-out agent are read-only.
+    @MainActor var signedIn: Bool { get }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession
     /// A single unsaved prompt with no tools. Nil on failure.
@@ -39,8 +43,30 @@ enum Backends {
         all.first { $0.id == id } ?? all[0]
     }
 
-    /// The agent a new chat starts on.
-    static var preferred: any AgentBackend { all[0] }
+    /// The agent a new chat starts on when it can't ask: the last one picked if it's
+    /// still signed in, else the first signed-in one. Nil when none is signed in.
+    @MainActor static var forNewChat: (any AgentBackend)? {
+        let ready = all.filter(\.signedIn)
+        let last = Paths.defaults.string(forKey: lastPickKey).map(BackendID.init(rawValue:))
+        return ready.first { $0.id == last } ?? ready.first
+    }
+
+    /// Remembers the agent picked for a new chat, to offer it first next time.
+    @MainActor static func picked(_ id: BackendID) { Paths.defaults.set(id.rawValue, forKey: lastPickKey) }
+
+    private static let lastPickKey = "lastAgent"
+
+    /// The first agent that manages tool servers itself, for the Connections window.
+    static var toolServers: (any AgentBackend)? { all.first { $0.capabilities.contains(.mcp) } }
+
+    /// For the phone, the one new chats start on first.
+    @MainActor static var info: [AgentInfo] {
+        let first = forNewChat?.id
+        return all.sorted { a, _ in a.id == first }.map {
+            AgentInfo(id: $0.id.rawValue, name: $0.name, signedIn: $0.signedIn,
+                      capabilities: AgentCapability.allCases.filter($0.capabilities.contains).map(\.rawValue))
+        }
+    }
 
     /// Every agent's chats, most recent first.
     static func scan() -> [Buddy] {

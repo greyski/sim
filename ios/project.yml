@@ -20,6 +20,7 @@ targets:
         NSLocalNetworkUsageDescription: SIM connects to SIM on your Mac over your Wi-Fi.
         NSBonjourServices: [_sim._tcp]
         NSCameraUsageDescription: SIM scans the pairing code shown on your Mac.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: io.github.greyski.sim.pair
             CFBundleURLSchemes: [sim-pair]

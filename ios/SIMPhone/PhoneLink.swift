@@ -47,6 +47,12 @@ final class PhoneLink {
     /// False only when the Mac says no agent is signed in.
     var canStartChat: Bool { settings?.agents.map { $0.contains(where: \.signedIn) } ?? true }
 
+    /// A buddy's agent icon; chats from older Macs don't say, and nil from Macs before icons.
+    func agentIcon(_ id: String?) -> String? {
+        let agents = settings?.agents ?? []
+        return (agents.first { $0.id == id } ?? (id == nil && agents.count == 1 ? agents.first : nil))?.icon
+    }
+
     /// What a buddy's agent is called; chats from older Macs ran the only agent there was.
     func agentName(_ id: String?) -> String {
         settings?.agents?.first { $0.id == id }?.name ?? "The agent"

@@ -31,7 +31,14 @@ struct NewChatSheet: View {
                 }
                 if link.readyAgents.count > 1 {
                     Picker("Agent", selection: $agent) {
-                        ForEach(link.readyAgents, id: \.id) { Text($0.name).tag($0.id) }
+                        ForEach(link.readyAgents, id: \.id) { a in
+                            Label {
+                                Text(a.name)
+                            } icon: {
+                                AgentMark(icon: a.icon, color: link.profile.tint.color)
+                            }
+                            .tag(a.id)
+                        }
                     }
                     .disabled(starting)
                 }

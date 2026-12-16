@@ -11,6 +11,8 @@ protocol AgentBackend: Sendable {
     var id: BackendID { get }
     /// What the person sees, like "Claude".
     var name: String { get }
+    /// A buddy icon drawn as a one-color `Silhouette` beside the agent's chats and in pickers.
+    var icon: String { get }
     var capabilities: Set<AgentCapability> { get }
     var history: any HistoryStore { get }
     var registry: (any LiveRegistry)? { get }
@@ -64,7 +66,8 @@ enum Backends {
         let first = forNewChat?.id
         return all.sorted { a, _ in a.id == first }.map {
             AgentInfo(id: $0.id.rawValue, name: $0.name, signedIn: $0.signedIn,
-                      capabilities: AgentCapability.allCases.filter($0.capabilities.contains).map(\.rawValue))
+                      capabilities: AgentCapability.allCases.filter($0.capabilities.contains).map(\.rawValue),
+                      icon: $0.icon)
         }
     }
 

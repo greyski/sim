@@ -331,10 +331,7 @@ private struct BuddyRow: View {
         let b = buddy
         let tint = b.look
         HStack(spacing: 10) {
-            Image(systemName: "person.fill")
-                .font(.system(size: 13))
-                .foregroundStyle(b.online ? tint.color : Color.gray.opacity(0.5))
-                .frame(width: 14)
+            AgentMark(icon: PhoneLink.shared.agentIcon(b.agent), color: b.online ? tint.color : Color.gray.opacity(0.5))
             BuddyIcon(icon: b.icon, tint: tint, size: 40)
                 .saturation(b.online ? 1 : 0)
                 .opacity(b.online ? 1 : 0.5)
@@ -431,6 +428,24 @@ private extension View {
             }
         } else {
             self
+        }
+    }
+}
+
+/// The chat's agent as a one-color icon; a person from Macs that don't say which agent.
+struct AgentMark: View {
+    let icon: String?
+    let color: Color
+    var size: CGFloat = 16
+
+    var body: some View {
+        if let icon {
+            Silhouette(icon: icon, color: color, size: size)
+        } else {
+            Image(systemName: "person.fill")
+                .font(.system(size: size - 3))
+                .foregroundStyle(color)
+                .frame(width: size, height: size)
         }
     }
 }

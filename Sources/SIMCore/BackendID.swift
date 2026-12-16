@@ -38,8 +38,11 @@ public struct AgentInfo: Codable, Hashable, Sendable {
     public var signedIn: Bool
     /// `AgentCapability` raw values; unknown ones from newer Macs are kept as strings.
     public var capabilities: [String]
+    /// Its buddy icon, drawn as a `Silhouette` beside its chats and in pickers.
+    public var icon: String?
 
-    public init(id: String, name: String, signedIn: Bool, capabilities: [String]) {
+    public init(id: String, name: String, signedIn: Bool, capabilities: [String], icon: String? = nil) {
+        self.icon = icon
         self.id = id
         self.name = name
         self.signedIn = signedIn

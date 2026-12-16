@@ -8,6 +8,7 @@ struct ClaudeBackend: AgentBackend {
 
     let id = BackendID.claude
     let name = "Claude"
+    let icon = "octopus"
     let capabilities = Set(AgentCapability.allCases)
     let history: any HistoryStore = ClaudeHistory()
     let registry: (any LiveRegistry)? = ClaudeRegistry()

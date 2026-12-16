@@ -1,7 +1,9 @@
 # Agent backends
 
 SIM is a chat UI around agent command-line tools. Today it drives Claude Code; the goal
-is any number of agents (Gemini, Codex and others), most through ACP, the Agent Client
+is Claude plus ChatGPT's Codex, the one ACP agent whose features match Claude's nearly
+one for one (checked against each agent's ACP `initialize` reply in Dec 2026; Gemini, Grok
+and Copilot lack most of them, so they're out for now). Codex runs through ACP, the Agent Client
 Protocol (JSON-RPC over the agent's stdio). This is the plan for getting there without
 changing how SIM behaves for Claude.
 
@@ -50,8 +52,9 @@ Remote Control, sign-in, side answers, project-memory summaries, mid-reply messa
 - **History and registry**: `HistoryStore` (scan, load, delete, last model) and
   `LiveRegistry`. Each `Buddy` records its `backend`; missing means Claude.
 - **Registry of backends**: `Backends.all`, the default backend, and the helper backend
-  used for titles and triage. Agents are configured in `agents.json`; presets appear when
-  their binary is installed.
+  used for titles and triage. Each agent has a buddy icon, drawn as a one-color silhouette
+  beside its chats and in the New IM picker: an octopus for Claude, an atom for Codex. Agents
+  are listed in code and offered once their CLI is installed.
 - **Gating**: the Mac hides what a chat's backend can't do (Connect and `/mcp`, the
   Remote Control note, usage bars, Sign Off, model pickers, delete with summary, side
   answers). The Wire adds optional `Buddy.backend`/`caps`, `Settings.backends` and
@@ -99,4 +102,4 @@ The Claude ACP adapter is useful as a debug-only conformance check for the ACP b
    backend in steps 7 and 8, where there is an agent to exercise them.
 6. ACP JSON-RPC connection.
 7. ACP session and SIM-owned history.
-8. ACP backend from `agents.json` with a Gemini preset; New IM picks the agent.
+8. Codex backend (`codex-acp`, ChatGPT sign-in); New IM picks the agent.

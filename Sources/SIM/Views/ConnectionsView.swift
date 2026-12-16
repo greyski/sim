@@ -9,7 +9,7 @@ struct ConnectionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                ActionIcon(name: "connect", fallback: "powerplug", size: 44)
+                ActionIcon(name: "electric_plug", fallback: "powerplug", size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connections").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("Shared by every chat.").font(.callout).foregroundStyle(.secondary)

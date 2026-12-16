@@ -199,38 +199,38 @@ struct BuddyListView: View {
     private var bottomBar: some View {
         Grid(horizontalSpacing: 0, verticalSpacing: 6) {
             GridRow {
-                barButton("IM", icon: "im", fallback: "square.and.pencil",
+                barButton("IM", icon: "speech_balloon", fallback: "square.and.pencil",
                           help: Backends.forNewChat == nil ? "Sign on to start a new IM" : "New IM") {
                     IMWindows.show(IMRef.fresh())
                 }
                 .disabled(Backends.forNewChat == nil)
-                barButton("Group", icon: "group", fallback: "folder.badge.plus", help: "New Group") {
+                barButton("Group", icon: "open_file_folder", fallback: "folder.badge.plus", help: "New Group") {
                     ui.newGroup()
                 }
-                barButton("Merge", icon: "merge", fallback: "arrow.triangle.merge", help: "Merge Chats") {
+                barButton("Merge", icon: "handshake", fallback: "arrow.triangle.merge", help: "Merge Chats") {
                     ui.merge()
                 }
-                barButton("Profile", icon: "profile", fallback: "person.crop.circle", help: "My Profile") {
+                barButton("Profile", icon: "identification_card", fallback: "person.crop.circle", help: "My Profile") {
                     openWindow(id: "profile")
                 }
             }
             GridRow {
-                barButton("Connect", icon: "connect", fallback: "powerplug", help: "Connections") {
+                barButton("Connect", icon: "electric_plug", fallback: "powerplug", help: "Connections") {
                     openWindow(id: "connections")
                 }
-                barButton("Pair", icon: "pair", fallback: "iphone", help: "Pair iPhone") {
+                barButton("Pair", icon: "mobile_phone_with_arrow", fallback: "iphone", help: "Pair iPhone") {
                     openWindow(id: "pair")
                 }
-                barButton("Update", icon: "update", fallback: "arrow.triangle.2.circlepath",
+                barButton("Update", icon: "counterclockwise_arrows_button", fallback: "arrow.triangle.2.circlepath",
                           help: "Update SIM") {
                     Updater.shared.checkNow(installing: true)
                 }
                 if auth.state == .signedOut {
-                    barButton("Sign On", icon: "signon", fallback: "figure.walk", help: "Sign On") {
+                    barButton("Sign On", icon: "key", fallback: "figure.walk", help: "Sign On") {
                         openWindow(id: "signon")
                     }
                 } else {
-                    barButton("Sign Off", icon: "signoff", fallback: "rectangle.portrait.and.arrow.right",
+                    barButton("Sign Off", icon: "door", fallback: "rectangle.portrait.and.arrow.right",
                               help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {
                         auth.signOff()
                     }

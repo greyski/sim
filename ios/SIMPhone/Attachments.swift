@@ -77,10 +77,14 @@ struct AttachButton: View {
             }
             Button("Files", systemImage: "folder") { browsing = true }
         } label: {
-            Image(systemName: "paperclip")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(tint.color)
-                .frame(width: 36, height: 42)
+            Group {
+                if let i = IconCatalog.image("paperclip") {
+                    Image(platformImage: i).resizable().interpolation(.high).scaledToFit().padding(.vertical, 4)
+                } else {
+                    Image(systemName: "paperclip").font(.system(size: 22, weight: .medium)).foregroundStyle(tint.color)
+                }
+            }
+            .frame(width: 36, height: 42)
         }
         .accessibilityLabel("Attach")
         .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 10, matching: .images)

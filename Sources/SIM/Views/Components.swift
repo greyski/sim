@@ -27,18 +27,17 @@ struct Banner: View {
     }
 }
 
-/// An action icon from the bundle resource `Icon-<name>`, or the SF Symbol `fallback`
-/// when it's missing (e.g. outside the app bundle).
+/// An action icon: the blobmoji `name` (see `IconCatalog`), or the SF Symbol
+/// `fallback` when it's missing.
 struct ActionIcon: View {
     let name: String
     let fallback: String
     var size: CGFloat = 30
     @Environment(\.isEnabled) private var enabled
-    @MainActor private static var cache: [String: NSImage] = [:]
 
     var body: some View {
         Group {
-            if let img = Self.image(name) {
+            if let img = IconCatalog.image(name) {
                 Image.art(img)
             } else {
                 Image(systemName: fallback).resizable().scaledToFit().padding(size * 0.15)
@@ -47,13 +46,6 @@ struct ActionIcon: View {
         .frame(width: size, height: size)
         .saturation(enabled ? 1 : 0)
         .opacity(enabled ? 1 : 0.4)
-    }
-
-    @MainActor private static func image(_ n: String) -> NSImage? {
-        if let i = cache[n] { return i }
-        let i = RepoAssets.image(named: "Icon-\(n)", path: "icons/\(n).png")
-        cache[n] = i
-        return i
     }
 }
 

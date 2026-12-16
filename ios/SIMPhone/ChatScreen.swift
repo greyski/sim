@@ -1170,8 +1170,8 @@ private struct Composer: View {
                 }
             } label: {
                 Group {
-                    if let i = Art.image(stop ? "stop" : "send") {
-                        i.resizable().interpolation(.high).scaledToFit()
+                    if let i = IconCatalog.image(stop ? "stop_sign" : "outbox_tray") {
+                        Image(platformImage: i).resizable().interpolation(.high).scaledToFit()
                     } else {
                         Image(systemName: stop ? "stop.fill" : "arrow.up.circle.fill").resizable().scaledToFit()
                     }

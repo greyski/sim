@@ -45,7 +45,7 @@ struct SignOnView: View {
                     Spacer()
                     Button(action: signOn) {
                         VStack(spacing: 2) {
-                            ActionIcon(name: "signon", fallback: "figure.walk", size: 52)
+                            ActionIcon(name: "key", fallback: "figure.walk", size: 52)
                             Text("Sign On").font(.callout.weight(.semibold))
                         }
                         .contentShape(Rectangle())

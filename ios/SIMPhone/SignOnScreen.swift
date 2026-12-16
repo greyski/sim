@@ -1,3 +1,4 @@
+import SIMCore
 import SwiftUI
 
 /// Sign On: pair with a Mac once, then sign on to reach its chats.
@@ -34,13 +35,13 @@ struct SignOnScreen: View {
                     signOn
                 } else if let mac = link.macName {
                     HStack(spacing: 56) {
-                        ArtButton(art: "computer", title: "Unpair") { confirmUnpair = true }
+                        ArtButton(icon: "laptop", title: "Unpair") { confirmUnpair = true }
                             .unpairDialog(from: mac, isPresented: $confirmUnpair, confirm: "Unpair")
                         signOn
                     }
                     .transition(Self.swap)
                 } else {
-                    ArtButton(art: "pair", title: "Pair") { scanning = true }
+                    ArtButton(icon: "mobile_phone_with_arrow", title: "Pair") { scanning = true }
                         .transition(Self.swap)
                 }
             }
@@ -60,7 +61,7 @@ struct SignOnScreen: View {
     private static let swap = AnyTransition.opacity.combined(with: .scale(scale: 0.85))
 
     private var signOn: some View {
-        ArtButton(art: "signon", title: "Sign On", action: link.signOn)
+        ArtButton(icon: "key", title: "Sign On", action: link.signOn)
             .disabled(link.connecting)
     }
 }
@@ -76,16 +77,18 @@ extension View {
     }
 }
 
-/// One of the app's mascot pictures over a label, as a big tap target.
+/// A blobmoji over a label, as a big tap target.
 struct ArtButton: View {
-    let art: String
+    let icon: String
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                Art.image(art)?.resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 64)
+                if let i = IconCatalog.image(icon) {
+                    Image(platformImage: i).resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 64)
+                }
                 Text(title).font(.headline)
             }
             .foregroundStyle(.primary)

@@ -248,6 +248,7 @@ struct BuddyListView: View {
                            action: @escaping () -> Void) -> some View {
         Button(action: action) { BarLabel(title: title, icon: icon, fallback: fallback) }
             .buttonStyle(.plain)
+            .handCursor()
             .help(help)
     }
 }

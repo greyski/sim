@@ -51,6 +51,7 @@ struct SignOnView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .handCursor()
                     .foregroundStyle(Theme.ink)
                     .keyboardShortcut(.defaultAction)
                     .help("Sign On (Return)")

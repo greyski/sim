@@ -445,6 +445,7 @@ private struct ComposerView: View {
                         ActionIcon(name: "paperclip", fallback: "paperclip", size: 36)
                     }
                     .buttonStyle(.plain)
+                    .handCursor()
                     .foregroundStyle(live ? Color.secondary.opacity(0.4) : me.color)
                     .disabled(live)
                     .help("Attach Files…")
@@ -454,12 +455,14 @@ private struct ComposerView: View {
                             Button { chat.stop() } label: {
                                 ActionIcon(name: "stop_sign", fallback: "stop.circle.fill", size: 36)
                             }
+                            .handCursor()
                             .foregroundStyle(.secondary)
                             .help("Stop")
                         } else {
                             Button { send() } label: {
                                 ActionIcon(name: "outbox_tray", fallback: "arrow.up.circle.fill", size: 36)
                             }
+                            .handCursor()
                             .foregroundStyle(canSend ? me.color : Color.secondary.opacity(0.4))
                             .disabled(!canSend)
                             .help("Send (Return)")

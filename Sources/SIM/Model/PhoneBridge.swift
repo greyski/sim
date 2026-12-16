@@ -366,7 +366,7 @@ final class PhoneBridge {
         return s.groups.groups.flatMap { g in
             (s.members[g] ?? []).map { b in
                 Wire.Buddy(id: b.id, screenName: ScreenNames.name(for: b.id) ?? Chat.defaultScreenName, title: b.title,
-                           group: g, online: s.isOnline(b.id), busy: s.busy.contains(b.id),
+                           group: g, online: s.isOnline(b.id), busy: s.isWorking(b.id),
                            tint: Tints.tint(for: b.id).name, icon: BuddyIcons.icon(for: b.id),
                            model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id),
                            pace: s.paces[b.id], wall: BuddyIcons.wall(for: b.id),

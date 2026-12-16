@@ -195,3 +195,19 @@ extension Sandboxed {
         }
     }
 }
+
+extension Sandboxed {
+    @Suite @MainActor struct PresenceTests {
+        /// A buddy keeps showing work while its helpers or background tasks run after the turn.
+        @Test func backgroundWorkKeepsTheBuddyWorking() {
+            let s = AppState.shared, id = "presence-\(UUID().uuidString)"
+            let p = s.presence(id)
+            s.setBusy(id, true)
+            s.setWorkingInBackground(id, true)
+            s.setBusy(id, false)
+            #expect(p.busy && s.isWorking(id))
+            s.setWorkingInBackground(id, false)
+            #expect(!p.busy && !s.isWorking(id))
+        }
+    }
+}

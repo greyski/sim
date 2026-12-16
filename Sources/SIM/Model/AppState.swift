@@ -120,7 +120,7 @@ final class AppState {
     private func update(_ p: Presence, _ id: String) {
         let inSIM = online.contains(id)
         let elsewhere = liveElsewhere.contains(id) && !inSIM
-        let isBusy = busy.contains(id)
+        let isBusy = isWorking(id)
         if p.inSIM != inSIM { p.inSIM = inSIM }
         if p.elsewhere != elsewhere { p.elsewhere = elsewhere }
         if p.busy != isBusy { p.busy = isBusy }
@@ -296,6 +296,7 @@ final class AppState {
     func unregister(_ sessionId: String) {
         if online.contains(sessionId) { online.remove(sessionId) }
         if busy.contains(sessionId) { busy.remove(sessionId) }
+        if background.contains(sessionId) { background.remove(sessionId) }
         windows[sessionId] = nil
         if !quitting { openChats.removeAll { $0 == sessionId } }
     }
@@ -341,6 +342,17 @@ final class AppState {
     func setPace(_ sessionId: String, _ pace: Double) {
         if paces[sessionId] ?? Pace.normal != pace { paces[sessionId] = pace == Pace.normal ? nil : pace }
     }
+
+    /// Chats whose turn is over but whose helpers, background tasks or side answers still run.
+    private(set) var background: Set<String> = [] { didSet { syncPresence() } }
+
+    func setWorkingInBackground(_ sessionId: String, _ on: Bool) {
+        guard background.contains(sessionId) != on else { return }
+        if on { background.insert(sessionId) } else { background.remove(sessionId) }
+    }
+
+    /// Busy with a turn or with work left running after one.
+    func isWorking(_ sessionId: String) -> Bool { busy.contains(sessionId) || background.contains(sessionId) }
 
     func setBusy(_ sessionId: String, _ on: Bool) {
         guard busy.contains(sessionId) != on else { return }

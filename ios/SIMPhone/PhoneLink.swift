@@ -449,7 +449,9 @@ final class PhoneLink {
             lines[chat] = Array((lines[chat] ?? []).prefix(from)) + l
         case .status(let chat, let s):
             status[chat] = s
-            if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = s.busy }
+            // Helpers and side answers still running after the turn count as working.
+            let working = s.busy || !(s.helpers ?? []).isEmpty || (s.sideAnswers ?? 0) > 0
+            if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = working }
         case .usage(let l): usage = l
         case .features(let f): features = Set(f)
         case .settings(let st): settings = st

@@ -65,10 +65,13 @@ final class Chat {
     private(set) var naming = false
     /// Helpers and shells. The CLI's interrupt stops them all, so a mid-reply
     /// message doesn't interrupt while one runs.
-    @ObservationIgnored private var backgroundTasks = 0
+    @ObservationIgnored private var backgroundTasks = 0 { didSet { reportBackground() } }
     /// What each running helper is doing.
     private(set) var helpers: [String] = [] {
-        didSet { AppState.shared.helpersRunning[ObjectIdentifier(self)] = helpers.isEmpty ? nil : helpers.count }
+        didSet {
+            AppState.shared.helpersRunning[ObjectIdentifier(self)] = helpers.isEmpty ? nil : helpers.count
+            reportBackground()
+        }
     }
     /// Interrupted turns whose `finished` event is still to come.
     @ObservationIgnored private var interrupting = 0
@@ -78,7 +81,9 @@ final class Chat {
     /// with the next message.
     @ObservationIgnored private var sideNotes: [String] = []
     /// Side helpers answering right now.
-    private(set) var sideAnswers = 0
+    private(set) var sideAnswers = 0 { didSet { reportBackground() } }
+    /// Work still going after the turn: helpers, background tasks or side answers.
+    var workingInBackground: Bool { backgroundTasks > 0 || !helpers.isEmpty || sideAnswers > 0 }
     /// Bumped on each send so the transcript scrolls to the latest.
     var sent = 0
     /// The find bar is open; `findAsked` is bumped by each Find so it takes focus.
@@ -621,6 +626,11 @@ final class Chat {
         }
     }
 
+    /// The Buddy List shows the chat working while anything in it still runs.
+    private func reportBackground() {
+        if let sessionId { AppState.shared.setWorkingInBackground(sessionId, workingInBackground) }
+    }
+
     private func setPace(_ p: Double) {
         guard motionPace != p else { return }
         motionPace = p
@@ -644,6 +654,7 @@ final class Chat {
                 if let group { AppState.shared.assign(sid, to: group) }
                 AppState.shared.register(sid, window: window)
                 AppState.shared.setBusy(sid, busy)
+                reportBackground()
             }
         case .items(let items):
             receive(Lines.lines(items))

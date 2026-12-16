@@ -304,6 +304,7 @@ private struct IconPicker: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            .id(group + "|" + query)   // a new category or search starts at the top
         }
     }
 }

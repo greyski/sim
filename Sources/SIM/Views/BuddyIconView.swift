@@ -90,6 +90,7 @@ struct BuddyIconPicker: View {
                 }
             }
             .frame(height: 300)
+            .id(group + "|" + query)   // a new category or search starts at the top
         }
         .padding(10)
         .frame(width: CGFloat(Self.columns) * 44 + 16)

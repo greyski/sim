@@ -94,6 +94,7 @@ struct BuddyIconPicker: View {
         }
         .padding(10)
         .frame(width: CGFloat(Self.columns) * 44 + 16)
+        .onDisappear { query = "" }   // a search lasts only while the picker is open
     }
 }
 

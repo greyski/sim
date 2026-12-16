@@ -306,6 +306,7 @@ private struct IconPicker: View {
             .scrollDismissesKeyboard(.immediately)
             .id(group + "|" + query)   // a new category or search starts at the top
         }
+        .onDisappear { query = "" }   // a search lasts only while the picker is open
     }
 }
 

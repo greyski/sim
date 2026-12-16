@@ -53,7 +53,7 @@ Remote Control, sign-in, side answers, project-memory summaries, mid-reply messa
   `LiveRegistry`. Each `Buddy` records its `backend`; missing means Claude.
 - **Registry of backends**: `Backends.all`, the default backend, and the helper backend
   used for titles and triage. Each agent has a buddy icon, drawn as a one-color silhouette
-  beside its chats and in the New IM picker: spades for Claude, clubs for Codex (diamonds and hearts stay free for any agent that later matches their features). Agents
+  beside its chats and in the New IM picker: for now every agent uses the bust in silhouette; how to tell agents apart is still open. Agents
   are listed in code and offered once their CLI is installed.
 - **Gating**: the Mac hides what a chat's backend can't do (Connect and `/mcp`, the
   Remote Control note, usage bars, Sign Off, model pickers, delete with summary, side

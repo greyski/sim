@@ -86,7 +86,7 @@ final class AppState {
                 s.reportedChats = list.count
                 let elsewhere = Set(AppState.foreignSessions(live).map(\.sessionId))
                 if elsewhere != s.liveElsewhere { s.liveElsewhere = elsewhere }
-                let titled = s.applyTitles(list)
+                let titled = s.applyTitles(list).filter { !s.summarizing.contains($0.id) }
                 if titled != s.buddies { s.buddies = titled }
                 s.scanning = false
                 s.reopenChats()
@@ -239,18 +239,22 @@ final class AppState {
         return "\"\(b.title)\" is running in another window (like a terminal). Quit it there first."
     }
 
-    /// Chats being summarized before they're deleted.
+    /// Chats being summarized before they're deleted; already gone from the list.
     private(set) var summarizing: Set<String> = []
 
-    /// Saves a summary to the project's memory, then trashes the chat.
-    /// Nothing is deleted if the summary fails.
+    /// Takes the buddy off the list right away, quietly saves a summary to the
+    /// project's memory, then moves the chat to the Trash, summary or not.
+    /// Returns a problem only when the chat can't be deleted.
     func deleteWithSummary(_ b: Buddy) async -> String? {
         if let problem = elsewhereProblem(b) { return problem }
-        guard !summarizing.contains(b.id) else { return nil }
-        summarizing.insert(b.id)
-        defer { summarizing.remove(b.id) }
-        if let problem = await Farewell.save(b) { return problem }
-        return delete(b, permanently: false)
+        guard summarizing.insert(b.id).inserted else { return nil }
+        windows[b.id]?.window?.performClose(nil)
+        buddies.removeAll { $0.id == b.id }
+        if let problem = await Farewell.save(b) { Log.info("no summary for \(b.id): \(problem)") }
+        summarizing.remove(b.id)
+        let problem = delete(b, permanently: false)
+        if problem != nil { refresh() }   // still there: bring the buddy back
+        return problem
     }
 
     /// Deletes the transcript and its side folder of tool outputs and helper

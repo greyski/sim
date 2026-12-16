@@ -83,7 +83,7 @@ struct BuddyListView: View {
     var body: some View {
         @Bindable var ui = ui
         VStack(spacing: 0) {
-            LogoBanner(status: !state.summarizing.isEmpty ? "Writing a summary…" : nil)
+            LogoBanner()
             list
             if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
             if Updater.shared.isInstalledCopy, let version = Updater.shared.available { UpdateNote(version: version) }

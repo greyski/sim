@@ -238,10 +238,9 @@ final class PhoneBridge {
         case .delete(let chat, let summarize, let permanently):
             guard let b = AppState.shared.buddy(chat) else { return queueBuddies() }
             Task {
-                if summarize { notify("Writing a summary of \"\(b.title)\"…", done: false) }
                 let problem = summarize ? await AppState.shared.deleteWithSummary(b)
                     : AppState.shared.delete(b, permanently: permanently)
-                notify(problem ?? (summarize ? "Saved a summary and moved \"\(b.title)\" to the Trash." : nil), done: true)
+                notify(problem, done: true)
                 queueBuddies()
             }
         case .merge(let keep, let others):

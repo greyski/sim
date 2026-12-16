@@ -57,28 +57,22 @@ struct ActionIcon: View {
     }
 }
 
-/// The Buddy List logo: mascot, wordmark and full name, with an optional status line.
+/// The Buddy List logo: mascot, wordmark and full name.
 struct LogoBanner: View {
-    var status: String? = nil
     var body: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 10) {
-                MascotImage(size: 64)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("SIM")
-                        .font(.system(size: 24, weight: .heavy, design: .rounded))
-                        .italic()
-                        .foregroundStyle(Theme.brandText)
-                    Group {
-                        Text("Slop Instant")
-                        Text("Messenger")
-                    }
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            MascotImage(size: 64)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("SIM")
+                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                    .italic()
+                    .foregroundStyle(Theme.brandText)
+                Group {
+                    Text("Slop Instant")
+                    Text("Messenger")
                 }
-            }
-            if let status {
-                Text(status).font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
             }
         }
         .padding(.top, 4)

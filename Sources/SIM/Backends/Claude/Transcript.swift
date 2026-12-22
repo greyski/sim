@@ -22,6 +22,11 @@ struct ChatLine: Identifiable, Equatable {
     let searchable: String
 
     static let myName = Paths.sandbox == nil ? NSUserName() : "Me"
+    /// The friendly first name for titles ("Grey's Buddy List"), on the Mac and the phone.
+    static let firstName: String = {
+        guard Paths.sandbox == nil else { return "Me" }
+        return NSFullUserName().split(separator: " ").first.map(String.init) ?? NSUserName()
+    }()
 
     init(kind: Kind, text: String) {
         self.kind = kind

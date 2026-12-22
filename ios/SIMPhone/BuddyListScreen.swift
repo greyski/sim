@@ -263,7 +263,7 @@ struct BuddyListScreen: View {
     @ToolbarContentBuilder
     private func toolbar(_ me: Tint) -> some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Text("\(link.profile.name)'s Buddy List")
+            Text("\(link.profile.titleName)'s Buddy List")
                 .font(.headline)
                 .foregroundStyle(me.color)
         }

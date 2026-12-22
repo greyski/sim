@@ -93,11 +93,6 @@ struct BuddyListView: View {
         }
     }
 
-    private static let screenName: String = {
-        let full = NSFullUserName()
-        return full.split(separator: " ").first.map(String.init) ?? NSUserName()
-    }()
-
     var body: some View {
         @Bindable var ui = ui
         VStack(spacing: 0) {
@@ -107,7 +102,7 @@ struct BuddyListView: View {
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
-        .navigationTitle("\(Self.screenName)'s Buddy List")
+        .navigationTitle("\(ChatLine.firstName)'s Buddy List")
         .simWindow(.buddyList(Tint.coral)) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }

@@ -396,7 +396,7 @@ final class PhoneBridge {
 
     private var profile: Wire.Profile {
         let b = BuddyIconBook.shared
-        return Wire.Profile(name: ChatLine.myName, icon: b.mine, wallMotif: b.wallMotif, wallColor: b.tint.name)
+        return Wire.Profile(name: ChatLine.myName, icon: b.mine, wallMotif: b.wallMotif, wallColor: b.tint.name, firstName: ChatLine.firstName)
     }
 
     private var settings: Wire.Settings {

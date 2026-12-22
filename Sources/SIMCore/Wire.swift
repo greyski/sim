@@ -92,13 +92,19 @@ public enum Wire {
         public var icon: String
         public var wallMotif: String
         public var wallColor: String
+        /// The friendly first name for titles; older Macs leave it out.
+        public var firstName: String?
 
-        public init(name: String, icon: String, wallMotif: String, wallColor: String) {
+        public init(name: String, icon: String, wallMotif: String, wallColor: String, firstName: String? = nil) {
             self.name = name
             self.icon = icon
             self.wallMotif = wallMotif
             self.wallColor = wallColor
+            self.firstName = firstName
         }
+
+        /// The name for titles ("Grey's Buddy List").
+        public var titleName: String { firstName ?? name }
 
         /// The profile color: wallpaper, message box and screen name.
         public var tint: Tint { Tint.named(wallColor) ?? .sky }

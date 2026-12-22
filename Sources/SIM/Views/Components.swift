@@ -33,11 +33,15 @@ struct ActionIcon: View {
     let name: String
     let fallback: String
     var size: CGFloat = 30
+    /// One-color in the theme's text color instead of full color.
+    var masked = false
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Group {
-            if let img = IconCatalog.image(name) {
+            if masked {
+                Silhouette(icon: name, color: Theme.ink, size: size)
+            } else if let img = IconCatalog.image(name) {
                 Image.art(img)
             } else {
                 Image(systemName: fallback).resizable().scaledToFit().padding(size * 0.15)

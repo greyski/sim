@@ -463,7 +463,7 @@ private struct ComposerView: View {
 
                 VStack(spacing: 6) {
                     Button(action: pick) {
-                        ActionIcon(name: "paperclip", fallback: "paperclip", size: 36)
+                        ActionIcon(name: "plus", fallback: "plus.circle.fill", size: 36, masked: true)
                     }
                     .buttonStyle(.plain)
                     .handCursor()
@@ -474,14 +474,14 @@ private struct ComposerView: View {
                     Group {
                         if chat.typing && !hasDraft {
                             Button { chat.stop() } label: {
-                                ActionIcon(name: "stop_sign", fallback: "stop.circle.fill", size: 36)
+                                ActionIcon(name: "stop_button", fallback: "stop.circle.fill", size: 36, masked: true)
                             }
                             .handCursor()
                             .foregroundStyle(.secondary)
                             .help("Stop")
                         } else {
                             Button { send() } label: {
-                                ActionIcon(name: "outbox_tray", fallback: "arrow.up.circle.fill", size: 36)
+                                ActionIcon(name: "play_button", fallback: "arrow.up.circle.fill", size: 36, masked: true)
                             }
                             .handCursor()
                             .foregroundStyle(canSend ? me.color : Color.secondary.opacity(0.4))

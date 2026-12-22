@@ -1168,8 +1168,9 @@ private struct Composer: View {
                 }
             } label: {
                 Group {
-                    if let i = IconCatalog.image(stop ? "stop_sign" : "outbox_tray") {
-                        Image(platformImage: i).resizable().interpolation(.high).scaledToFit()
+                    if let i = IconCatalog.image(stop ? "stop_button" : "play_button") {
+                        Image(platformImage: i).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+                            .foregroundStyle(.primary)
                     } else {
                         Image(systemName: stop ? "stop.fill" : "arrow.up.circle.fill").resizable().scaledToFit()
                     }

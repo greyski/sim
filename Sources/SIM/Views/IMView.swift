@@ -556,11 +556,22 @@ private struct ComposerView: View {
         panel.canChooseDirectories = true
         panel.prompt = "Attach"
         panel.message = "Choose files or folders to share"
-        panel.directoryURL = chat.cwd
-        if let w = chat.window {
-            panel.beginSheetModal(for: w) { r in if r == .OK { add(panel.urls) } }
-        } else if panel.runModal() == .OK {
-            add(panel.urls)
+        // Downloads the first time; after that the panel reopens wherever it was last used.
+        if UserDefaults.standard.object(forKey: "NSNavLastRootDirectory") == nil {
+            panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        }
+        let start = Date()
+        let done = { (r: NSApplication.ModalResponse) in
+            Log.info("attach: panel closed after \(String(format: "%.1f", Date().timeIntervalSince(start)))s, \(r == .OK ? panel.urls.count : 0) picked")
+            if r == .OK { add(panel.urls) }
+        }
+        // A window already showing a sheet would queue this one behind it, unseen.
+        if let w = chat.window, w.isVisible, w.attachedSheet == nil {
+            Log.info("attach: opening panel as a sheet")
+            panel.beginSheetModal(for: w, completionHandler: done)
+        } else {
+            Log.info("attach: opening panel on its own (window \(chat.window == nil ? "missing" : "busy"))")
+            done(panel.runModal())
         }
     }
 

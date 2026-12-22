@@ -12,6 +12,12 @@ interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   // Optional so a deployment without the binding still runs, just unthrottled.
   CONNECTS?: RateLimit;
+  // Apple push, all four or none: the .p8 key's text (a secret), its key id,
+  // the team id, and the phone app's bundle id. Without them the relay doesn't push.
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM?: string;
+  APNS_TOPIC?: string;
 }
 
 type Role = "mac" | "phone";
@@ -31,6 +37,13 @@ const TOUCH_MS = 60 * 1000;
 
 const UP = JSON.stringify({ peer: "up" });
 const DOWN = JSON.stringify({ peer: "down" });
+const PUSH_ON = JSON.stringify({ push: "on" });
+const PUSH_GONE = JSON.stringify({ push: "gone" });
+
+// Pushes per Mac socket: a few at once, then one every few seconds.
+const PUSHES = { burst: 10, perSecond: 1 / 5 };
+const SEALED = /^[A-Za-z0-9+/]{16,1024}={0,2}$/;
+const TOKEN = /^[0-9a-f]{64,200}$/;
 
 function isRole(r: string | null): r is Role {
   return r === "mac" || r === "phone";
@@ -87,6 +100,7 @@ class Bucket {
 interface Budget {
   messages: Bucket;
   bytes: Bucket;
+  pushes: Bucket;
 }
 
 export class Room extends DurableObject<Env> {
@@ -111,6 +125,7 @@ export class Room extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [role]);
     const now = Date.now();
     server.serializeAttachment({ joined: now, seen: now } satisfies Attachment);
+    if (role === "mac" && canPush(this.env)) server.send(PUSH_ON);
 
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + IDLE_MS);
 
@@ -123,18 +138,20 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+    const budget = this.budget(ws);
     if (typeof message === "string") {
-      ws.close(1003, "Binary only");
+      // The only text a client may send: a Mac asking for a push.
+      if (roleOf(this.ctx, ws) !== "mac" || message.length > 2048) {
+        ws.close(1003, "Binary only");
+        return;
+      }
+      touch(ws);
+      if (budget.pushes.take(1)) await this.push(ws, message);
       return;
     }
     if (message.byteLength > MAX_MESSAGE) {
       ws.close(1009, "Message too big");
       return;
-    }
-    let budget = this.budgets.get(ws);
-    if (!budget) {
-      budget = { messages: new Bucket(MESSAGES), bytes: new Bucket(BYTES) };
-      this.budgets.set(ws, budget);
     }
     if (!budget.messages.take(1)) {
       ws.close(4008, "Too many messages");
@@ -180,6 +197,53 @@ export class Room extends DurableObject<Env> {
     if (next !== Infinity) await this.ctx.storage.setAlarm(next);
   }
 
+  private budget(ws: WebSocket): Budget {
+    let budget = this.budgets.get(ws);
+    if (!budget) {
+      budget = { messages: new Bucket(MESSAGES), bytes: new Bucket(BYTES), pushes: new Bucket(PUSHES) };
+      this.budgets.set(ws, budget);
+    }
+    return budget;
+  }
+
+  // {"notify": <sealed, base64>, "token": <device token>, "env": "sandbox" | "production"}.
+  // The note stays sealed: the phone opens it to show the buddy's name.
+  private async push(ws: WebSocket, message: string) {
+    if (!canPush(this.env)) return;
+    let req: { notify?: unknown; token?: unknown; env?: unknown };
+    try {
+      req = JSON.parse(message);
+    } catch {
+      return;
+    }
+    const { notify, token, env } = req;
+    if (typeof notify !== "string" || !SEALED.test(notify)) return;
+    if (typeof token !== "string" || !TOKEN.test(token)) return;
+    const host = env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+    const payload = {
+      aps: { alert: { title: "SIM", body: "A buddy is done." }, sound: "default", "mutable-content": 1 },
+      s: notify,
+    };
+    try {
+      const res = await fetch(`https://${host}/3/device/${token}`, {
+        method: "POST",
+        headers: {
+          authorization: `bearer ${await providerToken(this.env)}`,
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-topic": this.env.APNS_TOPIC!,
+        },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) return;
+      const reason = ((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? "";
+      console.log(`push failed: ${res.status} ${reason}`);
+      if (res.status === 410 || reason === "BadDeviceToken" || reason === "DeviceTokenNotForTopic") safeSend(ws, PUSH_GONE);
+    } catch (e) {
+      console.log(`push failed: ${e}`);
+    }
+  }
+
   // Tells the other side once the last socket of a role is gone.
   private left(ws: WebSocket) {
     const role = roleOf(this.ctx, ws);
@@ -189,6 +253,31 @@ export class Room extends DurableObject<Env> {
     if (stillHere) return;
     for (const peer of this.ctx.getWebSockets(other(role))) safeSend(peer, DOWN);
   }
+}
+
+function canPush(env: Env): boolean {
+  return !!(env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM && env.APNS_TOPIC);
+}
+
+// Apple wants a fresh provider token at least hourly but no more than every 20 minutes.
+let provider: { token: string; at: number } | undefined;
+
+async function providerToken(env: Env): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (provider && now - provider.at < 40 * 60) return provider.token;
+  const head = b64url(JSON.stringify({ alg: "ES256", kid: env.APNS_KEY_ID }));
+  const claims = b64url(JSON.stringify({ iss: env.APNS_TEAM, iat: now }));
+  const der = Uint8Array.from(atob(env.APNS_KEY!.replace(/-----[^-]+-----|\s/g, "")), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  // WebCrypto signs as raw r||s, the form JWTs use.
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(`${head}.${claims}`));
+  provider = { token: `${head}.${claims}.${b64url(new Uint8Array(sig))}`, at: now };
+  return provider.token;
+}
+
+function b64url(data: string | Uint8Array): string {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function roleOf(ctx: DurableObjectState, ws: WebSocket): Role {

@@ -178,7 +178,9 @@ struct BuddyListScreen: View {
         // A chat deleted on the Mac closes here too.
         .onChange(of: link.buddies) {
             path.removeAll { link.buddy($0) == nil }
+            openTapped()
         }
+        .onChange(of: link.tappedChat, initial: true) { openTapped() }
         #if DEBUG
         .onAppear(perform: debugLaunch)
         #endif
@@ -191,6 +193,13 @@ struct BuddyListScreen: View {
         link.addGroup(name)
         if case .some(.some(let b)) = ui.addingGroupFor { link.move(b.id, to: name) }
         ui.tap()
+    }
+
+    /// Opens the chat of a tapped notification once its buddy is in the list.
+    private func openTapped() {
+        guard let chat = link.tappedChat, link.buddy(chat) != nil else { return }
+        link.tappedChat = nil
+        path = [chat]
     }
 
     private func openStarted() {

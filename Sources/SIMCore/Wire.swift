@@ -155,6 +155,8 @@ public enum Wire {
         public static let attachments = "attachments"
         /// New chat, delete, groups, merge, styles, profile and default model.
         public static let manage = "manage"
+        /// `Action.pushToken`: the Mac sends a push through the relay when a buddy is done.
+        public static let push = "push"
     }
 
     /// App-wide settings the phone shows and can change.
@@ -244,5 +246,9 @@ public enum Wire {
         case setProfile(icon: String?, wallMotif: String?, wallColor: String?)
         /// Empty goes back to the CLI's own default.
         case setDefaultModel(alias: String)
+
+        /// The phone's push token, for a Mac listing `Feature.push`; nil stops pushes.
+        /// `sandbox` is true for development builds.
+        case pushToken(token: String?, sandbox: Bool)
     }
 }

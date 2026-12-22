@@ -13,7 +13,10 @@ final class DoneAlerts: NSObject {
     /// that wakes back up for a finished background task doesn't alert twice.
     var settle: Duration = .seconds(3)
     /// Where alerts go; replaced in tests.
-    var post: @MainActor (_ sessionId: String, _ name: String) -> Void = { DoneAlerts.notify($0, $1) }
+    var post: @MainActor (_ sessionId: String, _ name: String) -> Void = {
+        DoneAlerts.notify($0, $1)
+        PhoneBridge.shared.pushDone($0, $1)
+    }
     /// Whether the chat is already in front, where an alert adds nothing.
     var inFront: @MainActor (_ sessionId: String) -> Bool = { AppState.shared.isInFront($0) }
 

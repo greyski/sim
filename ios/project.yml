@@ -12,6 +12,7 @@ targets:
     platform: iOS
     sources:
       - SIMPhone
+      - Shared
       - path: ../assets/AppIcon.icon
         buildPhase: resources
     info:
@@ -21,14 +22,22 @@ targets:
         NSBonjourServices: [_sim._tcp]
         NSCameraUsageDescription: SIM uses the camera to scan the pairing code on your Mac and to take photos you send in a chat.
         ITSAppUsesNonExemptEncryption: false
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        UIBackgroundModes: [remote-notification]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
           - CFBundleURLName: io.github.greyski.sim.pair
             CFBundleURLSchemes: [sim-pair]
+    entitlements:
+      path: SIMPhone/SIMPhone.entitlements
+      properties:
+        aps-environment: development
+        keychain-access-groups: [$(AppIdentifierPrefix)io.github.greyski.sim.phone]
     dependencies:
       - package: SIM
         product: SIMCore
+      - target: SIMNotify
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.greyski.sim.phone
@@ -52,3 +61,36 @@ targets:
           rsync -a --delete --exclude keywords.tsv "$SRCROOT/../assets/buddy-icons/" "$dest/BuddyIcons/"
           mkdir -p "$dest/Art"
           cp "$SRCROOT/../assets/mascot/critter-clear.png" "$dest/Art/"
+  # Opens the sealed note in a "buddy is done" push to show the buddy's name.
+  SIMNotify:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SIMNotify
+      - Shared
+    info:
+      path: SIMNotify/Info.plist
+      properties:
+        CFBundleDisplayName: SIM
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: SIMNotify/SIMNotify.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)io.github.greyski.sim.phone]
+    dependencies:
+      - package: SIM
+        product: SIMCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.greyski.sim.phone.notify
+        CODE_SIGN_STYLE: Automatic
+        PRODUCT_NAME: SIMNotify
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"

@@ -20,7 +20,9 @@ final class PhoneBridge {
     private(set) var problem: String?
 
     @ObservationIgnored private var listener: NWListener?
-    @ObservationIgnored private var relay: RelayChannel?
+    @ObservationIgnored private var relay: RelayChannel? { didSet { relayPushes = false } }
+    /// The relay said it can send pushes; older ones close on any text.
+    @ObservationIgnored private var relayPushes = false
     @ObservationIgnored private var phones: [ObjectIdentifier: Phone] = [:]
     @ObservationIgnored private var watched: Set<String> = []
     @ObservationIgnored private var buddiesQueued = false
@@ -60,6 +62,7 @@ final class PhoneBridge {
         listener?.cancel()
         listener = nil
         relay = nil
+        Push.save(nil)
         save(Self.freshPairing())
         start()
     }
@@ -102,6 +105,7 @@ final class PhoneBridge {
         let url = pairing.relayURL
         let r = RelayChannel(url: url, role: .mac, keys: pairing.relayKeys)
         relay = r
+        r.onNote = { [weak self] in self?.relayNote($0) }
         attach(Phone(channel: r))
         Log.info("phone bridge: joining relay at \(url.host ?? url.absoluteString)")
     }
@@ -193,7 +197,7 @@ final class PhoneBridge {
                 Log.info("phone bridge: \(device) speaks version \(version ?? 0): \(problem)")
                 return
             }
-            phone.channel.send(Wire.Update.features([Wire.Feature.attachments, Wire.Feature.manage]))
+            phone.channel.send(Wire.Update.features([Wire.Feature.attachments, Wire.Feature.manage, Wire.Feature.push]))
             phone.channel.send(Wire.Update.settings(settings))
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
@@ -280,6 +284,48 @@ final class PhoneBridge {
             guard alias.isEmpty || AgentModel.all.contains(where: { $0.alias == alias }) else { return }
             Models.setDefault(alias)
             queueBuddies()
+        case .pushToken(let token, let sandbox):
+            Push.save(token.map { Push.Target(token: $0, sandbox: sandbox) })
+        }
+    }
+
+    // MARK: Push
+
+    /// Phone push settings, kept in preferences.
+    enum Push {
+        struct Target: Codable, Equatable {
+            var token: String
+            var sandbox: Bool
+        }
+
+        static let key = "phonePush"
+
+        static var target: Target? {
+            Paths.defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Target.self, from: $0) }
+        }
+
+        static func save(_ t: Target?) {
+            guard t != target else { return }
+            Log.info("phone bridge: push \(t == nil ? "off" : "on")")
+            if let t, let d = try? JSONEncoder().encode(t) { Paths.defaults.set(d, forKey: key) }
+            else { Paths.defaults.removeObject(forKey: key) }
+        }
+    }
+
+    /// Asks the relay to push "<name> is done." to the paired phone, sealed so
+    /// only the phone can read it.
+    func pushDone(_ sessionId: String, _ name: String) {
+        guard relayPushes, let relay, let pairing, let t = Push.target,
+              let sealed = try? pairing.relayKeys.sealPush(PushNote(chat: sessionId, name: name)) else { return }
+        relay.sendNote(["notify": sealed, "token": t.token, "env": t.sandbox ? "sandbox" : "production"])
+    }
+
+    /// The relay's notes: whether it can push, and when the phone's token stopped working.
+    private func relayNote(_ note: [String: String]) {
+        switch note["push"] {
+        case "on": relayPushes = true
+        case "gone": Push.save(nil)
+        default: break
         }
     }
 

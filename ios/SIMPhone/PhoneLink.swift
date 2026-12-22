@@ -57,6 +57,11 @@ final class PhoneLink {
     func agentName(_ id: String?) -> String {
         settings?.agents?.first { $0.id == id }?.name ?? "The agent"
     }
+    /// A chat whose "done" notification was tapped, for the Buddy List to open.
+    var tappedChat: String?
+    /// The Mac sends pushes when a buddy is done.
+    var canPush: Bool { features.contains(Wire.Feature.push) }
+
     /// Chats started from here by request id, once the Mac has given them an id.
     private(set) var started: [String: String] = [:]
 
@@ -133,6 +138,8 @@ final class PhoneLink {
 
     /// Forgets the Mac: signs off and deletes the pairing.
     func unpair() {
+        if canPush { channel?.send(Wire.Action.pushToken(token: nil, sandbox: Push.sandbox)) }
+        Push.shared.disable()
         signOff()
         Events.record("phone.unpaired")
         PairingStore.clear()
@@ -182,6 +189,14 @@ final class PhoneLink {
             return
         }
         channel?.send(Wire.Action.open(chat: chat))
+    }
+
+    func isOpen(_ chat: String) -> Bool { openChats.contains(chat) }
+
+    /// Gives the Mac this device's push token, once both are ready.
+    func sendPushToken() {
+        guard canPush, let token = Push.shared.token else { return }
+        channel?.send(Wire.Action.pushToken(token: token, sandbox: Push.sandbox))
     }
 
     func close(_ chat: String) {
@@ -459,7 +474,9 @@ final class PhoneLink {
             let working = s.busy || !(s.helpers ?? []).isEmpty || (s.sideAnswers ?? 0) > 0
             if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = working }
         case .usage(let l): usage = l
-        case .features(let f): features = Set(f)
+        case .features(let f):
+            features = Set(f)
+            if canPush { Push.shared.enable() }
         case .settings(let st): settings = st
         case .opened(let request, let chat): started[request] = chat
         case .notice(let text, let done): notice = Notice(text: text, done: done)
@@ -630,39 +647,6 @@ final class PhoneLink {
         relay = nil
         l?.cancel()
         r?.cancel()
-    }
-}
-
-/// The pairing, kept in the Keychain.
-enum PairingStore {
-    private static var query: [String: Any] { [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "io.github.greyski.sim.phone",
-        kSecAttrAccount as String: "pairing",
-    ] }
-
-    static func load() -> Pairing? {
-        var q = query
-        q[kSecReturnData as String] = true
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return try? JSONDecoder().decode(Pairing.self, from: d)
-    }
-
-    static func save(_ p: Pairing) {
-        guard let d = try? JSONEncoder().encode(p) else { return }
-        SecItemDelete(query as CFDictionary)
-        var q = query
-        q[kSecValueData as String] = d
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(q as CFDictionary, nil)
-        if status != errSecSuccess {
-            Logger().error("pairing not saved: \(status)")
-        }
-    }
-
-    static func clear() {
-        SecItemDelete(query as CFDictionary)
     }
 }
 

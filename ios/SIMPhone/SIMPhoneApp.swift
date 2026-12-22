@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct SIMPhoneApp: App {
+    @UIApplicationDelegateAdaptor private var push: Push
     private var link = PhoneLink.shared
     @Environment(\.scenePhase) private var phase
     /// A pairing link opened from outside the app, waiting for a yes.

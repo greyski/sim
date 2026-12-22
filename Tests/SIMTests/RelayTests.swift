@@ -17,6 +17,18 @@ extension Sandboxed {
             #expect(try keys.open(down, as: .phone) == payload)
         }
 
+        /// A push note opens only on a phone with the same pairing, and isn't a relay frame.
+        @Test func pushNotesOpenOnlyWithTheirPairing() throws {
+            let note = PushNote(chat: "abc", name: "ScriptGoblin")
+            let sealed = try keys.sealPush(note)
+            #expect(!sealed.contains("ScriptGoblin"))
+            #expect(sealed.count <= 1024)   // the relay's limit
+            #expect(keys.openPush(sealed) == note)
+            #expect(RelayKeys(secret: Pairing.fresh(service: "other").key).openPush(sealed) == nil)
+            let frame = try keys.seal(JSONEncoder().encode(note), from: .mac).base64EncodedString()
+            #expect(keys.openPush(frame) == nil)
+        }
+
         @Test func directionKeysDiffer() {
             let a = keys.sealingKey(from: .mac).withUnsafeBytes { Data($0) }
             let b = keys.sealingKey(from: .phone).withUnsafeBytes { Data($0) }

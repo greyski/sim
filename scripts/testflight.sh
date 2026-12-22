@@ -28,9 +28,10 @@ cat > "$T/ExportOptions.plist" <<EOF
 EOF
 AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
       -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+# Signed at archive time so the push and keychain-sharing entitlements are kept.
 xcodebuild -quiet -project SIMPhone.xcodeproj -scheme SIMPhone -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$T/SIM.xcarchive" archive \
-  CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM_ID" \
+  DEVELOPMENT_TEAM="$TEAM_ID" "${AUTH[@]}" \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD"
 xcodebuild -exportArchive -archivePath "$T/SIM.xcarchive" -exportOptionsPlist "$T/ExportOptions.plist" \
   -exportPath "$T/export" "${AUTH[@]}" 2>&1 | grep -E "Upload succeeded|error|EXPORT"

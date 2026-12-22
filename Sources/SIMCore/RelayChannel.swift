@@ -212,6 +212,8 @@ public final class RelayChannel: FrameChannel {
 
     public var onMessage: (@MainActor (Data) -> Void)?
     public var onState: (@MainActor (ChannelState) -> Void)?
+    /// The relay's own text notes other than peer up and down, like `{"push":"on"}`.
+    public var onNote: (@MainActor ([String: String]) -> Void)?
     public private(set) var isReady = false
 
     public let url: URL
@@ -258,6 +260,13 @@ public final class RelayChannel: FrameChannel {
     public func send(frame: Data) {
         guard isReady, let sealed = try? link.seal(frame) else { return }
         transmit(sealed)
+    }
+
+    /// A text note for the relay itself, sent whether or not the other side is there.
+    /// Only for relays that said they take it; older ones close on text.
+    public func sendNote(_ note: [String: String]) {
+        guard let task, let d = try? JSONEncoder().encode(note) else { return }
+        task.send(.string(String(decoding: d, as: UTF8.self))) { _ in }
     }
 
     private func transmit(_ sealed: Data) {
@@ -381,7 +390,7 @@ public final class RelayChannel: FrameChannel {
                 isReady = false
                 link.leave()
                 onState?(.waiting("The other side left."))
-            default: break
+            default: onNote?(note)
             }
         case .data(let d):
             if let whole = pieces.add(d) { deliver(whole) }

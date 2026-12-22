@@ -18,6 +18,8 @@ enum Theme {
     static var band: Color { c ? Classic.beige : Color(light: 0xE2E2E2, dark: 0x2A2A2A) }
     /// Boxes over a wallpaper: the buddy icon and its status bubble.
     static var tile: Color { c ? Classic.white : band }
+    /// How opaque the bubbles over a buddy's wallpaper are, so its pattern shows faintly through.
+    static let seeThrough = 0.82
     static var border: Color { c ? Classic.boxBorder : Color(light: 0xA8A8A8, dark: 0x3C3C3C) }
 
     // MARK: Roles

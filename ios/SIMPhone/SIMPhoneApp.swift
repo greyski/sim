@@ -16,9 +16,8 @@ struct SIMPhoneApp: App {
         // `-pair <link>` pairs at launch, for testing in the simulator.
         if let s = d.string(forKey: "pair"), let url = URL(string: s) { _ = PhoneLink.shared.pair(with: url) }
         #endif
-        // `-signedOn YES` or `-open <chat>` skip Sign On (for screenshots).
-        if d.string(forKey: "pair") == nil, d.bool(forKey: "signedOn") || d.string(forKey: "open") != nil,
-           d.bool(forKey: "demo") || PhoneLink.shared.pairing != nil {
+        // Paired phones always open on the Buddy List and connect right away.
+        if d.string(forKey: "pair") == nil, PhoneLink.shared.paired {
             PhoneLink.shared.signOn()
         }
     }
@@ -26,15 +25,15 @@ struct SIMPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if link.signedOn {
+                if link.paired {
                     BuddyListScreen()
                         .transition(.move(edge: .trailing))
                 } else {
-                    SignOnScreen()
+                    PairScreen()
                         .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: link.signedOn)
+            .animation(.easeInOut(duration: 0.25), value: link.paired)
             .overlay(alignment: .top) { NoticeBanner() }
             .tint(Art.coral)
             // A link can come from anywhere, so it never re-pairs without asking.

@@ -19,6 +19,8 @@ final class PhoneLink {
     /// Why the last sign on failed or the connection dropped.
     private(set) var problem: String?
     private(set) var profile = Wire.Profile(name: "Me", icon: "sunglasses", wallMotif: "sparkles", wallColor: "sky")
+    /// The Mac has sent its profile, so the name in it is real.
+    private(set) var hasProfile = false
     private(set) var buddies: [Wire.Buddy] = []
     private(set) var lines: [String: [Wire.Line]] = [:]
     private(set) var status: [String: Wire.Status] = [:]
@@ -99,6 +101,9 @@ final class PhoneLink {
         return true
     }
 
+    /// Paired with a Mac (or showing sample data): the app opens on the Buddy List.
+    var paired: Bool { pairing != nil || demo }
+
     func pair(_ p: Pairing) {
         disconnect()
         PairingStore.save(p)
@@ -120,7 +125,7 @@ final class PhoneLink {
         connect()
     }
 
-    func signOff() {
+    private func signOff() {
         if wantsOn { Events.record("phone.sign_off") }
         wantsOn = false
         disconnect()
@@ -134,9 +139,17 @@ final class PhoneLink {
         settings = nil
         notice = nil
         started = [:]
+        hasProfile = false
     }
 
-    /// Forgets the Mac: signs off and deletes the pairing.
+    /// The Mac rejected this phone's pairing: forget it and go back to Pair, saying why.
+    private func broken(_ why: String) {
+        Events.record("phone.pairing_broken")
+        unpair()
+        problem = why
+    }
+
+    /// Forgets the Mac: disconnects and deletes the pairing, back to the Pair screen.
     func unpair() {
         if canPush { channel?.send(Wire.Action.pushToken(token: nil, sandbox: Push.sandbox)) }
         Push.shared.disable()
@@ -445,7 +458,9 @@ final class PhoneLink {
             guard let c = channel else { return }
             for m in outbox { c.send(Wire.Action.send(chat: m.chat, text: m.text)) }
             outbox = []
-        case .profile(let p): profile = p
+        case .profile(let p):
+            profile = p
+            hasProfile = true
         case .buddies(let b):
             buddies = b
             buddyUpdates += 1
@@ -506,7 +521,9 @@ final class PhoneLink {
             guard let self, let c, c === self.lan else { return }
             switch s {
             case .ready: self.use(c)
-            case .refused: self.dropped("\(pairing.service) didn't accept this phone. Pair again from SIM on your Mac.", event: "refused")
+            case .refused:
+                Events.record("link.dropped", ["reason": "refused"])
+                self.broken("\(pairing.service) didn't accept this phone. Pair again from SIM on your Mac.")
             case .failed, .cancelled: self.lanLost()
             // Usually the Mac isn't reachable yet; keep trying until the timeout.
             default: break
@@ -617,11 +634,9 @@ final class PhoneLink {
     /// `event` names the cause for diagnostics; the wording in `why` is for the person.
     private func dropped(_ why: String?, event: String, _ facts: [String: String] = [:]) {
         Events.record("link.dropped", facts.merging(["reason": event]) { a, _ in a })
-        let wasOn = signedOn
         disconnect()
         if let why { problem = why }
-        // Stay on the buddy list through a drop; coming back to the app reconnects.
-        if !wasOn { wantsOn = false }
+        // Stay on the Buddy List through a drop; coming back to the app reconnects.
     }
 
     private func disconnect() {

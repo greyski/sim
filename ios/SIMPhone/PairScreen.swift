@@ -1,11 +1,11 @@
 import SIMCore
 import SwiftUI
 
-/// Sign On: pair with a Mac once, then sign on to reach its chats.
-struct SignOnScreen: View {
+/// Pair: shown only until the phone is paired with a Mac, or after the Mac
+/// rejects the pairing. A paired phone always opens on the Buddy List.
+struct PairScreen: View {
     private var link = PhoneLink.shared
     @State private var scanning = false
-    @State private var confirmUnpair = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,23 +29,7 @@ struct SignOnScreen: View {
             .animation(.smooth(duration: 0.25), value: link.connecting)
             .animation(.smooth(duration: 0.25), value: link.problem)
             Spacer()
-            // Crossfades, so the buttons ease in and out as the pairing changes.
-            ZStack {
-                if link.demo {
-                    signOn
-                } else if let mac = link.macName {
-                    HStack(spacing: 56) {
-                        ArtButton(icon: "laptop", title: "Unpair") { confirmUnpair = true }
-                            .unpairDialog(from: mac, isPresented: $confirmUnpair, confirm: "Unpair")
-                        signOn
-                    }
-                    .transition(Self.swap)
-                } else {
-                    ArtButton(icon: "mobile_phone_with_arrow", title: "Pair") { scanning = true }
-                        .transition(Self.swap)
-                }
-            }
-            .animation(.smooth(duration: 0.35), value: link.macName)
+            ArtButton(icon: "mobile_phone_with_arrow", title: "Pair") { scanning = true }
             Spacer().frame(height: 40)
         }
         .frame(maxWidth: .infinity)
@@ -58,12 +42,6 @@ struct SignOnScreen: View {
         }
     }
 
-    private static let swap = AnyTransition.opacity.combined(with: .scale(scale: 0.85))
-
-    private var signOn: some View {
-        ArtButton(icon: "key", title: "Sign On", action: link.signOn)
-            .disabled(link.connecting)
-    }
 }
 
 extension View {
@@ -98,4 +76,4 @@ struct ArtButton: View {
     }
 }
 
-#Preview { SignOnScreen() }
+#Preview { PairScreen() }

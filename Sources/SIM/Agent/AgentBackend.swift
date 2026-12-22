@@ -32,7 +32,7 @@ protocol AgentBackend: Sendable {
     var id: BackendID { get }
     /// What the person sees, like "Claude".
     var name: String { get }
-    /// A buddy icon drawn as a one-color `Silhouette` beside the agent's chats and in pickers.
+    /// Its mark, drawn as a one-color `Silhouette` in its chats' model pill and in pickers.
     var icon: String { get }
     var capabilities: Set<AgentCapability> { get }
     var history: any HistoryStore { get }

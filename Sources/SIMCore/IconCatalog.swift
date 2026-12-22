@@ -20,6 +20,8 @@ public enum IconCatalog {
     }
 
     public static let robot = "robot"
+    /// Beside every buddy in the Buddy List, whatever its agent.
+    public static let person = "bust_in_silhouette"
 
     /// The app bundle's copy (an extension reads its containing app's), or the
     /// repo's when running tests from the package.

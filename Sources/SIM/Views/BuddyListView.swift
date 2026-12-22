@@ -332,7 +332,7 @@ private struct BuddyRow: View {
         } label: {
             HStack(spacing: 6) {
                 let lit = Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent)
-                Silhouette(icon: Backends.get(b.backend).icon,
+                Silhouette(icon: IconCatalog.person,
                            color: p.isOn || p.busy ? lit : Color.gray.opacity(0.5), size: 14)
                     .help(Backends.get(b.backend).name)
                 MarqueeText(text: ScreenNameBook.shared.names[b.id] ?? b.title, color: lit, active: p.busy, pace: p.pace)

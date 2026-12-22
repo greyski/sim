@@ -67,12 +67,7 @@ private struct SideBubble: View {
         ZStack(alignment: .leading) {
             if let text = chat.doing {
                 HStack(spacing: -1) {
-                    BubbleTail()
-                        .fill(Theme.tile)
-                        .frame(width: 12, height: 7)
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 7, height: 12)
-                        .zIndex(1)
+                    Color.clear.frame(width: 7, height: 12)
                     Text(text)
                         .id(text)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
@@ -82,7 +77,19 @@ private struct SideBubble: View {
                         .lineLimit(2)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
-                        .background(Theme.tile, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                // Tail and body flattened first, so the see-through fill has no seam.
+                .background {
+                    HStack(spacing: -1) {
+                        BubbleTail()
+                            .fill(Theme.tile)
+                            .frame(width: 12, height: 7)
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 7, height: 12)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.tile)
+                    }
+                    .compositingGroup()
+                    .opacity(Classic.shared.on ? 1 : Theme.seeThrough)
                 }
                 .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                 .help(text)
@@ -165,7 +172,7 @@ private struct ModelTag: View {
             }
             .padding(.horizontal, 7)
             .padding(.vertical, classic ? 3 : 4)
-            .classicBox(fill: Theme.tile.opacity(0.9), radius: 8)
+            .classicBox(fill: Theme.tile.opacity(classic ? 0.9 : Theme.seeThrough), radius: 8)
             .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
         }
         .menuStyle(.button)

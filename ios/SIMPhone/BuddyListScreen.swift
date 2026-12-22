@@ -99,6 +99,14 @@ struct BuddyListScreen: View {
                             .frame(maxWidth: .infinity)
                             .background(.yellow.opacity(0.25))
                             .onTapGesture { link.resume() }
+                    } else if link.buddies.isEmpty && !link.signedOn {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Connecting to \(link.macName ?? "your Mac")…")
+                        }
+                        .font(.footnote)
+                        .padding(10)
+                        .frame(maxWidth: .infinity)
                     }
                 }
                 .navigationBarTitleDisplayMode(.inline)
@@ -172,7 +180,7 @@ struct BuddyListScreen: View {
         .sheet(isPresented: isSet($ui.styling)) {
             if let chat = ui.styling { BuddyStyleSheet(chat: chat) }
         }
-        .unpairDialog(from: link.macName ?? "your Mac", isPresented: $confirmUnpair, confirm: "Sign Off and Unpair")
+        .unpairDialog(from: link.macName ?? "your Mac", isPresented: $confirmUnpair, confirm: "Unpair")
         // A chat deleted on the Mac closes here too.
         .onChange(of: link.buddies) {
             path.removeAll { link.buddy($0) == nil }
@@ -263,7 +271,7 @@ struct BuddyListScreen: View {
     @ToolbarContentBuilder
     private func toolbar(_ me: Tint) -> some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Text("\(link.profile.titleName)'s Buddy List")
+            Text(link.hasProfile ? "\(link.profile.titleName)'s Buddy List" : "Buddy List")
                 .font(.headline)
                 .foregroundStyle(me.color)
         }
@@ -294,7 +302,6 @@ struct BuddyListScreen: View {
                         Button("Unpair…", systemImage: "link", role: .destructive) { confirmUnpair = true }
                     }
                 }
-                Button("Sign Off", systemImage: "rectangle.portrait.and.arrow.right") { link.signOff() }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -353,7 +360,7 @@ private struct BuddyRow: View {
         let b = buddy
         let tint = b.look
         HStack(spacing: 10) {
-            AgentMark(icon: PhoneLink.shared.agentIcon(b.agent), color: b.online ? tint.color : Color.gray.opacity(0.5))
+            Silhouette(icon: IconCatalog.person, color: b.online ? tint.color : Color.gray.opacity(0.5), size: 16)
             BuddyIcon(icon: b.icon, tint: tint, size: 40)
                 .saturation(b.online ? 1 : 0)
                 .opacity(b.online ? 1 : 0.5)

@@ -28,6 +28,8 @@ public struct Tint: Sendable, Hashable {
     ]
 
     public static let sky = Tint(name: "sky", hue: 205)
+    /// The app's own color, for the Buddy List; not offered for buddies.
+    public static let coral = Tint(name: "coral", hue: 14)
 
     /// Names from older versions that now map to the nearest color.
     private static let renamed = ["peach": "rust", "lemon": "olive", "mint": "forest",

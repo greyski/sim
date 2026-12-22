@@ -85,7 +85,7 @@ struct BuddyListView: View {
                 if let problem { PhoneNote(problem: problem).padding(.horizontal, 2) }
                 if let version { UpdateNote(version: version).padding(.horizontal, 2) }
                 if let limits {
-                    UsageBars(limits: limits, tint: Classic.shared.on ? .black : BuddyIconBook.shared.tint.color)
+                    UsageBars(limits: limits, tint: Classic.shared.on ? .black : Tint.coral.color)
                 }
             }
             .padding(6)
@@ -107,7 +107,7 @@ struct BuddyListView: View {
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
         .navigationTitle("\(Self.screenName)'s Buddy List")
-        .simWindow(.buddyList(BuddyIconBook.shared.tint)) { w in
+        .simWindow(.buddyList(Tint.coral)) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }
             AppState.shared.openProfile = { openWindow(id: "profile") }
@@ -186,7 +186,7 @@ struct BuddyListView: View {
         let groups = shownGroups
         let collapsed = ui.collapsed
         let classic = Classic.shared.on
-        let me = BuddyIconBook.shared.tint
+        let me = Tint.coral
         return FadingScrollView(fade: classic ? nil : me.surface) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(groups, id: \.self) { g in
@@ -221,9 +221,6 @@ struct BuddyListView: View {
                 barButton("Merge", icon: "handshake", fallback: "arrow.triangle.merge", help: "Merge Chats") {
                     ui.merge()
                 }
-                barButton("Profile", icon: "identification_card", fallback: "person.crop.circle", help: "My Profile") {
-                    openWindow(id: "profile")
-                }
             }
             GridRow {
                 barButton("Connect", icon: "electric_plug", fallback: "powerplug", help: "Connections") {
@@ -248,7 +245,7 @@ struct BuddyListView: View {
                 }
             }
         }
-        .foregroundStyle(Classic.shared.on ? Color.black : BuddyIconBook.shared.tint.color)
+        .foregroundStyle(Classic.shared.on ? Color.black : Tint.coral.color)
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 10)
@@ -287,7 +284,7 @@ private struct GroupHeader: View {
             HStack(spacing: 4) {
                 Image(systemName: collapsed ? "arrowtriangle.right.fill" : "arrowtriangle.down.fill")
                     .font(.system(size: 8))
-                    .foregroundStyle(Classic.shared.on ? Color.black : BuddyIconBook.shared.tint.color)
+                    .foregroundStyle(Classic.shared.on ? Color.black : Tint.coral.color)
                 Text("\(name) (\(open)/\(members.count))")
                     .font(.system(size: 13, weight: .bold))
                 Spacer()

@@ -437,7 +437,7 @@ private struct ComposerView: View {
     private var canSend: Bool { !live && !chat.openElsewhere && chat.agent.signedIn && hasDraft }
 
     var body: some View {
-        let me = BuddyIconBook.shared.tint
+        let me = chat.tint
         VStack(alignment: .leading, spacing: 6) {
             if !files.isEmpty { attachments }
             if Classic.shared.on { FormatBar(fmt: fmt, enabled: !live).padding(.horizontal, 2) }
@@ -502,7 +502,7 @@ private struct ComposerView: View {
 
     /// Chips for files waiting to go with the next message.
     private var attachments: some View {
-        let me = BuddyIconBook.shared.tint
+        let me = chat.tint
         return FlowLayout(spacing: 6) {
             ForEach(files, id: \.self) { url in
                 HStack(spacing: 4) {

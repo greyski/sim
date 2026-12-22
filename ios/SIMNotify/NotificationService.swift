@@ -9,12 +9,15 @@ final class NotificationService: UNNotificationServiceExtension {
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             return contentHandler(request.content)
         }
-        if let sealed = content.userInfo["s"] as? String, let note = PairingStore.load()?.relayKeys.openPush(sealed) {
-            content.title = note.name
-            content.body = note.body
-            content.threadIdentifier = note.chat
-            content.userInfo["chat"] = note.chat
+        guard let sealed = content.userInfo["s"] as? String, let note = PairingStore.load()?.relayKeys.openPush(sealed) else {
+            return contentHandler(content)
         }
-        contentHandler(content)
+        content.title = note.name
+        content.body = note.body
+        content.threadIdentifier = note.chat
+        content.userInfo["chat"] = note.chat
+        // The system calls in once per push and waits for the handler; nothing else touches these.
+        nonisolated(unsafe) let handler = contentHandler, pending = content
+        Task { handler(await DoneNotification.dress(pending, as: note)) }
     }
 }

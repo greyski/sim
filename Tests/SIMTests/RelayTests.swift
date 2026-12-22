@@ -29,6 +29,21 @@ extension Sandboxed {
             #expect(keys.openPush(frame) == nil)
         }
 
+        /// A done alert's picture is the buddy's icon on its color, and a note from an
+        /// older Mac, with no icon, still opens and simply has no picture.
+        @Test func donePictureRendersFromTheNote() throws {
+            let png = try #require(DoneNotification.picture(PushNote(chat: "c", name: "Bud", icon: IconCatalog.robot, tint: "plum")))
+            let image = try #require(BuddyAvatar.icon(at: {
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-\(UUID()).png")
+                try? png.write(to: u)
+                return u
+            }()))
+            #expect(image.width == 256 && image.height == 256)
+            let old = try keys.seal(Data(#"{"chat":"c","name":"Bud"}"#.utf8), from: .mac, context: Data("push".utf8))
+            let note = try #require(keys.openPush(old.base64EncodedString()))
+            #expect(note.icon == nil && DoneNotification.picture(note) == nil)
+        }
+
         @Test func directionKeysDiffer() {
             let a = keys.sealingKey(from: .mac).withUnsafeBytes { Data($0) }
             let b = keys.sealingKey(from: .phone).withUnsafeBytes { Data($0) }

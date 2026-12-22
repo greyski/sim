@@ -55,6 +55,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>SIM shares your chats with your paired iPhone over your Wi-Fi.</string>
+  <key>NSUserActivityTypes</key><array><string>INSendMessageIntent</string></array>
   <key>NSBonjourServices</key><array><string>_sim._tcp</string></array>
 </dict></plist>
 PLIST
@@ -68,7 +69,26 @@ if [ "${RELEASE:-}" = 1 ]; then
 fi
 SIGN_ID="${SIGN_ID:-}"
 if [ -n "$SIGN_ID" ] && [ "$SIGN_ID" != "-" ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  # A Developer ID provisioning profile (MAC_PROFILE, kept outside the repo) lets
+  # done alerts show the buddy's picture as communication notifications.
+  if [ -n "${MAC_PROFILE:-}" ] && [ -f "$MAC_PROFILE" ]; then
+    cp "$MAC_PROFILE" "$APP/Contents/embedded.provisionprofile"
+    ENT=$(mktemp)
+    TEAM=$(security cms -D -i "$MAC_PROFILE" | plutil -extract TeamIdentifier.0 raw -)
+    cat > "$ENT" <<ENTS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>com.apple.application-identifier</key><string>$TEAM.io.github.greyski.sim</string>
+  <key>com.apple.developer.team-identifier</key><string>$TEAM</string>
+  <key>com.apple.developer.usernotifications.communication</key><true/>
+</dict></plist>
+ENTS
+    codesign --force --options runtime --timestamp --entitlements "$ENT" --sign "$SIGN_ID" "$APP"
+    rm -f "$ENT"
+  else
+    codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  fi
 else
   codesign --force --sign - "$APP"
 fi

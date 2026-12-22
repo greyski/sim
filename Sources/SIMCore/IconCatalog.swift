@@ -21,13 +21,21 @@ public enum IconCatalog {
 
     public static let robot = "robot"
 
-    /// The app bundle's copy, or the repo's when running tests from the package.
+    /// The app bundle's copy (an extension reads its containing app's), or the
+    /// repo's when running tests from the package.
     public static let folder: URL? = {
         if let u = Bundle.main.url(forResource: "BuddyIcons", withExtension: nil) { return u }
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        if let u = Bundle(url: app)?.url(forResource: "BuddyIcons", withExtension: nil) { return u }
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../assets/buddy-icons").standardized
         return FileManager.default.fileExists(atPath: repo.path) ? repo : nil
     }()
+
+    /// An icon's PNG file.
+    public static func file(_ id: String) -> URL? {
+        folder.map { $0.appendingPathComponent(id + ".png") }
+    }
 
     /// Every icon, in emoji order.
     public static let entries: [Entry] = {
@@ -90,11 +98,11 @@ public enum IconCatalog {
 
     @MainActor public static func image(_ id: String) -> PlatformImage? {
         if let i = cache[id] { return i }
-        guard let f = folder else { return nil }
+        guard let f = file(id) else { return nil }
         #if canImport(AppKit)
-        let i = NSImage(contentsOf: f.appendingPathComponent("\(id).png"))
+        let i = NSImage(contentsOf: f)
         #else
-        let i = UIImage(contentsOfFile: f.appendingPathComponent("\(id).png").path)
+        let i = UIImage(contentsOfFile: f.path)
         #endif
         if let i { cache[id] = i }
         return i

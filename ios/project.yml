@@ -24,6 +24,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         UIBackgroundModes: [remote-notification]
+        NSUserActivityTypes: [INSendMessageIntent]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
@@ -33,6 +34,7 @@ targets:
       path: SIMPhone/SIMPhone.entitlements
       properties:
         aps-environment: development
+        com.apple.developer.usernotifications.communication: true
         keychain-access-groups: [$(AppIdentifierPrefix)io.github.greyski.sim.phone]
     dependencies:
       - package: SIM
@@ -77,6 +79,8 @@ targets:
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionAttributes:
+            IntentsSupported: [INSendMessageIntent]
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
     entitlements:
       path: SIMNotify/SIMNotify.entitlements

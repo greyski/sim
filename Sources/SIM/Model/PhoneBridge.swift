@@ -316,7 +316,7 @@ final class PhoneBridge {
     /// only the phone can read it.
     func pushDone(_ sessionId: String, _ name: String) {
         guard relayPushes, let relay, let pairing, let t = Push.target,
-              let sealed = try? pairing.relayKeys.sealPush(PushNote(chat: sessionId, name: name)) else { return }
+              let sealed = try? pairing.relayKeys.sealPush(DoneAlerts.note(sessionId, name)) else { return }
         relay.sendNote(["notify": sealed, "token": t.token, "env": t.sandbox ? "sandbox" : "production"])
     }
 

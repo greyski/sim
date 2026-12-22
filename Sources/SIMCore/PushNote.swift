@@ -6,10 +6,15 @@ import Foundation
 public struct PushNote: Codable, Sendable, Equatable {
     public var chat: String
     public var name: String
+    /// The buddy's icon id and `Tint` name, for its picture; nil from older Macs.
+    public var icon: String?
+    public var tint: String?
 
-    public init(chat: String, name: String) {
+    public init(chat: String, name: String, icon: String? = nil, tint: String? = nil) {
         self.chat = chat
         self.name = name
+        self.icon = icon
+        self.tint = tint
     }
 
     /// The line shown under the name.

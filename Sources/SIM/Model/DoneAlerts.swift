@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SIMCore
 import UserNotifications
 
 /// Tells the person when a buddy finishes working: a notification for each
@@ -42,23 +43,28 @@ final class DoneAlerts: NSObject {
         }
     }
 
-    nonisolated static func body(_ name: String) -> String { "\(name) is done." }
-
     /// Asks once for permission, then posts. Needs a real app bundle.
     private static func notify(_ sessionId: String, _ name: String) {
         guard Bundle.main.bundleIdentifier != nil, Paths.sandbox == nil else { return }
         let center = UNUserNotificationCenter.current()
         shared.prepare(center)
-        let content = UNMutableNotificationContent()
-        content.title = name
-        content.body = body(name)
-        content.sound = .default
-        content.userInfo = ["sessionId": sessionId]
-        // One alert per chat: a newer one replaces the last.
-        let request = UNNotificationRequest(identifier: "done." + sessionId, content: content, trigger: nil)
-        center.add(request) { error in
-            if let error { Log.info("alerts: couldn't post: \(error.localizedDescription)") }
+        let note = DoneAlerts.note(sessionId, name)
+        Task {
+            let content = UNMutableNotificationContent()
+            content.title = name
+            content.body = note.body
+            content.sound = .default
+            content.userInfo = ["sessionId": sessionId]
+            let dressed = await DoneNotification.dress(content, as: note)
+            // One alert per chat: a newer one replaces the last.
+            let request = UNNotificationRequest(identifier: "done." + sessionId, content: dressed, trigger: nil)
+            do { try await center.add(request) } catch { Log.info("alerts: couldn't post: \(error.localizedDescription)") }
         }
+    }
+
+    /// What a done alert says, with the buddy's icon and color for its picture.
+    static func note(_ sessionId: String, _ name: String) -> PushNote {
+        PushNote(chat: sessionId, name: name, icon: BuddyIcons.icon(for: sessionId), tint: Tints.saved(sessionId)?.name)
     }
 
     private func prepare(_ center: UNUserNotificationCenter) {

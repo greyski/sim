@@ -41,6 +41,10 @@
 	<string>SIM uses the camera to scan the pairing code on your Mac and to take photos you send in a chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SIM connects to SIM on your Mac over your Wi-Fi.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

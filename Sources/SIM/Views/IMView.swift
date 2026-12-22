@@ -463,7 +463,7 @@ private struct ComposerView: View {
 
                 VStack(spacing: 6) {
                     Button(action: pick) {
-                        ActionIcon(name: "plus", fallback: "plus.circle.fill", size: 36, masked: true)
+                        ActionIcon(name: "paperclip", fallback: "paperclip", size: 36)
                     }
                     .buttonStyle(.plain)
                     .handCursor()

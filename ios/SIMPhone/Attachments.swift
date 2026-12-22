@@ -78,11 +78,10 @@ struct AttachButton: View {
             Button("Files", systemImage: "folder") { browsing = true }
         } label: {
             Group {
-                if let i = IconCatalog.image("plus") {
-                    Image(platformImage: i).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
-                        .foregroundStyle(.primary).padding(.vertical, 4)
+                if let i = IconCatalog.image("paperclip") {
+                    Image(platformImage: i).resizable().interpolation(.high).scaledToFit().padding(.vertical, 4)
                 } else {
-                    Image(systemName: "plus.circle.fill").font(.system(size: 22, weight: .medium)).foregroundStyle(tint.color)
+                    Image(systemName: "paperclip").font(.system(size: 22, weight: .medium)).foregroundStyle(tint.color)
                 }
             }
             .frame(width: 36, height: 42)

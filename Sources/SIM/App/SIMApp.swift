@@ -30,6 +30,10 @@ struct SIMApp: App {
         }
         .windowResizability(.contentSize)
 
+        Settings {
+            SettingsView()
+        }
+
         Window("Pair iPhone", id: "pair") {
             PairPhoneView()
         }
@@ -42,9 +46,6 @@ struct SIMCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.chat) private var focusedChat
     @AppStorage(Classic.key, store: Paths.defaults) private var classic = false
-    @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
-    @AppStorage(Models.defaultKey, store: Paths.defaults) private var defaultModel = ""
-    @AppStorage(EventLog.enabledKey, store: Paths.defaults) private var shareDiagnostics = true
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About SIM") {
@@ -60,20 +61,6 @@ struct SIMCommands: Commands {
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Updater.shared.checkNow() }
-            Divider()
-            // Only the recoverable Delete; Delete Permanently always asks.
-            Toggle("Ask Before Moving to Trash", isOn: Binding(
-                get: { !skipDeleteConfirm },
-                set: { skipDeleteConfirm = !$0 }))
-            Toggle("Share Diagnostics", isOn: Binding(
-                get: { shareDiagnostics },
-                set: { shareDiagnostics = $0; Events.setEnabled($0) }))
-            // New chats start on this; chats with their own pick keep it.
-            Picker("Model", selection: Binding(get: { defaultModel }, set: { Models.setDefault($0) })) {
-                Text("Default").tag("")
-                Divider()
-                ForEach(AgentModel.all) { Text($0.label).tag($0.alias) }
-            }
         }
         CommandGroup(after: .textEditing) {
             Button("Find in Chat…") { focusedChat?.find() }

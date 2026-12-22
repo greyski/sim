@@ -39,6 +39,11 @@ extension Sandboxed.Windows {
         }
 
         @Test(arguments: Look.allCases)
+        func settings(_ look: Look) throws {
+            try snap(SettingsView().background(Theme.body), size: CGSize(width: 420, height: 362), look: look, name: "settings")
+        }
+
+        @Test(arguments: Look.allCases)
         func updateNote(_ look: Look) throws {
             let view = UpdateNote(version: "0.4.0").padding(.vertical, 8).frame(width: 270).background(Theme.body)
             try snap(view, size: CGSize(width: 270, height: 120), look: look, name: "updateNote")

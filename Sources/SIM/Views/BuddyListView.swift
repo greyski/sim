@@ -74,6 +74,7 @@ struct BuddyListView: View {
     @State private var ui = BuddyListUI()
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     /// Notes and usage between the list and the bottom bar, evenly spaced.
     @ViewBuilder private var footer: some View {
@@ -220,6 +221,9 @@ struct BuddyListView: View {
                 }
                 barButton("Merge", icon: "handshake", fallback: "arrow.triangle.merge", help: "Merge Chats") {
                     ui.merge()
+                }
+                barButton("Settings", icon: "gear", fallback: "gearshape", help: "Settings") {
+                    openSettings()
                 }
             }
             GridRow {

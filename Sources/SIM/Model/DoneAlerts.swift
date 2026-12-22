@@ -14,9 +14,15 @@ final class DoneAlerts: NSObject {
     var settle: Duration = .seconds(3)
     /// Where alerts go; replaced in tests.
     var post: @MainActor (_ sessionId: String, _ name: String) -> Void = {
-        DoneAlerts.notify($0, $1)
-        PhoneBridge.shared.pushDone($0, $1)
+        if DoneAlerts.onMac { DoneAlerts.notify($0, $1) }
+        if DoneAlerts.onPhone { PhoneBridge.shared.pushDone($0, $1) }
     }
+
+    /// Settings: alert here, and push to a paired phone. Both on unless turned off.
+    static let macKey = "doneAlertsOnMac"
+    static let phoneKey = "doneAlertsOnPhone"
+    static var onMac: Bool { Paths.defaults.object(forKey: macKey) as? Bool ?? true }
+    static var onPhone: Bool { Paths.defaults.object(forKey: phoneKey) as? Bool ?? true }
     /// Whether the chat is already in front, where an alert adds nothing.
     var inFront: @MainActor (_ sessionId: String) -> Bool = { AppState.shared.isInFront($0) }
 

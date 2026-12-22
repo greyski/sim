@@ -87,7 +87,7 @@ struct ArtButton: View {
         Button(action: action) {
             VStack(spacing: 2) {
                 if let i = IconCatalog.image(icon) {
-                    Image(platformImage: i).resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 64)
+                    Image(platformImage: i).resizable().interpolation(.high).scaledToFit().frame(width: 40, height: 40).padding(10)
                 }
                 Text(title).font(.headline)
             }

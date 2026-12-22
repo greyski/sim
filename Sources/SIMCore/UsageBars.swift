@@ -47,21 +47,29 @@ public struct UsageBars: View {
     }
 }
 
-/// A soft white band sweeping left to right, over and over. Still with Reduce Motion.
+/// A hard-edged white segment racing left to right, over and over: its head pulls
+/// ahead and its tail catches up, like a Material indeterminate progress bar.
+/// Still with Reduce Motion.
 private struct Shine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let period = 1.6
+    static let period = 1.5
+
+    /// Smoothstep: eases in and out over 0...1.
+    static func ease(_ x: Double) -> Double {
+        let c = min(max(x, 0), 1)
+        return c * c * (3 - 2 * c)
+    }
 
     var body: some View {
         if !reduceMotion {
             TimelineView(.animation) { context in
                 GeometryReader { g in
-                    let band = max(g.size.width * 0.35, 24)
                     let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
-                    LinearGradient(colors: [.white.opacity(0), .white.opacity(0.8), .white.opacity(0)],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .frame(width: band)
-                        .offset(x: -band + (g.size.width + band) * t)
+                    let head = Self.ease(t / 0.65) * g.size.width
+                    let tail = Self.ease((t - 0.35) / 0.65) * g.size.width
+                    Rectangle().fill(.white.opacity(0.6))
+                        .frame(width: max(head - tail, 0))
+                        .offset(x: tail)
                 }
             }
             .allowsHitTesting(false)

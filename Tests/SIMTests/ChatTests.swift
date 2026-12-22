@@ -209,5 +209,36 @@ extension Sandboxed {
             s.setWorkingInBackground(id, false)
             #expect(!p.busy && !s.isWorking(id))
         }
+
+        /// A buddy alerts once when all its work ends, not when the turn hands off to
+        /// background work, nor when it wakes back up before settling, nor while in front.
+        @Test func doneAlertsFireOnceWhenWorkEnds() async throws {
+            let s = AppState.shared, a = DoneAlerts.shared, id = "done-\(UUID().uuidString)"
+            var posted: [String] = []
+            var front = false
+            let (post, inFront, settle) = (a.post, a.inFront, a.settle)
+            defer { (a.post, a.inFront, a.settle) = (post, inFront, settle) }
+            a.post = { sid, _ in if sid == id { posted.append(sid) } }
+            a.inFront = { _ in front }
+            a.settle = .milliseconds(50)
+
+            s.setBusy(id, true)
+            s.setWorkingInBackground(id, true)
+            s.setBusy(id, false)
+            s.setWorkingInBackground(id, false)
+            s.setBusy(id, true)            // woke back up before settling
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(posted.isEmpty)
+
+            s.setBusy(id, false)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(posted == [id])
+
+            front = true
+            s.setBusy(id, true)
+            s.setBusy(id, false)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(posted == [id])
+        }
     }
 }

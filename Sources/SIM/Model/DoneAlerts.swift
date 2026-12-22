@@ -1,0 +1,86 @@
+import AppKit
+import Foundation
+import UserNotifications
+
+/// Tells the person when a buddy finishes working: a notification for each
+/// chat whose work ends while its window isn't in front. Clicking one opens
+/// the chat.
+@MainActor
+final class DoneAlerts: NSObject {
+    static let shared = DoneAlerts()
+
+    /// How long a buddy must stay idle before it counts as done, so a turn
+    /// that wakes back up for a finished background task doesn't alert twice.
+    var settle: Duration = .seconds(3)
+    /// Where alerts go; replaced in tests.
+    var post: @MainActor (_ sessionId: String, _ name: String) -> Void = { DoneAlerts.notify($0, $1) }
+    /// Whether the chat is already in front, where an alert adds nothing.
+    var inFront: @MainActor (_ sessionId: String) -> Bool = { AppState.shared.isInFront($0) }
+
+    private var pending: [String: Task<Void, Never>] = [:]
+    private var asked = false
+
+    /// Called on each change to whether a chat is working.
+    func working(_ sessionId: String, _ on: Bool, name: @escaping () -> String) {
+        pending.removeValue(forKey: sessionId)?.cancel()
+        guard !on else { return }
+        pending[sessionId] = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: self.settle)
+            guard !Task.isCancelled else { return }
+            self.pending[sessionId] = nil
+            if !self.inFront(sessionId) { self.post(sessionId, name()) }
+        }
+    }
+
+    nonisolated static func body(_ name: String) -> String { "\(name) is done." }
+
+    /// Asks once for permission, then posts. Needs a real app bundle.
+    private static func notify(_ sessionId: String, _ name: String) {
+        guard Bundle.main.bundleIdentifier != nil, Paths.sandbox == nil else { return }
+        let center = UNUserNotificationCenter.current()
+        shared.prepare(center)
+        let content = UNMutableNotificationContent()
+        content.title = name
+        content.body = body(name)
+        content.sound = .default
+        content.userInfo = ["sessionId": sessionId]
+        // One alert per chat: a newer one replaces the last.
+        let request = UNNotificationRequest(identifier: "done." + sessionId, content: content, trigger: nil)
+        center.add(request) { error in
+            if let error { Log.info("alerts: couldn't post: \(error.localizedDescription)") }
+        }
+    }
+
+    private func prepare(_ center: UNUserNotificationCenter) {
+        guard !asked else { return }
+        asked = true
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            Log.info("alerts: permission \(granted ? "granted" : "not granted")")
+        }
+    }
+
+    /// Sets the click handler early, so a click that launched SIM still opens its chat.
+    func start() {
+        guard Bundle.main.bundleIdentifier != nil, Paths.sandbox == nil else { return }
+        UNUserNotificationCenter.current().delegate = self
+    }
+}
+
+extension DoneAlerts: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        guard let id = response.notification.request.content.userInfo["sessionId"] as? String else { return }
+        await MainActor.run {
+            NSApp.activate()
+            IMWindows.show(IMRef(key: id))
+        }
+    }
+
+    /// SIM in front still shows alerts for chats that aren't.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+}

@@ -352,7 +352,9 @@ final class AppState {
 
     func setWorkingInBackground(_ sessionId: String, _ on: Bool) {
         guard background.contains(sessionId) != on else { return }
+        let was = isWorking(sessionId)
         if on { background.insert(sessionId) } else { background.remove(sessionId) }
+        reportWorking(sessionId, was)
     }
 
     /// Busy with a turn or with work left running after one.
@@ -360,7 +362,22 @@ final class AppState {
 
     func setBusy(_ sessionId: String, _ on: Bool) {
         guard busy.contains(sessionId) != on else { return }
+        let was = isWorking(sessionId)
         if on { busy.insert(sessionId) } else { busy.remove(sessionId) }
+        reportWorking(sessionId, was)
+    }
+
+    private func reportWorking(_ sessionId: String, _ was: Bool) {
+        let now = isWorking(sessionId)
+        guard now != was else { return }
+        DoneAlerts.shared.working(sessionId, now) { [weak self] in
+            ScreenNames.name(for: sessionId) ?? self?.buddy(sessionId)?.title ?? Chat.defaultScreenName
+        }
+    }
+
+    /// The chat's window is key in the active app.
+    func isInFront(_ sessionId: String) -> Bool {
+        NSApp.isActive && windows[sessionId]?.window?.isKeyWindow == true
     }
 
     /// False if the buddy isn't open.

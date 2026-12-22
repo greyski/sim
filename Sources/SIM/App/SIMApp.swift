@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         signal(SIGPIPE, SIG_IGN)   // a write to an exited CLI process should fail, not kill the app
         Events.record("app.launch", ["installed": String(Updater.shared.isInstalledCopy)])
         Updater.shared.start()
+        DoneAlerts.shared.start()
         NSApp.setActivationPolicy(.regular)
         // Each time SIM comes forward, to trace focus changes.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,

@@ -35,7 +35,7 @@ struct NewChatSheet: View {
                             Label {
                                 Text(a.name)
                             } icon: {
-                                AgentMark(icon: a.icon, color: link.profile.tint.color)
+                                AgentMark(icon: a.icon, color: Tint.coral.color)
                             }
                             .tag(a.id)
                         }
@@ -71,7 +71,7 @@ struct NewChatSheet: View {
                 }
             }
         }
-        .tint(link.profile.tint.color)
+        .tint(Tint.coral.color)
         .onAppear {
             if group.isEmpty { group = groups.first ?? "" }
             if agent.isEmpty { agent = link.readyAgents.first?.id ?? "" }

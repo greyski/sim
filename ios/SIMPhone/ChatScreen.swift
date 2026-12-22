@@ -972,7 +972,7 @@ private struct OptionStyle: ButtonStyle {
 
 // MARK: Composer
 
-/// The message box and Send, over your own drifting wallpaper. Send becomes
+/// The message box and Send, in the buddy's color over your own drifting wallpaper. Send becomes
 /// Stop while a reply runs and the box is empty, and is off while the chat is open
 /// elsewhere. Long pastes stand in the box as a short placeholder, and an empty box
 /// offers your earlier messages to send again.
@@ -1002,7 +1002,7 @@ private struct Composer: View {
     }
 
     var body: some View {
-        let me = link.profile.tint
+        let tint = link.buddy(chat)?.look ?? Tint.all[0]
         let held = link.outbox.count { $0.chat == chat }
         VStack(spacing: 6) {
             if let note = note(held: held) {
@@ -1015,8 +1015,8 @@ private struct Composer: View {
             if !attachments.isEmpty {
                 AttachmentChips(items: attachments) { item in attachments.removeAll { $0 == item } }
             }
-            recallChips(me)
-            field(me)
+            recallChips(tint)
+            field(tint)
         }
         .animation(.smooth(duration: 0.2), value: held)
         .animation(.smooth(duration: 0.2), value: attachments)
@@ -1024,12 +1024,7 @@ private struct Composer: View {
         .animation(.smooth(duration: 0.2), value: focused && draft.isEmpty)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background {
-            // Drifts while it's your turn.
-            Wallpaper(motif: link.profile.wallMotif, hue: me.hue, moving: true)
-                .opacity(0.9)
-                .ignoresSafeArea(edges: .bottom)
-        }
+        .background(tint.body.ignoresSafeArea(edges: .bottom))
         .sensoryFeedback(.impact(weight: .light), trigger: sends)
         .onChange(of: focused) { composing = focused }
         .onChange(of: draft) { old, new in
@@ -1077,16 +1072,16 @@ private struct Composer: View {
     /// While the box is focused and empty, or shows a recalled message: steps through
     /// your earlier messages in this chat, newest first.
     @ViewBuilder
-    private func recallChips(_ me: Tint) -> some View {
+    private func recallChips(_ tint: Tint) -> some View {
         let browsing = !draft.isEmpty && recall?.browsing(draft) == true && attachments.isEmpty
         if focused, draft.isEmpty && attachments.isEmpty || browsing,
            link.lines[chat]?.contains(where: { $0.kind == .me }) == true {
             HStack(spacing: 8) {
                 if browsing {
-                    chip("Earlier", "arrow.up", me) { step(older: true) }
-                    chip("Later", "arrow.down", me) { step(older: false) }
+                    chip("Earlier", "arrow.up", tint) { step(older: true) }
+                    chip("Later", "arrow.down", tint) { step(older: false) }
                 } else {
-                    chip("Last message", "arrow.up", me) { step(older: true) }
+                    chip("Last message", "arrow.up", tint) { step(older: true) }
                 }
                 Spacer()
             }
@@ -1094,14 +1089,14 @@ private struct Composer: View {
         }
     }
 
-    private func chip(_ title: String, _ icon: String, _ me: Tint, action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, _ icon: String, _ tint: Tint, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(me.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(me.border))
+                .background(tint.surface, in: Capsule())
+                .overlay(Capsule().strokeBorder(tint.border))
         }
         .buttonStyle(.plain)
     }
@@ -1138,21 +1133,21 @@ private struct Composer: View {
         draft = shortened
     }
 
-    private func field(_ me: Tint) -> some View {
+    private func field(_ tint: Tint) -> some View {
         let busy = link.status[chat]?.busy == true
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         let stop = busy && empty
         let readOnly = link.buddy(chat).map { $0.elsewhere == true || $0.signedOut == true } ?? false
         let canSend = !empty && !readOnly
         return HStack(alignment: .bottom, spacing: 10) {
-            if link.canAttach { AttachButton(tint: me, add: add) }
+            if link.canAttach { AttachButton(tint: tint, add: add) }
             TextField("Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($focused)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(me.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(me.border))
+                .background(tint.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint.border))
             Button {
                 if stop {
                     link.stop(chat)

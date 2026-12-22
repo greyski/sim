@@ -16,7 +16,6 @@ final class BuddyListUI {
     var deletePermanently = false
     /// The chat whose style sheet is open.
     var styling: String?
-    var editingProfile = false
     var composing = false
     /// Open Merge Chats sheet, with the chats ticked when it opened.
     var merging: MergeRequest?
@@ -73,7 +72,7 @@ final class BuddyListUI {
     }
 }
 
-/// The Buddy List: chats grouped like on the Mac, themed with the profile color.
+/// The Buddy List: chats grouped like on the Mac, themed with the app's coral.
 /// Tap a buddy to open the chat; swipe or long-press for more.
 struct BuddyListScreen: View {
     private var link = PhoneLink.shared
@@ -86,7 +85,7 @@ struct BuddyListScreen: View {
 
     var body: some View {
         @Bindable var ui = ui
-        let me = link.profile.tint
+        let me = Tint.coral
         NavigationStack(path: $path) {
             list(me)
                 .padding(.horizontal, 12)
@@ -173,7 +172,6 @@ struct BuddyListScreen: View {
         .sheet(isPresented: isSet($ui.styling)) {
             if let chat = ui.styling { BuddyStyleSheet(chat: chat) }
         }
-        .sheet(isPresented: $ui.editingProfile) { ProfileSheet() }
         .unpairDialog(from: link.macName ?? "your Mac", isPresented: $confirmUnpair, confirm: "Sign Off and Unpair")
         // A chat deleted on the Mac closes here too.
         .onChange(of: link.buddies) {
@@ -209,7 +207,7 @@ struct BuddyListScreen: View {
     }
 
     #if DEBUG
-    /// `-sheet newChat|merge|profile|style|newGroup|deleteGroup|delete` opens that dialog and
+    /// `-sheet newChat|merge|style|newGroup|deleteGroup|delete` opens that dialog and
     /// `-notice <text>` shows a notice at launch (for screenshots).
     private func debugLaunch() {
         let d = UserDefaults.standard
@@ -218,7 +216,6 @@ struct BuddyListScreen: View {
         switch d.string(forKey: "sheet") {
         case "newChat": ui.composing = true
         case "merge": ui.merge(first.map { [$0.id] } ?? [])
-        case "profile": ui.editingProfile = true
         case "style": ui.styling = first?.id
         case "newGroup": ui.newGroup(for: first)
         case "deleteGroup": ui.deletingGroup = link.groupNames.last
@@ -279,10 +276,18 @@ struct BuddyListScreen: View {
             Menu {
                 if link.canManage {
                     Section {
-                        Button("My Profile…", systemImage: "person.crop.circle") { ui.editingProfile = true }
                         Button("New Group…", systemImage: "folder.badge.plus") { ui.newGroup() }
                         Button("Merge Chats…", systemImage: "arrow.triangle.merge") { ui.merge() }
                     }
+                    Picker(selection: Binding(get: { link.settings?.defaultModel ?? "" },
+                                              set: { link.setDefaultModel($0) })) {
+                        Text(defaultModelLabel).tag("")
+                        Divider()
+                        ForEach(link.models) { Text($0.label).tag($0.alias) }
+                    } label: {
+                        Label("Default Model", systemImage: "cpu")
+                    }
+                    .pickerStyle(.menu)
                 }
                 if let mac = link.macName, !link.demo {
                     Section(link.viaRelay ? "Paired with \(mac), via relay" : "Paired with \(mac)") {
@@ -291,10 +296,18 @@ struct BuddyListScreen: View {
                 }
                 Button("Sign Off", systemImage: "rectangle.portrait.and.arrow.right") { link.signOff() }
             } label: {
-                BuddyIcon(icon: link.profile.icon, tint: me, size: 30, tile: false)
+                Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("Account")
         }
+    }
+
+    /// The CLI's own default, with what it resolves to when the Mac says.
+    private var defaultModelLabel: String {
+        guard link.settings?.defaultModel?.isEmpty ?? true, let l = link.settings?.defaultModelLabel else {
+            return "Use Default"
+        }
+        return "Use Default (\(l))"
     }
 
     private func isSet<T>(_ b: Binding<T?>) -> Binding<Bool> {

@@ -352,16 +352,6 @@ final class PhoneLink {
         manage(.setStyle(chat: chat, icon: icon, wall: wall, tint: tint))
     }
 
-    /// Your own icon, wallpaper and color. Nil leaves that part as it is.
-    func setProfile(icon: String? = nil, wallMotif: String? = nil, wallColor: String? = nil) {
-        if demo {
-            profile = Wire.Profile(name: profile.name, icon: icon ?? profile.icon,
-                                   wallMotif: wallMotif ?? profile.wallMotif, wallColor: wallColor ?? profile.wallColor)
-            return
-        }
-        manage(.setProfile(icon: icon, wallMotif: wallMotif, wallColor: wallColor))
-    }
-
     /// Empty goes back to the CLI's own default.
     func setDefaultModel(_ alias: String) {
         if demo {

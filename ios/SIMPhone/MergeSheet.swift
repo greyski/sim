@@ -51,7 +51,7 @@ struct MergeSheet: View {
                 }
             }
         }
-        .tint(link.profile.tint.color)
+        .tint(Tint.coral.color)
     }
 
     private func toggle(_ id: String) {

@@ -33,6 +33,66 @@ struct IconColumn: View {
     }
 }
 
+/// The modern layout's band across the top of an IM window: the buddy's icon
+/// over its wallpaper, what it's doing in a bubble beside it, and its model.
+struct BuddyHeader: View {
+    let chat: Chat
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 0) {
+            BuddyIconView(id: BuddyIcons.icon(for: chat.sessionId),
+                          help: "Click to change \(chat.screenName)'s model, icon, color and background.",
+                          chat: chat)
+            SideBubble(chat: chat)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ModelTag(chat: chat)
+                .padding(.leading, 6)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background {
+            TurnWallpaper(motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue, turn: chat, mine: false)
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(chat.tint.border).frame(height: 0.5) }
+    }
+}
+
+/// The agent's latest step as a speech bubble aimed left at the icon. It pops
+/// in, swaps as the work moves on, and pops away when the reply arrives.
+private struct SideBubble: View {
+    let chat: Chat
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if let text = chat.doing {
+                HStack(spacing: -1) {
+                    BubbleTail()
+                        .fill(Theme.tile)
+                        .frame(width: 12, height: 7)
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 7, height: 12)
+                        .zIndex(1)
+                    Text(text)
+                        .id(text)
+                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
+                                                removal: .opacity))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Theme.tile, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                .help(text)
+                .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: chat.doing)
+    }
+}
+
 /// The buddy's wallpaper drifts while it works; yours always drifts, since you can type any time.
 /// Reads `busy` on its own, so a turn change doesn't redraw the rest of the column.
 private struct TurnWallpaper: View {

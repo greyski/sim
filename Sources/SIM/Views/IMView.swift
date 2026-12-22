@@ -13,29 +13,9 @@ struct IMView: View {
 
     var body: some View {
         let classic = Classic.shared.on
-        VStack(spacing: 6) {
-            HStack(alignment: .top, spacing: 6) {
-                let icon = BuddyIcons.icon(for: chat.sessionId)
-                IconColumn(icon: icon, motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue,
-                           help: "Click to change \(chat.screenName)'s model, icon, color and background.",
-                           chat: chat, turn: chat)
-                    .padding([.leading, .top], classic ? 0 : 6)
-                TranscriptView(chat: chat)
-                    .classicBox()
-            }
-            if chat.openElsewhere { ElsewhereNote(chat: chat) }
-            else if !chat.agent.signedIn { SignedOutNote(agent: chat.agent.name) }
-            HStack(alignment: .top, spacing: 6) {
-                let me = BuddyIconBook.shared
-                IconColumn(icon: me.mine, motif: me.wallMotif, hue: me.tint.hue,
-                           help: "Your buddy icon. Change it in My Profile.",
-                           tap: { AppState.shared.openProfile?() }, mine: true)
-                ComposerView(chat: chat, files: $files)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding([.horizontal, .bottom], classic ? 0 : 6)
+        Group {
+            if classic { classicLayout } else { modernLayout }
         }
-        .padding(classic ? 6 : 0)
         .overlay { if dropping { DropHighlight(tint: classic ? Classic.selection : chat.tint.color) } }
         .dropDestination(for: URL.self) { urls, _ in
             let found = urls.filter(\.isFileURL)
@@ -58,6 +38,47 @@ struct IMView: View {
             if !Task.isCancelled { chat.connect() }
         }
         .onDisappear { chat.close() }
+    }
+
+    /// Classic Mode: icon columns beside the transcript and the composer, AIM style.
+    private var classicLayout: some View {
+        VStack(spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
+                IconColumn(icon: BuddyIcons.icon(for: chat.sessionId), motif: BuddyIcons.wall(for: chat.sessionId),
+                           hue: chat.tint.hue,
+                           help: "Click to change \(chat.screenName)'s model, icon, color and background.",
+                           chat: chat, turn: chat)
+                TranscriptView(chat: chat)
+                    .classicBox()
+            }
+            notes
+            HStack(alignment: .top, spacing: 6) {
+                let me = BuddyIconBook.shared
+                IconColumn(icon: me.mine, motif: me.wallMotif, hue: me.tint.hue,
+                           help: "Your buddy icon. Change it in My Profile.",
+                           tap: { AppState.shared.openProfile?() }, mine: true)
+                ComposerView(chat: chat, files: $files)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(6)
+    }
+
+    /// The buddy across the top, then the transcript, then just the composer.
+    private var modernLayout: some View {
+        VStack(spacing: 6) {
+            BuddyHeader(chat: chat)
+            TranscriptView(chat: chat)
+            notes
+            ComposerView(chat: chat, files: $files)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding([.horizontal, .bottom], 6)
+        }
+    }
+
+    @ViewBuilder private var notes: some View {
+        if chat.openElsewhere { ElsewhereNote(chat: chat) }
+        else if !chat.agent.signedIn { SignedOutNote(agent: chat.agent.name) }
     }
 }
 

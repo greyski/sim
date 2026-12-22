@@ -261,7 +261,7 @@ private struct DoingBubble: View {
     }
 }
 
-/// The model this buddy runs; tap to pick another.
+/// The buddy's agent mark over the model it runs; tap to pick another.
 private struct ModelTag: View {
     let chat: String
     private var link = PhoneLink.shared
@@ -282,16 +282,19 @@ private struct ModelTag: View {
                 ForEach(PhoneLink.shared.models) { Text($0.label).tag($0.alias) }
             }
         } label: {
-            HStack(spacing: 3) {
-                Text(buddy?.model ?? "Default")
-                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            VStack(spacing: 2) {
+                AgentMark(icon: link.agentIcon(buddy?.agent), color: .primary, size: 18)
+                HStack(spacing: 3) {
+                    Text(buddy?.model ?? "Default")
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.primary)
             .lineLimit(1)
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.regularMaterial, in: Capsule())
+            .padding(.vertical, 5)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
         }
         .tint(.primary)

@@ -18,11 +18,12 @@ public struct UsageBars: View {
     public var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let fraction = limits.fraction(at: context.date)
+            let used = "\(Int((fraction * 100).rounded()))% used"
             Self.bar(fraction, color: color(fraction), shining: active)
-                .help("Usage Limit")
+                .help("Usage Limit: \(used)")
                 .accessibilityElement()
                 .accessibilityLabel("Usage Limit")
-                .accessibilityValue("\(Int((fraction * 100).rounded()))% used")
+                .accessibilityValue(used)
         }
     }
 

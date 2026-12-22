@@ -147,7 +147,7 @@ private struct DoingBubble: View {
     }
 }
 
-/// The model this chat runs, pinned under the wallpaper; click to change it.
+/// The chat's agent mark over the model it runs, pinned under the wallpaper; click to change it.
 private struct ModelTag: View {
     let chat: Chat
 
@@ -156,14 +156,17 @@ private struct ModelTag: View {
         Menu {
             ModelPicker(chat: chat).pickerStyle(.inline)
         } label: {
-            Text(chat.modelLabel)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .classicBox(fill: Theme.tile.opacity(0.9), radius: 8)
-                .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
+            VStack(spacing: 2) {
+                if !classic { Silhouette(icon: chat.agent.icon, color: Theme.ink, size: 16) }
+                Text(chat.modelLabel)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, classic ? 3 : 4)
+            .classicBox(fill: Theme.tile.opacity(0.9), radius: 8)
+            .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

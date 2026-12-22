@@ -34,7 +34,7 @@ else
   done
   iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 fi
-# Mascot for in-app banners (critter trimmed to its bounds, 256 px).
+# Mascot for in-app banners (trimmed to its bounds, 256 px).
 cp assets/mascot/banner.png "$APP/Contents/Resources/Mascot.png"
 # Buddy icons: Blobmoji (Apache 2.0); see assets/buddy-icons/LICENSE.
 cp -R assets/buddy-icons "$APP/Contents/Resources/BuddyIcons"

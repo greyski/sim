@@ -11,7 +11,7 @@ struct SignOnScreen: View {
         VStack(spacing: 0) {
             Spacer()
             VStack(spacing: 6) {
-                Art.image("critter-clear")?.resizable().interpolation(.high).scaledToFit().frame(width: 120)
+                Art.image("mascot-clear")?.resizable().interpolation(.high).scaledToFit().frame(width: 120)
                 Text("SIM").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Art.coral)
                 Text("Slop Instant Messenger").font(.subheadline).foregroundStyle(.secondary)
             }

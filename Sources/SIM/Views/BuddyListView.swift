@@ -75,6 +75,23 @@ struct BuddyListView: View {
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @Environment(\.openWindow) private var openWindow
 
+    /// Notes and usage between the list and the bottom bar, evenly spaced.
+    @ViewBuilder private var footer: some View {
+        let problem = PhoneAccess.shared.problem
+        let version = Updater.shared.isInstalledCopy ? Updater.shared.available : nil
+        let limits = Usage.shared.limits
+        if problem != nil || version != nil || limits != nil {
+            VStack(spacing: 6) {
+                if let problem { PhoneNote(problem: problem).padding(.horizontal, 2) }
+                if let version { UpdateNote(version: version).padding(.horizontal, 2) }
+                if let limits {
+                    UsageBars(limits: limits, tint: Classic.shared.on ? .black : BuddyIconBook.shared.tint.color)
+                }
+            }
+            .padding(6)
+        }
+    }
+
     private static let screenName: String = {
         let full = NSFullUserName()
         return full.split(separator: " ").first.map(String.init) ?? NSUserName()
@@ -85,13 +102,7 @@ struct BuddyListView: View {
         VStack(spacing: 0) {
             LogoBanner()
             list
-            if let problem = PhoneAccess.shared.problem { PhoneNote(problem: problem) }
-            if Updater.shared.isInstalledCopy, let version = Updater.shared.available { UpdateNote(version: version) }
-            if let limits = Usage.shared.limits {
-                UsageBars(limits: limits, tint: Classic.shared.on ? .black : BuddyIconBook.shared.tint.color)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 6)
-            }
+            footer
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
@@ -446,8 +457,6 @@ struct NoteCard<Actions: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .noteBackground()
-        .padding(.horizontal, 8)
-        .padding(.bottom, 6)
     }
 }
 

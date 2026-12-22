@@ -231,7 +231,7 @@ extension Sandboxed {
             #expect(posted.isEmpty)
 
             s.setBusy(id, false)
-            try await Task.sleep(for: .milliseconds(150))
+            for _ in 0..<100 where posted.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
             #expect(posted == [id])
 
             front = true

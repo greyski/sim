@@ -230,11 +230,11 @@ extension Sandboxed.Windows {
             try snap(ConnectionsView(), size: CGSize(width: 420, height: 440), look: look, name: "connections")
         }
 
-        // MARK: Sign On window
+        // MARK: Agents window
 
         @Test(arguments: Look.allCases)
         func signOn(_ look: Look) throws {
-            try snap(SignOnView(), size: CGSize(width: 320, height: 430), look: look, name: "signOn")
+            try snap(AgentsView(), size: CGSize(width: 380, height: 300), look: look, name: "agents")
         }
 
         // MARK: Helpers

@@ -7,6 +7,27 @@ enum HelperModel: Sendable { case quick, strong }
 
 /// One agent SIM can drive: live chats, saved history and one-off helpers.
 /// Helpers always run on the chat's own agent and are never shown as chats.
+/// An agent's sign-in, driven by its CLI. SIM has no account of its own; these
+/// are the subscriptions its chats run on.
+@MainActor
+protocol AgentAuth: AnyObject, Observable {
+    var state: Auth.State { get }
+    /// The signed-in email.
+    var account: String? { get }
+    /// Status or error text for the Agents window.
+    var message: String? { get }
+    /// In case the browser didn't open.
+    var loginURL: URL? { get }
+    /// The email last used, to prefill the form.
+    var savedAccount: String? { get }
+    func check()
+    /// Finishes in the browser. `apiBilling` picks pay-as-you-go over a subscription.
+    func signOn(email: String, console apiBilling: Bool)
+    func cancelSignOn()
+    /// Signs the CLI itself out, everywhere it's used on this Mac.
+    func signOff()
+}
+
 protocol AgentBackend: Sendable {
     var id: BackendID { get }
     /// What the person sees, like "Claude".
@@ -19,6 +40,8 @@ protocol AgentBackend: Sendable {
 
     /// Signed in, or not known yet. Chats on a signed-out agent are read-only.
     @MainActor var signedIn: Bool { get }
+    /// The account behind it, connected and disconnected from the Agents window.
+    @MainActor var auth: any AgentAuth { get }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession
     /// A single unsaved prompt with no tools. Nil on failure.

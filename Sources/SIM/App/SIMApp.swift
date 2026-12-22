@@ -15,8 +15,8 @@ struct SIMApp: App {
         .defaultSize(width: 270, height: 600)
         .commands { SIMCommands() }
 
-        Window("Sign On", id: "signon") {
-            SignOnView()
+        Window("Agents", id: "agents") {
+            AgentsView()
         }
         .windowResizability(.contentSize)
 
@@ -80,7 +80,7 @@ struct SIMCommands: Commands {
                 .disabled(Backends.forNewChat == nil)
             Button("Buddy List") { openWindow(id: "buddies") }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
-            Button("Sign On…") { openWindow(id: "signon") }
+            Button("Agents…") { openWindow(id: "agents") }
             Button("Pair iPhone…") { openWindow(id: "pair") }
         }
     }

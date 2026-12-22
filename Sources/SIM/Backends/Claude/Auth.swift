@@ -4,7 +4,7 @@ import Observation
 /// The agent CLI's sign-in state, driven by its `auth` subcommands.
 @MainActor
 @Observable
-final class Auth {
+final class Auth: AgentAuth {
     static let shared = Auth()
 
     enum State: Equatable { case unknown, signedIn, signedOut, signingIn }
@@ -12,7 +12,7 @@ final class Auth {
     private(set) var state: State = .unknown
     /// The signed-in email.
     private(set) var account: String?
-    /// Status or error text for the sign-on window.
+    /// Status or error text for the Agents window.
     private(set) var message: String?
     /// Scraped from the login output, in case the browser didn't open.
     private(set) var loginURL: URL?
@@ -48,7 +48,7 @@ final class Auth {
     func signOn(email: String, console: Bool) {
         guard state != .signingIn else { return }
         state = .signingIn
-        message = "Opening your browser to finish signing on…"
+        message = "Opening your browser to finish connecting…"
         loginURL = nil
         var args = ["auth", "login", console ? "--console" : "--claudeai"]
         let e = email.trimmingCharacters(in: .whitespaces)
@@ -83,7 +83,7 @@ final class Auth {
                 Log.info("auth login exited \(status)")
                 if status != 0 {
                     let last = self.loginOutput.split(separator: "\n").last.map(String.init) ?? ""
-                    self.message = "Sign on didn't finish. \(last)"
+                    self.message = "Connecting didn't finish. \(last)"
                     self.state = .signedOut
                 } else {
                     self.message = nil
@@ -121,7 +121,7 @@ final class Auth {
             let out = await Self.run(["auth", "status"])
             if out.output.contains("\"loggedIn\": false") || out.output.contains("\"loggedIn\":false") {
                 self.state = .signedOut
-                self.message = "Your sign-in ended. Sign on again to keep chatting."
+                self.message = "Your sign-in ended. Connect again to keep chatting."
             }
         }
     }

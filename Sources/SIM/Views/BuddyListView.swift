@@ -114,8 +114,8 @@ struct BuddyListView: View {
             BuddyIcons.backfill(state.buddies.map { ($0.id, $0.title) })
         }
         .onChange(of: auth.state) {
-            // Chats stay readable while signed off; Sign On is how to carry them on.
-            if auth.state == .signedOut { openWindow(id: "signon") }
+            // Chats stay readable while signed out; Agents is how to carry them on.
+            if auth.state == .signedOut { openWindow(id: "agents") }
         }
         .alert("Rename Buddy", isPresented: isSet($ui.renaming)) {
             TextField("Screen name", text: $ui.nameField)
@@ -232,14 +232,14 @@ struct BuddyListView: View {
                           help: "Update SIM") {
                     Updater.shared.checkNow(installing: true)
                 }
-                if auth.state == .signedOut {
-                    barButton("Sign On", icon: "key", fallback: "figure.walk", help: "Sign On") {
-                        openWindow(id: "signon")
-                    }
-                } else {
-                    barButton("Sign Off", icon: "door", fallback: "rectangle.portrait.and.arrow.right",
-                              help: auth.account.map { "Signed on as \($0)" } ?? "Sign Off") {
-                        auth.signOff()
+                barButton("Agents", icon: "identification_card", fallback: "person.text.rectangle",
+                          help: "Connect your agent subscriptions") {
+                    openWindow(id: "agents")
+                }
+                .overlay(alignment: .topTrailing) {
+                    if Backends.all.contains(where: { $0.auth.state == .signedOut }) {
+                        Circle().fill(.red).frame(width: 8, height: 8).offset(x: -4, y: 2)
+                            .help("An agent is signed out")
                     }
                 }
             }

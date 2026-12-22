@@ -106,7 +106,7 @@ extension FocusedValues {
     @Entry var chat: Chat?
 }
 
-/// Shown while the chat's agent is signed out: the chat stays readable, and Sign On carries it on.
+/// Shown while the chat's agent is signed out: the chat stays readable, and connecting it carries it on.
 struct SignedOutNote: View {
     let agent: String
     @Environment(\.openWindow) private var openWindow
@@ -115,14 +115,14 @@ struct SignedOutNote: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "person.crop.circle.badge.xmark")
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(agent) is signed off.").font(.callout.weight(.semibold))
-                Text("Sign on to keep chatting. Everything here stays saved.")
+                Text("\(agent) is signed out.").font(.callout.weight(.semibold))
+                Text("Connect it in Agents to keep chatting. Everything here stays saved.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button("Sign On") { openWindow(id: "signon") }
+            Button("Connect") { openWindow(id: "agents") }
         }
         .foregroundStyle(Theme.ink)
         .noteBackground()

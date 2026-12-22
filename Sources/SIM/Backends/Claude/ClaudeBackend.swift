@@ -14,6 +14,7 @@ struct ClaudeBackend: AgentBackend {
     let registry: (any LiveRegistry)? = ClaudeRegistry()
 
     @MainActor var signedIn: Bool { [.signedIn, .unknown].contains(Auth.shared.state) }
+    @MainActor var auth: any AgentAuth { Auth.shared }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession {
         ClaudeLink(onEvent: onEvent)

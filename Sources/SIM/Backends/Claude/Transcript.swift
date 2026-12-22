@@ -222,7 +222,7 @@ enum Transcript {
             (input[k] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         }
         func file(_ k: String) -> String { (str(k).map { ($0 as NSString).lastPathComponent }) ?? "a file" }
-        func clip(_ s: String, _ n: Int = 70) -> String {
+        func clip(_ s: String, _ n: Int = 240) -> String {
             let one = s.replacingOccurrences(of: "\n", with: " ")
             return one.count > n ? String(one.prefix(n)) + "…" : one
         }

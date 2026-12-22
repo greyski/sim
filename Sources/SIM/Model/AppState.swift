@@ -357,6 +357,9 @@ final class AppState {
         reportWorking(sessionId, was)
     }
 
+    /// Some chat is working, so usage is being spent.
+    var anyWorking: Bool { !busy.isEmpty || !background.isEmpty }
+
     /// Busy with a turn or with work left running after one.
     func isWorking(_ sessionId: String) -> Bool { busy.contains(sessionId) || background.contains(sessionId) }
 

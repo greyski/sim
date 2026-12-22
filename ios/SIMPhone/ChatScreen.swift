@@ -19,7 +19,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             ChatHeader(chat: chat) { finding = true }
             if let usage = link.usage {
-                UsageBars(limits: usage, tint: tint.color)
+                UsageBars(limits: usage, tint: tint.color, active: link.buddies.contains(where: \.busy))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)
             }

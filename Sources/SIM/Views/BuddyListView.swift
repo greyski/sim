@@ -86,7 +86,7 @@ struct BuddyListView: View {
                 if let problem { PhoneNote(problem: problem).padding(.horizontal, 2) }
                 if let version { UpdateNote(version: version).padding(.horizontal, 2) }
                 if let limits {
-                    UsageBars(limits: limits, tint: Classic.shared.on ? .black : Tint.coral.color)
+                    UsageBars(limits: limits, tint: Classic.shared.on ? .black : Tint.coral.color, active: state.anyWorking)
                 }
             }
             .padding(6)

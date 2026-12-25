@@ -161,7 +161,12 @@ struct BuddyListView: View {
         } message: {
             Text("Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
         }
-        .sheet(item: $ui.merging) { MergeSheet(preselected: $0.preselected) }
+        .onChange(of: ui.merging?.id) {
+            guard let request = ui.merging else { return }
+            MergeWindow.Requests.shared.current = request
+            ui.merging = nil
+            openWindow(id: "merge")
+        }
         .alert("Can't Delete", isPresented: isSet($ui.problem)) {
             Button("OK", role: .cancel) {}
         } message: { Text(ui.problem ?? "") }

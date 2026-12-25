@@ -1,8 +1,25 @@
 import SwiftUI
 
+/// The Merge Chats window, showing the latest request; a new request starts it fresh.
+struct MergeWindow: View {
+    @MainActor @Observable final class Requests {
+        static let shared = Requests()
+        var current = BuddyListUI.MergeRequest(preselected: [])
+    }
+
+    private var requests = Requests.shared
+
+    var body: some View {
+        MergeView(preselected: requests.current.preselected)
+            .id(requests.current.id)
+            .navigationTitle("Merge Chats")
+            .simWindow(.utility, filled: false)
+    }
+}
+
 /// Merge Chats: tick chats on one topic, pick the buddy to keep, and merge.
-struct MergeSheet: View {
-    /// Chats ticked when the sheet opens (a group's members, or none).
+struct MergeView: View {
+    /// Chats ticked when the window opens (a group's members, or none).
     let preselected: [String]
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Set<String> = []
@@ -30,7 +47,6 @@ struct MergeSheet: View {
         let running = merger.step != nil
 
         VStack(alignment: .leading, spacing: 10) {
-            Text("Merge Chats").font(.headline)
             Text("Tick chats on the same topic and choose the buddy to keep. The others are summarized into its chat, then moved to the Trash.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -86,7 +102,7 @@ struct MergeSheet: View {
         guard !keepChosen || keep == nil else { return }
         let state = AppState.shared
         keep = picked.compactMap { state.buddy($0) }
-            .max { MergeSheet.size($0) < MergeSheet.size($1) }?.id
+            .max { MergeView.size($0) < MergeView.size($1) }?.id
     }
 
     private static func size(_ b: Buddy) -> Int {

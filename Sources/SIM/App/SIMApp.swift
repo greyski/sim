@@ -20,6 +20,11 @@ struct SIMApp: App {
         }
         .windowResizability(.contentSize)
 
+        Window("", id: "prompt") {
+            PromptWindow()
+        }
+        .windowResizability(.contentSize)
+
         Window("Merge Chats", id: "merge") {
             MergeWindow()
         }

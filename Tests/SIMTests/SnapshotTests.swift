@@ -28,6 +28,16 @@ extension Sandboxed.Windows {
             try snap(MergeView(preselected: ids), size: CGSize(width: 440, height: 520), look: look, name: "merge")
         }
 
+        /// The prompt window asking to rename a buddy, and to delete one.
+        @Test(arguments: Look.allCases)
+        func prompts(_ look: Look) async throws {
+            try await waitForBuddies()
+            let id = try #require(Sandbox.buddies.first?.id)
+            let b = try #require(AppState.shared.buddy(id))
+            try snap(PromptView(prompt: .renameBuddy(b)), size: CGSize(width: 340, height: 170), look: look, name: "promptRename")
+            try snap(PromptView(prompt: .delete(b, permanently: false)), size: CGSize(width: 340, height: 170), look: look, name: "promptDelete")
+        }
+
         /// The Buddy List note shown when chats can't reach the phone.
         @Test(arguments: Look.allCases)
         func phoneNote(_ look: Look) throws {

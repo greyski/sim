@@ -341,7 +341,7 @@ final class PhoneBridge {
         }
         if let b = AppState.shared.buddy(chat), !Backends.get(b.backend).signedIn {
             phone.channel.send(Wire.Update.notice(
-                text: "Sign on to \(Backends.get(b.backend).name) on your Mac to keep chatting in \"\(b.title)\". Your message wasn't sent.",
+                text: "Connect \(Backends.get(b.backend).name) in Agents on your Mac to keep chatting in \"\(b.title)\". Your message wasn't sent.",
                 done: true))
             return queueBuddies()
         }
@@ -367,7 +367,7 @@ final class PhoneBridge {
                            group: String?, agent: BackendID?, for phone: Phone) {
         let pick = agent.map(Backends.get).flatMap { $0.signedIn ? $0 : nil } ?? Backends.forNewChat
         guard let pick else {
-            return phone.channel.send(Wire.Update.notice(text: "Sign on to an agent on your Mac to start a chat.", done: true))
+            return phone.channel.send(Wire.Update.notice(text: "Connect an agent in Agents on your Mac to start a chat.", done: true))
         }
         guard let urls = Self.save(files) else {
             return phone.channel.send(Wire.Update.notice(text: "Your Mac couldn't save those files.", done: true))

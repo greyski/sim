@@ -2,7 +2,7 @@ import AppKit
 import SIMCore
 import SwiftUI
 
-/// App mark and title, shown at the top of Sign On and the Buddy List.
+/// App mark and title.
 struct Banner: View {
     var title: String
     var subtitle: String? = nil

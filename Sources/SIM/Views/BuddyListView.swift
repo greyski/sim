@@ -7,15 +7,6 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class BuddyListUI {
-    var renaming: Buddy?
-    var renamingGroup: String?
-    /// `.some(nil)` adds an empty group; `.some(buddy)` also moves the buddy into it.
-    var addingGroupFor: Buddy??
-    var nameField = ""
-    var deleting: Buddy?
-    var deletePermanently = false
-    var summarizing: Buddy?
-    var problem: String?
     /// Open Merge Chats sheet, with the chats ticked when it opened.
     var merging: MergeRequest?
 
@@ -35,18 +26,14 @@ final class BuddyListUI {
         Paths.defaults.set(collapsed.sorted().joined(separator: "\n"), forKey: "collapsedGroups")
     }
 
-    func rename(_ b: Buddy) { nameField = ScreenNameBook.shared.names[b.id] ?? ""; renaming = b }
-    func renameGroup(_ g: String) { nameField = g; renamingGroup = g }
-    func newGroup(for b: Buddy? = nil) { nameField = ""; addingGroupFor = .some(b) }
+    func rename(_ b: Buddy) { Prompts.shared.show(.renameBuddy(b)) }
+    func renameGroup(_ g: String) { Prompts.shared.show(.renameGroup(g)) }
+    func newGroup(for b: Buddy? = nil) { Prompts.shared.show(.newGroup(b)) }
 
     /// Opens the delete confirmation, or reports why the chat can't be deleted.
     func askDelete(_ b: Buddy, permanently: Bool) {
-        if let p = AppState.shared.elsewhereProblem(b, fresh: false) {
-            problem = p
-            return
-        }
-        deletePermanently = permanently
-        deleting = b
+        if let p = AppState.shared.elsewhereProblem(b, fresh: false) { return Prompts.shared.show(.problem(p)) }
+        Prompts.shared.show(.delete(b, permanently: permanently))
     }
 
     /// Skips the (recoverable) Delete confirmation; Delete Permanently always asks.
@@ -54,15 +41,12 @@ final class BuddyListUI {
 
     /// Starts Delete with Summary, confirming first unless the user opted out.
     func askSummaryDelete(_ b: Buddy) {
-        if let p = AppState.shared.elsewhereProblem(b, fresh: false) {
-            problem = p
-            return
-        }
-        if Paths.defaults.bool(forKey: Self.skipDeleteKey) { summaryDelete(b) } else { summarizing = b }
+        if let p = AppState.shared.elsewhereProblem(b, fresh: false) { return Prompts.shared.show(.problem(p)) }
+        if Paths.defaults.bool(forKey: Self.skipDeleteKey) { Self.summaryDelete(b) } else { Prompts.shared.show(.summaryDelete(b)) }
     }
 
-    func summaryDelete(_ b: Buddy) {
-        Task { if let p = await AppState.shared.deleteWithSummary(b) { problem = p } }
+    static func summaryDelete(_ b: Buddy) {
+        Task { if let p = await AppState.shared.deleteWithSummary(b) { Prompts.shared.show(.problem(p)) } }
     }
 }
 
@@ -72,7 +56,6 @@ struct BuddyListView: View {
     private var state = AppState.shared
     private var auth = Auth.shared
     @State private var ui = BuddyListUI()
-    @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -106,6 +89,7 @@ struct BuddyListView: View {
         .simWindow(.buddyList(Tint.coral)) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }
+            Prompts.shared.open = { openWindow(id: "prompt") }
             AppState.shared.openProfile = { openWindow(id: "profile") }
             w.setFrameAutosaveName("BuddyList")
         }
@@ -117,63 +101,12 @@ struct BuddyListView: View {
             // Chats stay readable while signed out; Agents is how to carry them on.
             if auth.state == .signedOut { openWindow(id: "agents") }
         }
-        .alert("Rename Buddy", isPresented: isSet($ui.renaming)) {
-            TextField("Screen name", text: $ui.nameField)
-            Button("Rename") {
-                if let b = ui.renaming, !ScreenNames.rename(b.id, to: ui.nameField) {
-                    ui.problem = "Screen names are 3 to 16 letters, numbers or underscores, starting with a letter."
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("3 to 16 letters, numbers or underscores.") }
-        .alert("Rename Group", isPresented: isSet($ui.renamingGroup)) {
-            TextField("Group name", text: $ui.nameField)
-            Button("Rename") { if let g = ui.renamingGroup { state.renameGroup(g, to: ui.nameField) } }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("New Group", isPresented: isSet($ui.addingGroupFor)) {
-            TextField("Group name", text: $ui.nameField)
-            Button("Add") {
-                if case .some(.some(let b)) = ui.addingGroupFor { state.move(b.id, to: ui.nameField) }
-                else { state.addGroup(ui.nameField) }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog(ui.deletePermanently ? "Permanently delete \"\(ui.deleting?.title ?? "")\"?"
-                                                 : "Delete \"\(ui.deleting?.title ?? "")\"?",
-                            isPresented: isSet($ui.deleting)) {
-            Button(ui.deletePermanently ? "Delete Permanently" : "Move to Trash", role: .destructive) {
-                if let b = ui.deleting { ui.problem = state.delete(b, permanently: ui.deletePermanently) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(ui.deletePermanently
-                 ? "The conversation is erased right away. This can't be undone."
-                 : "The conversation moves to the Trash. You can put it back from there until you empty the Trash.")
-        }
-        .confirmationDialog("Delete \"\(ui.summarizing?.title ?? "")\"?",
-                            isPresented: isSet($ui.summarizing)) {
-            Button("Move to Trash", role: .destructive) {
-                if let b = ui.summarizing { ui.summaryDelete(b) }
-            }
-            Button("Cancel", role: .cancel) {}
-                .dialogSuppressionToggle("Don't ask again", isSuppressed: $skipDeleteConfirm)
-        } message: {
-            Text("Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
-        }
         .onChange(of: ui.merging?.id) {
             guard let request = ui.merging else { return }
             MergeWindow.Requests.shared.current = request
             ui.merging = nil
             openWindow(id: "merge")
         }
-        .alert("Can't Delete", isPresented: isSet($ui.problem)) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(ui.problem ?? "") }
-    }
-
-    private func isSet<T>(_ b: Binding<T?>) -> Binding<Bool> {
-        Binding(get: { b.wrappedValue != nil }, set: { if !$0 { b.wrappedValue = nil } })
     }
 
     // MARK: List
@@ -212,7 +145,7 @@ struct BuddyListView: View {
         Grid(horizontalSpacing: 0, verticalSpacing: 6) {
             GridRow {
                 barButton("IM", icon: "speech_balloon", fallback: "square.and.pencil",
-                          help: Backends.forNewChat == nil ? "Sign on to start a new IM" : "New IM") {
+                          help: Backends.forNewChat == nil ? "Connect an agent in Agents to start a new IM" : "New IM") {
                     IMWindows.show(IMRef.fresh())
                 }
                 .disabled(Backends.forNewChat == nil)

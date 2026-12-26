@@ -173,8 +173,11 @@ struct BuddyListView: View {
                 barButton("Pair", icon: "mobile_phone_with_arrow", fallback: "iphone", help: "Pair iPhone") {
                     openWindow(id: "pair")
                 }
+                let updater = Updater.shared
+                let newer = updater.isInstalledCopy ? updater.available : nil
                 barButton("Update", icon: "counterclockwise_arrows_button", fallback: "arrow.triangle.2.circlepath",
-                          help: "Update SIM") {
+                          help: newer.map { "Update to SIM \($0)" } ?? "Update SIM",
+                          spin: updater.working ? .steady : newer != nil ? .nudge : nil) {
                     Updater.shared.checkNow(installing: true)
                 }
                 barButton("Agents", icon: "identification_card", fallback: "person.text.rectangle",
@@ -196,9 +199,9 @@ struct BuddyListView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func barButton(_ title: String, icon: String, fallback: String, help: String,
+    private func barButton(_ title: String, icon: String, fallback: String, help: String, spin: Spin.Kind? = nil,
                            action: @escaping () -> Void) -> some View {
-        Button(action: action) { BarLabel(title: title, icon: icon, fallback: fallback) }
+        Button(action: action) { BarLabel(title: title, icon: icon, fallback: fallback, spin: spin) }
             .buttonStyle(.plain)
             .handCursor()
             .help(help)
@@ -323,13 +326,42 @@ private struct BarLabel: View {
     let title: String
     let icon: String
     let fallback: String
+    var spin: Spin.Kind?
     var body: some View {
         VStack(spacing: 2) {
-            ActionIcon(name: icon, fallback: fallback, size: 34)
+            ActionIcon(name: icon, fallback: fallback, size: 34).modifier(Spin(kind: spin))
             Text(title).font(.caption).lineLimit(1)
         }
         .frame(minWidth: 52, maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+}
+
+/// Turns an icon counterclockwise about its center to draw the eye: `nudge` turns
+/// once and rests, `steady` keeps turning. Still when Reduce Motion is on.
+struct Spin: ViewModifier {
+    enum Kind { case nudge, steady }
+    let kind: Kind?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        switch reduceMotion ? nil : kind {
+        case .nudge:
+            content.keyframeAnimator(initialValue: 0.0, repeating: true) { view, angle in
+                view.rotationEffect(.degrees(angle))
+            } keyframes: { _ in
+                CubicKeyframe(-360, duration: 0.9)
+                LinearKeyframe(-360, duration: 1.6)
+            }
+        case .steady:
+            content.keyframeAnimator(initialValue: 0.0, repeating: true) { view, angle in
+                view.rotationEffect(.degrees(angle))
+            } keyframes: { _ in
+                LinearKeyframe(-360, duration: 1.2)
+            }
+        case nil:
+            content
+        }
     }
 }
 

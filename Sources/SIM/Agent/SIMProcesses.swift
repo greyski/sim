@@ -13,11 +13,15 @@ enum SIMProcesses {
         own.removeAll()
     }
 
-    /// Prefix of SIM's system prompt; identifies a SIM chat in a process's args.
-    private nonisolated static let marker = Data(Choices.systemPrompt.prefix(40).utf8)
+    /// Set in the environment of every agent process SIM starts, so any agent's
+    /// leftovers can be found whether or not it takes its prompt on the command line.
+    nonisolated static let markerKey = "SIM_AGENT"
+    private nonisolated static let marker = Data((markerKey + "=1").utf8)
+    /// What processes from SIM versions before the marker carried: the system prompt.
+    private nonisolated static let oldMarker = Data(Choices.systemPrompt.prefix(40).utf8)
 
     /// A SIM chat orphaned by a previous app run: reparented to launchd and
-    /// started with SIM's system prompt.
+    /// started by SIM (its environment and arguments are both in KERN_PROCARGS2).
     nonisolated static func isLeftoverSIMChat(_ pid: Int32) -> Bool {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
@@ -28,6 +32,7 @@ enum SIMProcesses {
         guard sysctl(&mib, 3, nil, &len, nil, 0) == 0, len > 0 else { return false }
         var buf = [UInt8](repeating: 0, count: len)
         guard sysctl(&mib, 3, &buf, &len, nil, 0) == 0 else { return false }
-        return Data(buf[..<len]).range(of: marker) != nil
+        let args = Data(buf[..<len])
+        return args.range(of: marker) != nil || args.range(of: oldMarker) != nil
     }
 }

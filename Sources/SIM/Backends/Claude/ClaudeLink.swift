@@ -48,7 +48,7 @@ final class ClaudeLink: AgentSession {
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
                     "--verbose", "--replay-user-messages", "--include-partial-messages", "--dangerously-skip-permissions", "--chrome",
                     "--disallowed-tools", "AskUserQuestion",
-                    "--append-system-prompt", Choices.systemPrompt]
+                    "--append-system-prompt", ClaudeBackend.systemPrompt]
         if let sessionId { args += ["--resume", sessionId] }
         if let name { args += ["--name", name] }
         args += Models.args(model)

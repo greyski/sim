@@ -63,6 +63,10 @@ protocol AgentBackend: Sendable {
     var cliFolders: [String] { get }
     /// Environment variables (by prefix) a parent session of this CLI sets, removed before starting one.
     var scrubbedEnvPrefixes: [String] { get }
+    /// The CLI command that gives its remote access a one-time OK in Terminal, when it has remote access.
+    var remoteControlSetup: String? { get }
+    /// Its own progress verbs ("Pondering"), if it has any; slow, so called off the main thread.
+    func spinnerVerbs() -> [String]?
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession
     /// A single unsaved prompt with no tools. Nil on failure.

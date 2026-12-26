@@ -623,7 +623,7 @@ private struct LineView: View, Equatable {
         switch line.kind {
         case .me:
             if let r = line.rendered {
-                message(ChatLine.lead(ChatLine.head(ChatLine.myName, color: Theme.me), r))
+                message(ChatLine.lead(ChatLine.head(Me.name, color: Theme.me), r))
             }
         case .agent:
             VStack(alignment: .leading, spacing: 8) {

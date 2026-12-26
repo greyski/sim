@@ -460,7 +460,7 @@ final class Chat {
     func enableRemoteControl() {
         guard agent.capabilities.contains(.remoteControl) else { return }
         Task {
-            if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why) }
+            if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why, agent: agent) }
         }
     }
 
@@ -627,7 +627,7 @@ final class Chat {
     }
 
     private func setBusy(_ on: Bool) {
-        if on && !busy { verb = SpinnerVerbs.random() }
+        if on && !busy { verb = SpinnerVerbs.random(for: agent.id) }
         busy = on
         if let sessionId { AppState.shared.setBusy(sessionId, on) }
         pacer?.cancel()

@@ -1,27 +1,38 @@
 import Foundation
 
-/// An MCP server connection as reported by the CLI's `mcp_status`.
-struct MCPServer: Identifiable, Equatable, Decodable {
+/// A tool server (MCP) connection as an agent reports it.
+struct MCPServer: Identifiable, Equatable {
+    /// Where a server is set up, which decides whether SIM can remove it.
+    enum Origin: Equatable {
+        /// For every folder; SIM added it or can remove it.
+        case everywhere
+        /// For one folder only.
+        case folder
+        /// A connector on the agent account, managed on its website.
+        case account
+        /// Added by the agent itself for this session, like a browser tool.
+        case session
+    }
+
     let name: String
     /// "connected", "pending", "failed", "needs-auth" or "disabled".
     let status: String
     let error: String?
-    /// Where it's configured ("user", "project", "dynamic"...).
-    let scope: String?
+    let origin: Origin?
 
     var id: String { name }
 
-    init(name: String, status: String, error: String? = nil, scope: String? = nil) {
-        self.name = name; self.status = status; self.error = error; self.scope = scope
+    init(name: String, status: String, error: String? = nil, origin: Origin? = nil) {
+        self.name = name; self.status = status; self.error = error; self.origin = origin
     }
     var isConnected: Bool { status == "connected" }
     var isEnabled: Bool { status != "disabled" }
-    /// Only user-scope servers apply to all folders, so only those can be removed here.
-    var canRemove: Bool { scope == "user" }
-    var origin: String? {
-        switch scope {
-        case "claudeai": "Account connector, managed online"
-        case "project", "local": "Set up for one folder"
+    /// Only servers set up for every folder can be removed here.
+    var canRemove: Bool { origin == .everywhere }
+    var note: String? {
+        switch origin {
+        case .account: "Account connector, managed online"
+        case .folder: "Set up for one folder"
         default: nil
         }
     }
@@ -36,12 +47,6 @@ struct MCPServer: Identifiable, Equatable, Decodable {
         case "disabled": "Off"
         default: status.capitalized
         }
-    }
-
-    /// Decodes an `mcp_status` reply payload.
-    static func list(from json: Data) -> [MCPServer]? {
-        struct Reply: Decodable { let mcpServers: [MCPServer] }
-        return (try? JSONDecoder().decode(Reply.self, from: json))?.mcpServers
     }
 }
 

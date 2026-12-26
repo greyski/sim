@@ -65,7 +65,7 @@ struct BuddyListView: View {
         let limits = Usage.shared.limits
         if problem != nil || version != nil || limits != nil {
             VStack(spacing: 6) {
-                if let problem { PhoneNote(problem: problem).padding(.horizontal, 2) }
+                if let problem { PhoneNote(problem: problem, canSetUp: PhoneAccess.shared.setupCommand != nil).padding(.horizontal, 2) }
                 if let version { UpdateNote(version: version).padding(.horizontal, 2) }
                 if let limits {
                     UsageBars(limits: limits, tint: Classic.shared.on ? .black : Tint.coral.color, active: state.anyWorking)
@@ -84,7 +84,7 @@ struct BuddyListView: View {
             bottomBar
         }
         .frame(minWidth: 240, idealWidth: 270, minHeight: 360, idealHeight: 600)
-        .navigationTitle("\(ChatLine.firstName)'s Buddy List")
+        .navigationTitle("\(Me.firstName)'s Buddy List")
         .simWindow(.buddyList(Tint.coral)) { w in
             AppState.shared.buddyWindow = w
             AppState.shared.openConnections = { openWindow(id: "connections") }
@@ -328,12 +328,14 @@ private struct BarLabel: View {
 /// Shown when chats can't reach the phone app, with Set Up…, Try Again and close.
 struct PhoneNote: View {
     let problem: String
+    /// The failing agent has a Terminal step that fixes it.
+    var canSetUp: Bool
 
     var body: some View {
         let phone = PhoneAccess.shared
         NoteCard(title: "Chats aren't reaching your phone", symbol: "iphone.slash", message: problem,
                  lineLimit: 3, closeHelp: "Hide until SIM is next opened", close: phone.dismiss) {
-            Button("Set Up…") { phone.setUp() }
+            if canSetUp { Button("Set Up…") { phone.setUp() } }
             Button("Try Again") { phone.retry() }
         }
     }

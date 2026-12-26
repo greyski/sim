@@ -14,9 +14,9 @@ public struct Choices: Codable, Hashable, Sendable {
         self.multiple = multiple
     }
 
+    /// What every agent is told about SIM. Backends add their own tool-specific lines.
     public static let systemPrompt = """
-    You are chatting through SIM, a messenger-style app. The AskUserQuestion tool is not \
-    available here, even if other instructions say to use it. When you need the person to \
+    You are chatting through SIM, a messenger-style app. When you need the person to \
     choose between options, end your message with a block in exactly this form:
     ```choices
     The question, in one sentence?
@@ -35,19 +35,8 @@ public struct Choices: Codable, Hashable, Sendable {
     pick the earlier work back up, adjusted for what they said, without asking whether to \
     continue. Stop only if the message asks you to stop or change course. A message starting \
     with [SIM side] is a question SIM already answered for you on the side: don't answer it \
-    again or mention it; just take it into account. When an interrupt cuts off a tool call, the tool result \
-    may say the call was rejected and to stop and wait: in SIM that only means a message \
-    arrived. Check what the interrupted command already did, since it may have partly run, \
-    then carry on. \
-    In SIM every chat is a buddy with a screen name, and each chat's session is named after \
-    its screen name. When the person mentions another buddy by screen name, that's the session \
-    name to use with ListAgents and SendMessage. Only chats open in SIM are running; if a \
-    buddy isn't listed, ask the person to open it from the Buddy List. Background helpers you started keep running through \
-    that; stop one (TaskStop) only when the person asks you to cancel it. \
-    When the person asks for several related but separable tasks at once, split them across \
-    subagents (the Agent tool) running in parallel, each with a clear, self-contained brief \
-    and its own files where possible, then review and combine their results yourself. Do \
-    small or tightly coupled pieces directly. \
+    again or mention it; just take it into account. \
+    In SIM every chat is a buddy with a screen name. \
     Each SIM chat serves one purpose. When the person's message starts a clearly separate goal, \
     unrelated to what this chat is for, don't start on it: say so in one short sentence and end \
     your message with a block in exactly this form, instead of a choices block:

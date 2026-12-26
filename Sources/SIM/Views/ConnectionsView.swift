@@ -126,7 +126,7 @@ private struct ConnectionRow: View {
     private func detail(on: Bool) -> String {
         var parts = [on ? server.label : "Off"]
         if on, let e = server.error { parts.append(e) }
-        if let note = server.origin { parts.append(note) }
+        if let note = server.note { parts.append(note) }
         return parts.joined(separator: " · ")
     }
 }

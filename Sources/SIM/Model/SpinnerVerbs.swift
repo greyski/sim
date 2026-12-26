@@ -1,41 +1,23 @@
 import Foundation
+import SIMCore
 
-/// Progress verbs shown while the agent works.
-///
-/// The real list exists only inside the CLI binary, so it's scraped from
-/// there; `fallback` is used until then or if that fails.
+/// Progress verbs shown while an agent works: the agent's own when it has
+/// them, else SIM's.
 @MainActor
 enum SpinnerVerbs {
     private static let fallback = ["Befuddling", "Booping", "Cogitating", "Noodling",
                                    "Percolating", "Pondering", "Schlepping", "Vibing", "Whatchamacalliting"]
-    private static var words = fallback
+    private static var words: [BackendID: [String]] = [:]
 
-    static func random() -> String { words.randomElement() ?? "Thinking" }
+    static func random(for agent: BackendID) -> String { (words[agent] ?? fallback).randomElement() ?? "Thinking" }
 
     static func loadInBackground() {
-        Task.detached(priority: .utility) {
-            if let list = fromBinary(), list.count >= 20 {
-                await MainActor.run { words = list }
-                Log.info("spinner verbs: \(list.count) from claude")
+        for agent in Backends.all {
+            Task.detached(priority: .utility) {
+                guard let list = agent.spinnerVerbs() else { return }
+                await MainActor.run { words[agent.id] = list }
+                Log.info("spinner verbs: \(list.count) from \(agent.name)")
             }
         }
-    }
-
-    nonisolated private static func fromBinary() -> [String]? {
-        let candidates = AgentCLI.installFolders.map { $0 + "/claude" }
-        guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: path).resolvingSymlinksInPath(),
-                                   options: .alwaysMapped),
-              let start = data.range(of: Data("[\"Accomplishing\",".utf8)),
-              let end = data.range(of: Data("]".utf8), in: start.upperBound..<min(data.count, start.upperBound + 20_000))
-        else { return nil }
-        let chunk = String(decoding: data[(start.lowerBound + 1)..<end.lowerBound], as: UTF8.self)
-        let list = chunk.split(separator: ",").compactMap { part -> String? in
-            let w = part.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
-            // Escaped (non-ASCII) words would display garbled.
-            guard !w.isEmpty, !w.contains("\\"), w.count < 30 else { return nil }
-            return w
-        }
-        return list.isEmpty ? nil : list
     }
 }

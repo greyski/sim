@@ -10,6 +10,7 @@ enum AgentCLI {
         // Inherited agent session markers can change how a CLI runs (no saved transcript).
         let prefixes = Backends.all.flatMap(\.scrubbedEnvPrefixes)
         for k in env.keys where prefixes.contains(where: k.hasPrefix) { env[k] = nil }
+        env[SIMProcesses.markerKey] = "1"
         env["PATH"] = (installFolders + [env["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
         return env
     }

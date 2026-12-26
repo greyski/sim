@@ -41,7 +41,7 @@ extension Sandboxed.Windows {
         /// The Buddy List note shown when chats can't reach the phone.
         @Test(arguments: Look.allCases)
         func phoneNote(_ look: Look) throws {
-            let view = PhoneNote(problem: "Remote Control asks for a one-time confirmation before it's first enabled, and this session can't show it.")
+            let view = PhoneNote(problem: "Remote Control asks for a one-time confirmation before it's first enabled, and this session can't show it.", canSetUp: true)
                 .padding(.vertical, 8)
                 .frame(width: 270)
                 .background(Theme.body)
@@ -231,11 +231,11 @@ extension Sandboxed.Windows {
         @Test(arguments: Look.allCases)
         func connections(_ look: Look) throws {
             ConnectionStore.shared.stage([
-                MCPServer(name: "browser", status: "connected", scope: "dynamic"),
-                MCPServer(name: "docs", status: "connected", scope: "claudeai"),
-                MCPServer(name: "issues", status: "failed", error: "Server not reachable", scope: "user"),
-                MCPServer(name: "notes", status: "needs-auth", scope: "user"),
-                MCPServer(name: "weather", status: "disabled", scope: "user"),
+                MCPServer(name: "browser", status: "connected", origin: .session),
+                MCPServer(name: "docs", status: "connected", origin: .account),
+                MCPServer(name: "issues", status: "failed", error: "Server not reachable", origin: .everywhere),
+                MCPServer(name: "notes", status: "needs-auth", origin: .everywhere),
+                MCPServer(name: "weather", status: "disabled", origin: .everywhere),
             ], disabled: ["weather"])
             try snap(ConnectionsView(), size: CGSize(width: 420, height: 440), look: look, name: "connections")
         }

@@ -66,6 +66,14 @@ final class PhoneLink {
         return (agents.first { $0.id == id } ?? (id == nil && agents.count == 1 ? agents.first : nil))?.icon
     }
 
+    /// Whether a buddy's agent can do `c`. Macs that don't list capabilities could
+    /// do everything, and ones before model lists (nil `models`) always saved memory.
+    func agentCan(_ c: AgentCapability, _ id: String?) -> Bool {
+        guard let agents = settings?.agents, let a = agents.first(where: { $0.id == id }) ?? (id == nil ? agents.first : nil)
+        else { return true }
+        return a.capabilities.contains(c.rawValue) || (c == .memory && a.models == nil)
+    }
+
     /// What a buddy's agent is called; chats from older Macs ran the only agent there was.
     func agentName(_ id: String?) -> String {
         settings?.agents?.first { $0.id == id }?.name ?? "The agent"

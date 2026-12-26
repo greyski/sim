@@ -74,10 +74,7 @@ struct ClaudeBackend: AgentBackend {
                        system: system, input: message, cwd: cwd, timeout: 600)
     }
 
-    /// The CLI's auto-memory folder for the chat's project.
-    func memoryFolder(_ b: Buddy) -> URL {
-        b.path.deletingLastPathComponent().appendingPathComponent("memory")
-    }
+    let memory: (any AgentMemory)? = ClaudeMemory()
 
     /// Everything a side helper may use: tools that only look. It shares the folder
     /// with the working agent, so nothing here can write a file or run a command.

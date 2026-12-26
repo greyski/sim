@@ -168,10 +168,10 @@ struct BuddyListScreen: View {
                 ui.tap()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text(ui.deletePermanently
-                 ? "The conversation is erased right away. This can't be undone."
-                 : "Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash.")
+        } message: { b in
+            Text(ui.deletePermanently ? "The conversation is erased right away. This can't be undone."
+                 : link.agentCan(.memory, b.agent) ? "Your buddy first saves what this chat decided and built to memory, so future chats in the same folder still know it. Then the conversation moves to the Trash."
+                 : "The conversation moves to the Trash. You can put it back from there until you empty the Trash.")
         }
         .sheet(isPresented: $ui.composing, onDismiss: openStarted) {
             NewChatSheet { startedChat = $0 }

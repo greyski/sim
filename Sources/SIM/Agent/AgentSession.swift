@@ -74,11 +74,13 @@ enum ModelSwitch {
 protocol AgentSession: AnyObject {
     var isRunning: Bool { get }
     func start(_ start: SessionStart) throws
-    /// Returns the id the agent's echo of this message will carry.
+    /// Returns the id the agent's echo of this message will carry; agents that
+    /// don't echo messages return any fresh id.
     @discardableResult func send(_ input: AgentInput) -> String
     /// Ends the current turn but keeps the session running.
     func interrupt()
     func stop()
+    /// Renames the session where other sessions can see it; a no-op for agents without names.
     func rename(_ name: String)
     /// Nil goes back to the agent's default.
     func setModel(_ alias: String?) async -> ModelSwitch

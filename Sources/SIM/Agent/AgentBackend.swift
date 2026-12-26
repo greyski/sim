@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SIMCore
 
 /// How capable a helper prompt's model should be: quick for routing, names and
@@ -78,13 +79,25 @@ protocol AgentBackend: Sendable {
     /// Answers `message` from an unsaved copy of the session that can only look,
     /// never write or run anything. Nil on failure.
     func side(_ message: String, system: String, sessionId: String, cwd: URL) async -> String?
-    /// Where notes the agent reads in later chats about the same folder are kept.
-    func memoryFolder(_ b: Buddy) -> URL
+    /// Notes it reads in later chats about the same folder, when it keeps any.
+    var memory: (any AgentMemory)? { get }
+}
+
+/// An agent's notes for later chats. Delete with Summary asks the agent for one
+/// in `format`, then hands the reply to `save`.
+protocol AgentMemory: Sendable {
+    /// How the summary reply must be laid out, appended to the summary instructions.
+    var format: String { get }
+    /// Saves `reply` for later chats in `b`'s folder. Returns an error message, or nil.
+    func save(_ reply: String, title: String, for b: Buddy) -> String?
 }
 
 extension AgentBackend {
     /// Signed in, or not known yet. Chats on a signed-out agent are read-only.
     @MainActor var signedIn: Bool { [.signedIn, .unknown].contains(auth.state) }
+
+    /// Whether it can do `c`; `.memory` follows `memory`, so the two can't disagree.
+    func can(_ c: AgentCapability) -> Bool { c == .memory ? memory != nil : capabilities.contains(c) }
 
     func ask(system: String, input: String, model: HelperModel = .quick, timeout: TimeInterval = 300) async -> String? {
         await ask(system: system, input: input, model: model, timeout: timeout)
@@ -95,9 +108,22 @@ extension AgentBackend {
 enum Backends {
     static let all: [any AgentBackend] = [ClaudeBackend()]
 
+    #if DEBUG
+    /// Test doubles: found by `get`, never listed in `all`, so suites running
+    /// alongside don't see them.
+    static let doubles = OSAllocatedUnfairLock<[any AgentBackend]>(initialState: [])
+
+    static func register(_ b: any AgentBackend) {
+        doubles.withLock { if !$0.contains(where: { $0.id == b.id }) { $0.append(b) } }
+    }
+    #endif
+
     /// Ids come from the registered history stores, so one always matches.
     static func get(_ id: BackendID) -> any AgentBackend {
-        all.first { $0.id == id } ?? all[0]
+        #if DEBUG
+        if let double = doubles.withLock({ $0.first { $0.id == id } }) { return double }
+        #endif
+        return all.first { $0.id == id } ?? all[0]
     }
 
     /// The agent a new chat starts on when it can't ask: the last one picked if it's
@@ -119,11 +145,13 @@ enum Backends {
     /// For the phone, the one new chats start on first.
     @MainActor static var info: [AgentInfo] {
         let first = forNewChat?.id
-        return all.sorted { a, _ in a.id == first }.map {
-            AgentInfo(id: $0.id.rawValue, name: $0.name, signedIn: $0.signedIn,
-                      capabilities: AgentCapability.allCases.filter($0.capabilities.contains).map(\.rawValue),
-                      icon: $0.icon, models: $0.models, defaultModel: Models.fallback(for: $0.id) ?? "")
-        }
+        return all.sorted { a, _ in a.id == first }.map(info)
+    }
+
+    @MainActor static func info(_ b: any AgentBackend) -> AgentInfo {
+        AgentInfo(id: b.id.rawValue, name: b.name, signedIn: b.signedIn,
+                  capabilities: AgentCapability.allCases.filter(b.can).map(\.rawValue),
+                  icon: b.icon, models: b.models, defaultModel: Models.fallback(for: b.id) ?? "")
     }
 
     /// Every agent's chats, most recent first.

@@ -27,6 +27,8 @@ public enum AgentCapability: String, Codable, CaseIterable, Sendable {
     /// Answers from a copy of a session while the session works.
     case sideAnswers
     case images
+    /// Keeps notes later chats in the same folder read, so Delete with Summary can save one.
+    case memory
 }
 
 /// An agent the Mac drives, for the phone.

@@ -238,7 +238,7 @@ public enum Wire {
         /// Starts a chat with a first message; the Mac answers `opened` with `request`.
         /// `agent` is an `AgentInfo.id`; nil means the Mac's pick.
         case newChat(request: String, text: String, shown: String?, files: [Attachment], group: String?, agent: String?)
-        /// `summarize` saves a summary to the project's memory first; otherwise
+        /// `summarize` first saves a summary to memory, when the agent keeps any; otherwise
         /// `permanently` picks between the Trash and gone for good.
         case delete(chat: String, summarize: Bool, permanently: Bool)
         case merge(keep: String, others: [String])

@@ -40,9 +40,16 @@ final class BuddyListUI {
     static let skipDeleteKey = "skipDeleteConfirm"
 
     /// Starts Delete with Summary, confirming first unless the user opted out.
+    /// Agents that keep no memory just move the chat to the Trash.
     func askSummaryDelete(_ b: Buddy) {
         if let p = AppState.shared.elsewhereProblem(b, fresh: false) { return Prompts.shared.show(.problem(p)) }
-        if Paths.defaults.bool(forKey: Self.skipDeleteKey) { Self.summaryDelete(b) } else { Prompts.shared.show(.summaryDelete(b)) }
+        let skip = Paths.defaults.bool(forKey: Self.skipDeleteKey)
+        guard Backends.get(b.backend).can(.memory) else {
+            if !skip { return Prompts.shared.show(.delete(b, permanently: false)) }
+            if let p = AppState.shared.delete(b, permanently: false) { Prompts.shared.show(.problem(p)) }
+            return
+        }
+        if skip { Self.summaryDelete(b) } else { Prompts.shared.show(.summaryDelete(b)) }
     }
 
     static func summaryDelete(_ b: Buddy) {

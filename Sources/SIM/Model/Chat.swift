@@ -348,18 +348,18 @@ final class Chat {
     private func deliverMidReply(_ text: String, files: [URL], context: String) async {
         let plain = MessageHTML.plain(text)
         let route = await Triage.route(plain, context: context,
-                                       canInterrupt: backgroundTasks == 0 && agent.capabilities.contains(.interrupt),
-                                       canSide: sessionId != nil && files.isEmpty && agent.capabilities.contains(.sideAnswers),
+                                       canInterrupt: backgroundTasks == 0 && agent.can(.interrupt),
+                                       canSide: sessionId != nil && files.isEmpty && agent.can(.sideAnswers),
                                        on: agent) ?? .fold
         guard !closed else { return }
         guard busy, link.isRunning else { return deliver(text, files: files) }   // the turn ended meanwhile
         Log.info("mid-reply message: \(route.rawValue)")
         switch route {
-        case .interrupt where backgroundTasks == 0 && agent.capabilities.contains(.interrupt):
+        case .interrupt where backgroundTasks == 0 && agent.can(.interrupt):
             interrupting += 1
             link.interrupt()
             link.send(AgentInput(text, files: files))
-        case .side where agent.capabilities.contains(.sideAnswers):
+        case .side where agent.can(.sideAnswers):
             Task { await self.answerOnSide(plain, original: text) }
         default:
             sendMidTurn(text, files: files)
@@ -371,7 +371,7 @@ final class Chat {
 
     /// Hands a message to a working agent, or holds it until the turn ends if it can't take one.
     private func sendMidTurn(_ text: String, files: [URL]) {
-        if agent.capabilities.contains(.steer) { link.send(AgentInput(text, files: files)) }
+        if agent.can(.steer) { link.send(AgentInput(text, files: files)) }
         else { heldForTurn.append((text, files)) }
     }
 
@@ -456,7 +456,7 @@ final class Chat {
 
     /// Failures are reported to `PhoneAccess`.
     func enableRemoteControl() {
-        guard agent.capabilities.contains(.remoteControl) else { return }
+        guard agent.can(.remoteControl) else { return }
         Task {
             if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why, agent: agent) }
         }
@@ -466,7 +466,7 @@ final class Chat {
     private func startIfNeeded() -> String? {
         guard !link.isRunning else { return nil }
         do {
-            try link.start(SessionStart(cwd: cwd, resume: agent.capabilities.contains(.resume) ? sessionId : nil,
+            try link.start(SessionStart(cwd: cwd, resume: agent.can(.resume) ? sessionId : nil,
                                         name: screenName == Chat.defaultScreenName ? nil : screenName, model: model))
             restartForModel = false
             ConnectionStore.shared.applyDisabled(to: link, agent: agent.id)

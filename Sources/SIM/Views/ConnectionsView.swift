@@ -89,7 +89,16 @@ private struct ConnectionRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
-                if on, !busy {
+                if store.signingIn == key {
+                    HStack(spacing: 10) {
+                        if let page = store.signInPage {
+                            Button("Open sign-in page") { LinkOpener.openNow(page) }
+                        }
+                        Button("Cancel") { store.cancelSignIn() }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                } else if on, !busy {
                     HStack(spacing: 10) {
                         if server.status == "needs-auth" {
                             Button("Sign In") { store.signIn(agent, server.name) }

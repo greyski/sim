@@ -21,11 +21,14 @@ struct ClaudeToolServers: ToolServerConfig {
     }
 
     /// The CLI only waits for the browser in a terminal, so this runs in a pseudo-terminal.
-    func signIn(_ name: String) async -> String? {
+    /// Its own browser launch is turned off (`BROWSER`); the page it prints goes to `open`.
+    func signIn(_ name: String, open: @escaping @Sendable (URL) -> Void) async -> String? {
         let args = ["-q", "/dev/null", ClaudeBackend.command, "mcp", "login", name]
+        let page = PageFinder(open: open)
         let r = await AgentCLI.run("/usr/bin/script", AgentCLI.quote(args), mergeStderr: true,
-                                   cwd: FileManager.default.homeDirectoryForCurrentUser, timeout: 300)
-        guard r.status != 0 else { return nil }
+                                   cwd: FileManager.default.homeDirectoryForCurrentUser,
+                                   extraEnv: ["BROWSER": "/usr/bin/true"], timeout: 300, onOutput: page.read)
+        guard r.status != 0, !Task.isCancelled else { return nil }
         let lines = AgentCLI.plainLines(String(decoding: r.output, as: UTF8.self))
         return lines.first { $0.hasPrefix("Couldn't") || $0.localizedCaseInsensitiveContains("error") }
             ?? "Sign-in didn't finish. Try again, and finish in the browser within 5 minutes."
@@ -40,5 +43,29 @@ struct ClaudeToolServers: ToolServerConfig {
         let r = await AgentCLI.run(ClaudeBackend.command, AgentCLI.quote(args), mergeStderr: true,
                                    cwd: FileManager.default.homeDirectoryForCurrentUser, timeout: 120)
         return (String(decoding: r.output, as: UTF8.self), r.status)
+    }
+}
+
+/// Watches terminal output for the first web address on a finished line.
+final class PageFinder: @unchecked Sendable {
+    private let open: @Sendable (URL) -> Void
+    private let lock = NSLock()
+    private var text = ""
+    private var found = false
+
+    init(open: @escaping @Sendable (URL) -> Void) { self.open = open }
+
+    func read(_ chunk: Data) {
+        let url: URL? = lock.withLock {
+            guard !found else { return nil }
+            text += String(decoding: chunk, as: UTF8.self)
+            guard let end = text.lastIndex(where: \.isNewline) else { return nil }
+            let page = AgentCLI.plainLines(String(text[..<end])).lazy
+                .compactMap { $0.split(separator: " ").first { $0.hasPrefix("https://") } }
+                .first.flatMap { URL(string: String($0)) }
+            found = page != nil
+            return page
+        }
+        if let url { open(url) }
     }
 }

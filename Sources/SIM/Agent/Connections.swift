@@ -58,6 +58,7 @@ protocol ToolServerConfig: Sendable {
     /// Adds a server for every chat; `target` is a URL or a command line. Returns why it couldn't.
     func add(name: String, target: String) async -> String?
     func remove(_ name: String) async -> String?
-    /// Finishes in the browser. Returns why it didn't.
-    func signIn(_ name: String) async -> String?
+    /// Finishes in the browser: `open` gets the sign-in page as soon as it's known,
+    /// and the agent's CLI must not open one itself. Returns why it didn't; cancel the task to give up.
+    func signIn(_ name: String, open: @escaping @Sendable (URL) -> Void) async -> String?
 }

@@ -42,8 +42,8 @@ enum AgentCLI {
     /// Runs the CLI to completion and returns its exit status and stdout
     /// (plus stderr when `mergeStderr`). Stopped after `timeout` seconds.
     nonisolated static func run(_ command: String, _ quotedArgs: String, input: Data? = nil, mergeStderr: Bool = false,
-                                cwd: URL? = nil, extraEnv: [String: String] = [:],
-                                timeout: TimeInterval) async -> (status: Int32, output: Data) {
+                                cwd: URL? = nil, extraEnv: [String: String] = [:], timeout: TimeInterval,
+                                onOutput: (@Sendable (Data) -> Void)? = nil) async -> (status: Int32, output: Data) {
         let p = process(command, quotedArgs)
         for (k, v) in extraEnv { p.environment?[k] = v }
         if let cwd { p.currentDirectoryURL = cwd }
@@ -63,13 +63,26 @@ enum AgentCLI {
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
             if box.process.isRunning { box.process.terminate() }
         }
-        return await withCheckedContinuation { cont in
-            DispatchQueue.global().async {
-                // One reader to the end of the stream keeps the pipe drained.
-                let data = out.fileHandleForReading.readDataToEndOfFile()
-                box.process.waitUntilExit()
-                cont.resume(returning: (box.process.terminationStatus, data))
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { cont in
+                DispatchQueue.global().async {
+                    // One reader to the end of the stream keeps the pipe drained.
+                    var data = Data()
+                    let h = out.fileHandleForReading
+                    if let onOutput {
+                        while case let chunk = h.availableData, !chunk.isEmpty {
+                            data.append(chunk)
+                            onOutput(chunk)
+                        }
+                    } else {
+                        data = h.readDataToEndOfFile()
+                    }
+                    box.process.waitUntilExit()
+                    cont.resume(returning: (box.process.terminationStatus, data))
+                }
             }
+        } onCancel: {
+            if box.process.isRunning { box.process.terminate() }
         }
     }
 

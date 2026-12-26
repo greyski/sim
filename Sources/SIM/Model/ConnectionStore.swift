@@ -24,6 +24,9 @@ final class ConnectionStore {
     private(set) var working: Set<String> = []
     /// The server whose sign-in is waiting on the browser, by `key(agent, server)`.
     private(set) var signingIn: String?
+    /// The page that sign-in is waiting on, to open again.
+    private(set) var signInPage: URL?
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
     /// Applied to each chat as it starts; chats start with every server on.
     private(set) var disabled: [BackendID: Set<String>] = [:]
 
@@ -134,13 +137,22 @@ final class ConnectionStore {
     func signIn(_ agent: BackendID, _ name: String) {
         guard let config = Backends.get(agent).toolServers else { return }
         signingIn = Self.key(agent, name)
-        run(agent, name) {
-            let problem = await config.signIn(name)
+        signInPage = nil
+        signInTask = run(agent, name) {
+            let problem = await config.signIn(name) { url in
+                Task { @MainActor in
+                    self.signInPage = url
+                    LinkOpener.openNow(url)
+                }
+            }
             self.signingIn = nil
+            self.signInPage = nil
             _ = await self.broadcast(agent) { await $0.reconnect(name) }
             return problem
         }
     }
+
+    func cancelSignIn() { signInTask?.cancel() }
 
     /// Open chats get it the next time they start.
     func add(_ agent: BackendID, name: String, target: String) async -> String? {
@@ -172,10 +184,11 @@ final class ConnectionStore {
         return await change(probe)
     }
 
-    private func run(_ agent: BackendID, _ name: String, _ action: @escaping () async -> String?) {
+    @discardableResult
+    private func run(_ agent: BackendID, _ name: String, _ action: @escaping () async -> String?) -> Task<Void, Never> {
         let k = Self.key(agent, name)
         working.insert(k)
-        Task {
+        return Task {
             let error = await action()
             working.remove(k)
             await refresh()

@@ -63,6 +63,10 @@ protocol AgentBackend: Sendable {
     var cliFolders: [String] { get }
     /// Environment variables (by prefix) a parent session of this CLI sets, removed before starting one.
     var scrubbedEnvPrefixes: [String] { get }
+    /// Model families to pick from, by the alias the CLI takes.
+    var models: [AgentModel] { get }
+    /// A full model id (or alias) as a short name, like "Opus 5.5".
+    func modelLabel(id: String) -> String
     /// The CLI command that gives its remote access a one-time OK in Terminal, when it has remote access.
     var remoteControlSetup: String? { get }
     /// Its own progress verbs ("Pondering"), if it has any; slow, so called off the main thread.
@@ -118,7 +122,7 @@ enum Backends {
         return all.sorted { a, _ in a.id == first }.map {
             AgentInfo(id: $0.id.rawValue, name: $0.name, signedIn: $0.signedIn,
                       capabilities: AgentCapability.allCases.filter($0.capabilities.contains).map(\.rawValue),
-                      icon: $0.icon)
+                      icon: $0.icon, models: $0.models, defaultModel: Models.fallback(for: $0.id) ?? "")
         }
     }
 

@@ -106,17 +106,15 @@ final class Chat {
     /// is saved once it has a session id.
     private(set) var modelOverride: String?
     /// The alias the agent runs, or nil for the CLI's default.
-    var model: String? { Models.resolved(modelOverride) }
+    var model: String? { Models.resolved(modelOverride, on: agent.id) }
     /// The full model id the agent last reported running.
     private(set) var runningModel: String?
     /// What this chat last ran, or the CLI's default for a new one, until the agent reports.
     private(set) var lastModel: String?
     /// For the icon column: what's running, else what will run. Always something to click.
     var modelLabel: String {
-        runningModel.map(Models.label(id:)) ?? model.map(Models.label)
-            ?? lastModel.map { last in
-                AgentModel.all.contains { $0.alias == last } ? Models.label(last) : Models.label(id: last)
-            }
+        runningModel.map(agent.modelLabel(id:)) ?? model.map { Models.label($0, on: agent) }
+            ?? lastModel.map(agent.modelLabel(id:))
             ?? "Default"
     }
     /// The model last announced, so each change shows once.
@@ -169,8 +167,8 @@ final class Chat {
         modelChanged()
     }
 
-    static func defaultModelChanged() {
-        for c in all.allObjects where c.modelOverride == nil { c.modelChanged() }
+    static func defaultModelChanged(on agent: BackendID) {
+        for c in all.allObjects where c.modelOverride == nil && c.agent.id == agent { c.modelChanged() }
     }
 
     /// A running agent switches in place and keeps the conversation; the
@@ -239,7 +237,7 @@ final class Chat {
     private func guessModel() async {
         guard lastModel == nil else { return }
         let saved = history ?? sessionId.flatMap { AppState.shared.buddy($0) }
-        let recent = AppState.shared.buddies.max { $0.modified < $1.modified }
+        let recent = AppState.shared.buddies.filter { $0.backend == agent.id }.max { $0.modified < $1.modified }
         let store = agent.history
         lastModel = await Task.detached(priority: .utility) {
             saved.flatMap(store.lastModel) ?? store.defaultModel(recent: recent)

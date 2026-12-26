@@ -51,7 +51,7 @@ final class ClaudeLink: AgentSession {
                     "--append-system-prompt", ClaudeBackend.systemPrompt]
         if let sessionId { args += ["--resume", sessionId] }
         if let name { args += ["--name", name] }
-        args += Models.args(model)
+        args += ClaudeModels.args(model)
         let p = AgentCLI.process(ClaudeBackend.command, AgentCLI.quote(args))
         p.currentDirectoryURL = start.cwd
 

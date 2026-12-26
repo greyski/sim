@@ -221,6 +221,8 @@ final class PhoneBridge {
         case .stop(let chat):
             Chat.live(chat)?.stop()
         case .setModel(let chat, let alias):
+            let agent = AppState.shared.buddy(chat).map { Backends.get($0.backend) }
+            guard alias.map({ a in agent?.models.contains { $0.alias == a } ?? false }) ?? true else { return }
             if let c = Chat.live(chat) { c.setModel(alias) } else { Models.keep(alias, for: chat) }
             queueBuddies()
         case .rename(let chat, let name):
@@ -281,8 +283,11 @@ final class PhoneBridge {
             if let motif, IconCatalog.contains(motif) { book.wallMotif = motif }
             if let t = color.flatMap(Tint.named) { book.tint = t }
         case .setDefaultModel(let alias):
-            guard alias.isEmpty || AgentModel.all.contains(where: { $0.alias == alias }) else { return }
-            Models.setDefault(alias)
+            // Older phones don't say which agent: the one whose models include it, else the new-chat one.
+            let agent = alias.isEmpty ? Self.settingsAgent
+                : Backends.all.first { $0.models.contains { $0.alias == alias } }
+            guard let agent else { return }
+            Models.setDefault(alias, for: agent.id)
             queueBuddies()
         case .pushToken(let token, let sandbox):
             Push.save(token.map { Push.Target(token: $0, sandbox: sandbox) })
@@ -400,10 +405,15 @@ final class PhoneBridge {
     }
 
     private var settings: Wire.Settings {
-        let alias = ModelBook.shared.fallback
-        return Wire.Settings(groups: AppState.shared.groups.groups, defaultModel: alias,
-                             defaultModelLabel: alias.isEmpty ? nil : Models.label(alias), models: AgentModel.all,
+        let agent = Self.settingsAgent
+        let alias = Models.fallback(for: agent.id)
+        return Wire.Settings(groups: AppState.shared.groups.groups, defaultModel: alias ?? "",
+                             defaultModelLabel: alias.map { Models.label($0, on: agent) }, models: agent.models,
                              agents: Backends.info)
+    }
+
+    /// The agent whose models and default the phone's settings show: the one new chats start on.
+    private static var settingsAgent: any AgentBackend { Backends.forNewChat ?? Backends.all[0]
     }
 
     private var buddies: [Wire.Buddy] {
@@ -423,7 +433,9 @@ final class PhoneBridge {
 
     /// The open chat's model tag, else what a closed chat would run.
     private static func modelLabel(_ id: String) -> String? {
-        Chat.live(id)?.modelLabel ?? Models.resolved(Models.override(for: id)).map(Models.label)
+        guard let b = AppState.shared.buddy(id) else { return nil }
+        let agent = Backends.get(b.backend)
+        return Chat.live(id)?.modelLabel ?? Models.resolved(Models.override(for: id), on: agent.id).map { Models.label($0, on: agent) }
     }
 
     /// Sends the buddy list to every phone whenever it changes. Open chats'

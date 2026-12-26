@@ -1,24 +1,37 @@
 import Foundation
 import Observation
+import SIMCore
 
-/// The app-wide default model and each chat's override, by session id.
-/// An empty default means the CLI's own default (no `--model`).
+/// Each agent's default model and each chat's override, by session id.
+/// An empty default means the agent CLI's own default.
 @MainActor
 @Observable
 final class ModelBook {
     static let shared = ModelBook()
-    var fallback: String = Paths.defaults.string(forKey: Models.defaultKey) ?? ""
+    var fallback: [BackendID: String] = Models.loadDefaults()
     var bySession: [String: String] = Models.load()
 }
 
 @MainActor
 enum Models {
-    static let defaultKey = "defaultModel"
     private static var book: ModelBook { ModelBook.shared }
     private static let file = "models.json"
 
+    static func defaultKey(for agent: BackendID) -> String { "defaultModel.\(agent.rawValue)" }
+
     fileprivate static func load() -> [String: String] { JSONFile.load(file) ?? [:] }
     private static func save() { JSONFile.save(book.bySession, to: file) }
+
+    fileprivate static func loadDefaults() -> [BackendID: String] {
+        // Before defaults were per agent, there was one and it was Claude's.
+        if let old = Paths.defaults.string(forKey: "defaultModel") {
+            Paths.defaults.set(old, forKey: defaultKey(for: .claude))
+            Paths.defaults.removeObject(forKey: "defaultModel")
+        }
+        var out: [BackendID: String] = [:]
+        for a in Backends.all { out[a.id] = Paths.defaults.string(forKey: defaultKey(for: a.id)) ?? "" }
+        return out
+    }
 
     /// The alias to run: the chat's pick, else the default; nil for the CLI's default.
     nonisolated static func resolve(override: String?, fallback: String?) -> String? {
@@ -28,60 +41,21 @@ enum Models {
         return nil
     }
 
-    nonisolated static func args(_ alias: String?) -> [String] {
-        alias.map { ["--model", $0] } ?? []
+    /// An alias as the agent names it in menus, like "Sonnet".
+    nonisolated static func label(_ alias: String?, on agent: any AgentBackend) -> String {
+        agent.models.first { $0.alias == alias }?.label ?? alias ?? "Default"
     }
 
-    nonisolated static func label(_ alias: String?) -> String {
-        AgentModel.all.first { $0.alias == alias }?.label ?? alias ?? "Default"
+    static func fallback(for agent: BackendID) -> String? {
+        book.fallback[agent].flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// "claude-opus-5-5" → "Opus 5.5". Unknown shapes come back as they are.
-    nonisolated static func label(id: String) -> String {
-        let base = id.split(separator: "[").first.map(String.init) ?? id   // e.g. a "[1m]" context suffix
-        var parts = base.split(separator: "-").map(String.init)
-        if parts.first == "claude" { parts.removeFirst() }
-        if let date = parts.last, date.count == 8, Int(date) != nil { parts.removeLast() }   // a dated snapshot
-        guard let family = parts.first, family.first?.isLetter == true else { return id }
-        let version = parts.dropFirst().prefix { Int($0) != nil }
-        let rest = parts.dropFirst(1 + version.count)
-        return ([family.capitalized] + [version.joined(separator: ".")].filter { !$0.isEmpty }
-                + rest.map { $0.capitalized }).joined(separator: " ")
-    }
-
-    static var fallback: String? { book.fallback.isEmpty ? nil : book.fallback }
-
-    /// The last model id a saved chat recorded, read from the end of its file.
-    nonisolated static func lastModel(in file: URL) -> String? {
-        guard let h = try? FileHandle(forReadingFrom: file) else { return nil }
-        defer { try? h.close() }
-        let size = (try? h.seekToEnd()) ?? 0
-        let tail: UInt64 = 256 * 1024
-        try? h.seek(toOffset: size > tail ? size - tail : 0)
-        guard let d = try? h.readToEnd() else { return nil }
-        let text = String(decoding: d, as: UTF8.self)
-        let marker = #""model":"claude-"#
-        guard let r = text.range(of: marker, options: .backwards) else { return nil }
-        let start = text.index(r.upperBound, offsetBy: -"claude-".count)
-        guard let end = text[start...].firstIndex(of: "\"") else { return nil }
-        return String(text[start..<end])
-    }
-
-    /// Best guess at what the CLI runs with no `--model`: its settings file,
-    /// else whatever the most recent chat used.
-    nonisolated static func cliDefault(settings: URL, recent: URL?) -> String? {
-        if let d = try? Data(contentsOf: settings),
-           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-           let m = obj["model"] as? String, !m.isEmpty { return m }
-        return recent.flatMap(lastModel(in:))
-    }
-
-    /// Every open chat without its own pick switches over.
-    static func setDefault(_ alias: String) {
-        guard alias != book.fallback else { return }
-        book.fallback = alias
-        Paths.defaults.set(alias, forKey: defaultKey)
-        Chat.defaultModelChanged()
+    /// Every open chat on the agent without its own pick switches over.
+    static func setDefault(_ alias: String, for agent: BackendID) {
+        guard alias != (book.fallback[agent] ?? "") else { return }
+        book.fallback[agent] = alias
+        Paths.defaults.set(alias, forKey: defaultKey(for: agent))
+        Chat.defaultModelChanged(on: agent)
     }
 
     static func override(for sessionId: String?) -> String? {
@@ -95,8 +69,8 @@ enum Models {
         save()
     }
 
-    /// `resolve` against the app's default.
-    static func resolved(_ override: String?) -> String? {
-        resolve(override: override, fallback: fallback)
+    /// `resolve` against the agent's default.
+    static func resolved(_ override: String?, on agent: BackendID) -> String? {
+        resolve(override: override, fallback: fallback(for: agent))
     }
 }

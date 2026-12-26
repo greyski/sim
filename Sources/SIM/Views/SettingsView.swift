@@ -2,7 +2,7 @@ import SwiftUI
 
 /// App settings: the model new chats start on, done alerts, and a few preferences.
 struct SettingsView: View {
-    @AppStorage(Models.defaultKey, store: Paths.defaults) private var defaultModel = ""
+    private var models = ModelBook.shared
     @AppStorage(DoneAlerts.macKey, store: Paths.defaults) private var alertOnMac = true
     @AppStorage(DoneAlerts.phoneKey, store: Paths.defaults) private var alertOnPhone = true
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
@@ -15,10 +15,14 @@ struct SettingsView: View {
             Banner(title: "Settings")
             Form {
                 Section {
-                    Picker("Default Model", selection: Binding(get: { defaultModel }, set: { Models.setDefault($0) })) {
-                        Text(Models.fallback.map { "Use Default (\(Models.label($0)))" } ?? "Use Default").tag("")
-                        Divider()
-                        ForEach(AgentModel.all) { Text($0.label).tag($0.alias) }
+                    ForEach(Backends.all, id: \.id) { agent in
+                        Picker(Backends.all.count > 1 ? "\(agent.name) Default Model" : "Default Model",
+                               selection: Binding(get: { models.fallback[agent.id] ?? "" },
+                                                  set: { Models.setDefault($0, for: agent.id) })) {
+                            Text("Use Default").tag("")
+                            Divider()
+                            ForEach(agent.models) { Text($0.label).tag($0.alias) }
+                        }
                     }
                 } footer: {
                     Text("New chats start on this. Chats with their own pick keep it.")

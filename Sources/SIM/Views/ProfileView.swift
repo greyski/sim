@@ -47,9 +47,9 @@ struct ModelPicker: View {
     var body: some View {
         Picker("Model", selection: Binding(get: { chat.modelOverride ?? "" },
                                            set: { chat.setModel($0.isEmpty ? nil : $0) })) {
-            Text(Models.fallback.map { "Use Default (\(Models.label($0)))" } ?? "Use Default").tag("")
+            Text(Models.fallback(for: chat.agent.id).map { "Use Default (\(Models.label($0, on: chat.agent)))" } ?? "Use Default").tag("")
             Divider()
-            ForEach(AgentModel.all) { Text($0.label).tag($0.alias) }
+            ForEach(chat.agent.models) { Text($0.label).tag($0.alias) }
         }
     }
 }

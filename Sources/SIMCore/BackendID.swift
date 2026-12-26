@@ -40,9 +40,16 @@ public struct AgentInfo: Codable, Hashable, Sendable {
     public var capabilities: [String]
     /// Its mark, drawn as a `Silhouette` in its chats' model pill and in pickers.
     public var icon: String?
+    /// The models its chats can pick, in menu order; nil from older Macs.
+    public var models: [AgentModel]?
+    /// Its default model's alias; empty means the CLI's own default.
+    public var defaultModel: String?
 
-    public init(id: String, name: String, signedIn: Bool, capabilities: [String], icon: String? = nil) {
+    public init(id: String, name: String, signedIn: Bool, capabilities: [String], icon: String? = nil,
+                models: [AgentModel]? = nil, defaultModel: String? = nil) {
         self.icon = icon
+        self.models = models
+        self.defaultModel = defaultModel
         self.id = id
         self.name = name
         self.signedIn = signedIn

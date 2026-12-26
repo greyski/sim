@@ -41,9 +41,14 @@ final class PhoneLink {
     private(set) var settings: Wire.Settings?
     /// The latest notice from the Mac, shown until it's replaced or dismissed.
     var notice: Notice?
-    /// The models a chat can run, as the Mac lists them; older Macs don't, so the
-    /// shared list stands in.
-    var models: [AgentModel] { settings?.models ?? AgentModel.all }
+    /// The models a new chat can run, as the Mac lists them; older Macs don't, so the
+    /// list they ran stands in.
+    var models: [AgentModel] { settings?.models ?? AgentModel.fromOlderMacs }
+
+    /// The models a buddy's own agent can run.
+    func models(for agent: String?) -> [AgentModel] {
+        settings?.agents?.first { $0.id == agent }?.models ?? models
+    }
     /// Agents a new chat can start on, the Mac's pick first; empty from older Macs.
     var readyAgents: [AgentInfo] { settings?.agents?.filter(\.signedIn) ?? [] }
     /// False only when the Mac says no agent is signed in.

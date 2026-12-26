@@ -11,7 +11,8 @@ public struct AgentModel: Codable, Hashable, Identifiable, Sendable {
         self.label = label
     }
 
-    public static let all = [
+    /// What Macs from before the model list ran, for phones talking to one.
+    public static let fromOlderMacs = [
         AgentModel(alias: "fable", label: "Fable"),
         AgentModel(alias: "opus", label: "Opus"),
         AgentModel(alias: "sonnet", label: "Sonnet"),

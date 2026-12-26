@@ -29,10 +29,10 @@ struct ClaudeHistory: HistoryStore {
         return DeleteResult(removed: !fm.fileExists(atPath: b.path.path), leftovers: failed)
     }
 
-    func lastModel(_ b: Buddy) -> String? { Models.lastModel(in: b.path) }
+    func lastModel(_ b: Buddy) -> String? { ClaudeModels.lastModel(in: b.path) }
 
     func defaultModel(recent: Buddy?) -> String? {
-        Models.cliDefault(settings: ClaudeBackend.home.appendingPathComponent("settings.json"), recent: recent?.path)
+        ClaudeModels.cliDefault(settings: ClaudeBackend.home.appendingPathComponent("settings.json"), recent: recent?.path)
     }
 }
 

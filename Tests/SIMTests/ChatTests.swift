@@ -19,8 +19,8 @@ extension Sandboxed {
             try [#"{"message":{"model":"claude-sonnet-5-5"}}"#, #"{"message":{"model":"<synthetic>"}}"#,
                  #"{"message":{"model":"claude-opus-5-5"}}"#, #"{"type":"user"}"#]
                 .joined(separator: "\n").write(to: f, atomically: true, encoding: .utf8)
-            #expect(Models.lastModel(in: f) == "claude-opus-5-5")
-            #expect(Models.lastModel(in: f.appendingPathExtension("missing")) == nil)
+            #expect(ClaudeModels.lastModel(in: f) == "claude-opus-5-5")
+            #expect(ClaudeModels.lastModel(in: f.appendingPathExtension("missing")) == nil)
         }
 
         @Test func cliDefaultPrefersSettingsThenRecentChat() throws {
@@ -29,27 +29,27 @@ extension Sandboxed {
             let settings = dir.appendingPathComponent("settings.json")
             let recent = dir.appendingPathComponent("recent.jsonl")
             try #"{"message":{"model":"claude-haiku-5-5"}}"#.write(to: recent, atomically: true, encoding: .utf8)
-            #expect(Models.cliDefault(settings: settings, recent: recent) == "claude-haiku-5-5")
+            #expect(ClaudeModels.cliDefault(settings: settings, recent: recent) == "claude-haiku-5-5")
             try #"{"model":"sonnet"}"#.write(to: settings, atomically: true, encoding: .utf8)
-            #expect(Models.cliDefault(settings: settings, recent: recent) == "sonnet")
-            #expect(Models.cliDefault(settings: dir.appendingPathComponent("none.json"), recent: nil) == nil)
+            #expect(ClaudeModels.cliDefault(settings: settings, recent: recent) == "sonnet")
+            #expect(ClaudeModels.cliDefault(settings: dir.appendingPathComponent("none.json"), recent: nil) == nil)
         }
 
         @Test func argsOmitTheFlagForTheDefault() {
-            #expect(Models.args("sonnet") == ["--model", "sonnet"])
-            #expect(Models.args(nil) == [])
+            #expect(ClaudeModels.args("sonnet") == ["--model", "sonnet"])
+            #expect(ClaudeModels.args(nil) == [])
         }
 
         @Test(arguments: [("claude-opus-5-5", "Opus 5.5"), ("claude-fable-5-2", "Fable 5.2"),
                           ("claude-haiku-5-5-20261001", "Haiku 5.5"), ("claude-sonnet-5-5[1m]", "Sonnet 5.5"),
                           ("claude-opus-5", "Opus 5"), ("opus", "Opus"), ("1234", "1234")])
-        func labelsFromIds(_ id: String, _ label: String) { #expect(Models.label(id: id) == label) }
+        func labelsFromIds(_ id: String, _ label: String) { #expect(ClaudeModels.label(id: id) == label) }
 
         @Test func overridePersistsBySessionId() throws {
             let id = Sandbox.buddies[3].id
             Models.keep("haiku", for: id)
             #expect(Models.override(for: id) == "haiku")
-            #expect(Models.resolved(Models.override(for: id)) == "haiku")
+            #expect(Models.resolved(Models.override(for: id), on: .claude) == "haiku")
             #expect(Models.override(for: Sandbox.buddies[4].id) == nil)
             let file = Paths.appSupport.appendingPathComponent("models.json")
             let saved = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
@@ -63,7 +63,7 @@ extension Sandboxed {
         @Test func newChatUsesTheDefaultUntilPicked() {
             let chat = Chat(ref: IMRef(key: "new:98:model-test"))
             #expect(chat.modelOverride == nil)
-            #expect(chat.model == Models.fallback)
+            #expect(chat.model == Models.fallback(for: chat.agent.id))
             chat.setModel("sonnet")
             #expect(chat.model == "sonnet")
             #expect(chat.modelLabel == "Sonnet")

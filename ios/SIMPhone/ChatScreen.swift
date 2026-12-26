@@ -279,7 +279,7 @@ private struct ModelTag: View {
                     link.setModel(alias.isEmpty ? nil : alias, for: chat)
                 })) {
                 Text("Default").tag("")
-                ForEach(PhoneLink.shared.models) { Text($0.label).tag($0.alias) }
+                ForEach(link.models(for: buddy?.agent)) { Text($0.label).tag($0.alias) }
             }
         } label: {
             VStack(spacing: 2) {

@@ -8,21 +8,26 @@ public struct UsageBars: View {
     let limits: UsageLimits
     let tint: Color
     var active: Bool
+    /// Whose limits these are, when more than one agent shows a bar.
+    var name: String?
 
-    public init(limits: UsageLimits, tint: Color, active: Bool = false) {
+    public init(limits: UsageLimits, tint: Color, active: Bool = false, name: String? = nil) {
         self.limits = limits
         self.tint = tint
         self.active = active
+        self.name = name
     }
+
+    private var title: String { name.map { "\($0) Usage Limit" } ?? "Usage Limit" }
 
     public var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let fraction = limits.fraction(at: context.date)
             let used = "\(Int((fraction * 100).rounded()))% used"
             Self.bar(fraction, color: color(fraction), shining: active)
-                .help("Usage Limit: \(used)")
+                .help("\(title): \(used)")
                 .accessibilityElement()
-                .accessibilityLabel("Usage Limit")
+                .accessibilityLabel(title)
                 .accessibilityValue(used)
         }
     }

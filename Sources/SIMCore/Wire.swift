@@ -203,6 +203,8 @@ public enum Wire {
         /// How much of the account's usage allowance is spent; phones that
         /// don't know this update skip it.
         case usage(UsageLimits)
+        /// One agent's usage, by `AgentInfo.id`; phones that don't know this update skip it.
+        case agentUsage(agent: String, limits: UsageLimits)
         /// What this Mac can do beyond `version`; see `Feature`. Phones that
         /// don't know this update skip it.
         case features([String])

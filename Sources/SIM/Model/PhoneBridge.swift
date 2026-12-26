@@ -201,7 +201,11 @@ final class PhoneBridge {
             phone.channel.send(Wire.Update.settings(settings))
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
-            if let limits = Usage.shared.limits { phone.channel.send(Wire.Update.usage(limits)) }
+            for (agent, limits) in Usage.shared.byAgent {
+                phone.channel.send(Wire.Update.agentUsage(agent: agent.id.rawValue, limits: limits))
+                // Older phones show one bar: the new-chat agent's.
+                if agent.id == Self.settingsAgent.id { phone.channel.send(Wire.Update.usage(limits)) }
+            }
         case .open(let chat):
             // A phone that missed a deletion would otherwise reopen the chat here.
             guard AppState.shared.buddy(chat) != nil || Chat.live(chat) != nil else {
@@ -464,8 +468,11 @@ final class PhoneBridge {
         }
     }
 
-    func sendUsage(_ limits: UsageLimits) {
-        for phone in phones.values { phone.channel.send(Wire.Update.usage(limits)) }
+    func sendUsage(_ limits: UsageLimits, for agent: BackendID) {
+        for phone in phones.values {
+            phone.channel.send(Wire.Update.agentUsage(agent: agent.rawValue, limits: limits))
+            if agent == Self.settingsAgent.id { phone.channel.send(Wire.Update.usage(limits)) }
+        }
     }
 
     // MARK: Chats

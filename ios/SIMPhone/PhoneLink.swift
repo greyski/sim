@@ -25,7 +25,13 @@ final class PhoneLink {
     private(set) var lines: [String: [Wire.Line]] = [:]
     private(set) var status: [String: Wire.Status] = [:]
     /// The account's usage limits, as the Mac last heard them.
+    /// The new-chat agent's usage, from Macs before per-agent usage.
     private(set) var usage: UsageLimits?
+    /// Each agent's usage, by `AgentInfo.id`.
+    private(set) var usageByAgent: [String: UsageLimits] = [:]
+
+    /// A buddy's own agent's usage, else the one older Macs send.
+    func usage(for agent: String?) -> UsageLimits? { agent.flatMap { usageByAgent[$0] } ?? usage }
     /// Reaching the Mac through the relay rather than the local network.
     private(set) var viaRelay = false
     /// Messages sent while no connection was up, delivered once one is.
@@ -484,6 +490,7 @@ final class PhoneLink {
             let working = s.busy || !(s.helpers ?? []).isEmpty || (s.sideAnswers ?? 0) > 0
             if let i = buddies.firstIndex(where: { $0.id == chat }) { buddies[i].busy = working }
         case .usage(let l): usage = l
+        case .agentUsage(let agent, let l): usageByAgent[agent] = l
         case .features(let f):
             features = Set(f)
             if canPush { Push.shared.enable() }

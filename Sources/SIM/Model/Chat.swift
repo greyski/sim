@@ -661,7 +661,7 @@ final class Chat {
         case .output:
             lastOutput = Date()
         case .limits(let l):
-            Usage.shared.update(l)
+            Usage.shared.update(l, for: agent.id)
         case .started(let sid, let id):
             Log.info("started \(sid)")
             if let id { runningModel = id }

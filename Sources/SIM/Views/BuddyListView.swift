@@ -62,13 +62,14 @@ struct BuddyListView: View {
     @ViewBuilder private var footer: some View {
         let problem = PhoneAccess.shared.problem
         let version = Updater.shared.isInstalledCopy ? Updater.shared.available : nil
-        let limits = Usage.shared.limits
-        if problem != nil || version != nil || limits != nil {
+        let limits = Usage.shared.byAgent
+        if problem != nil || version != nil || !limits.isEmpty {
             VStack(spacing: 6) {
                 if let problem { PhoneNote(problem: problem, canSetUp: PhoneAccess.shared.setupCommand != nil).padding(.horizontal, 2) }
                 if let version { UpdateNote(version: version).padding(.horizontal, 2) }
-                if let limits {
-                    UsageBars(limits: limits, tint: Classic.shared.on ? .black : Tint.coral.color, active: state.anyWorking)
+                ForEach(limits, id: \.agent.id) { entry in
+                    UsageBars(limits: entry.limits, tint: Classic.shared.on ? .black : Tint.coral.color,
+                              active: state.anyWorking, name: limits.count > 1 ? entry.agent.name : nil)
                 }
             }
             .padding(6)

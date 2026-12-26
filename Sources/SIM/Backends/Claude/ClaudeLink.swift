@@ -251,7 +251,7 @@ final class ClaudeLink: AgentSession {
                 default: break
                 }
             case "rate_limit_event":
-                if let info = obj["rate_limit_info"] as? [String: Any], let l = UsageLimits(info: info) {
+                if let info = obj["rate_limit_info"] as? [String: Any], let l = ClaudeUsage.limits(info: info) {
                     onEvent(.limits(l))
                 }
             case "assistant":

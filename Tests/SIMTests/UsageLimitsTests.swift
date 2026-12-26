@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SIMCore
+@testable import SIM
 
 extension Sandboxed {
     /// Usage limits as the agent CLI reports them, and how the Buddy List reads them.
@@ -14,7 +15,7 @@ extension Sandboxed {
         ]
 
         @Test func readsEachWindowInOrder() throws {
-            let l = try #require(UsageLimits(info: Self.info))
+            let l = try #require(ClaudeUsage.limits(info: Self.info))
             #expect(l.windows.map(\.kind) == ["five_hour", "seven_day"])
             #expect(l.windows.map(\.label) == ["5-hour", "Weekly"])
             #expect(l.windows.map(\.percent) == [2, 14])
@@ -22,12 +23,12 @@ extension Sandboxed {
         }
 
         @Test func nothingToReadIsNil() {
-            #expect(UsageLimits(info: ["status": "allowed"]) == nil)
-            #expect(UsageLimits(info: ["unifiedWindows": [String: Any]()]) == nil)
+            #expect(ClaudeUsage.limits(info: ["status": "allowed"]) == nil)
+            #expect(ClaudeUsage.limits(info: ["unifiedWindows": [String: Any]()]) == nil)
         }
 
         @Test func aWindowPastItsResetStartsAgain() throws {
-            let l = try #require(UsageLimits(info: Self.info))
+            let l = try #require(ClaudeUsage.limits(info: Self.info))
             let between = Date(timeIntervalSince1970: 1_797_238_201)
             #expect(l.current(at: between).map(\.percent) == [0, 14])
         }
@@ -43,7 +44,7 @@ extension Sandboxed {
         }
 
         @Test func travelsToThePhone() throws {
-            let l = try #require(UsageLimits(info: Self.info))
+            let l = try #require(ClaudeUsage.limits(info: Self.info))
             let data = try JSONEncoder().encode(Wire.Update.usage(l))
             guard case .usage(let back) = try JSONDecoder().decode(Wire.Update.self, from: data) else {
                 Issue.record("decoded as another update")

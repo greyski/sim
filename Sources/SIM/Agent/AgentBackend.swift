@@ -42,6 +42,8 @@ protocol AgentBackend: Sendable {
     @MainActor var signedIn: Bool { get }
     /// The account behind it, connected and disconnected from the Agents window.
     @MainActor var auth: any AgentAuth { get }
+    /// Its tool server setup, when it manages tool servers (MCP) itself.
+    var toolServers: (any ToolServerConfig)? { get }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession
     /// A single unsaved prompt with no tools. Nil on failure.
@@ -81,8 +83,8 @@ enum Backends {
 
     private static let lastPickKey = "lastAgent"
 
-    /// The first agent that manages tool servers itself, for the Connections window.
-    static var toolServers: (any AgentBackend)? { all.first { $0.capabilities.contains(.mcp) } }
+    /// The agents that manage tool servers themselves, for the Connections window.
+    static var withToolServers: [any AgentBackend] { all.filter { $0.toolServers != nil } }
 
     /// For the phone, the one new chats start on first.
     @MainActor static var info: [AgentInfo] {

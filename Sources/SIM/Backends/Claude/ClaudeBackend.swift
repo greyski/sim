@@ -15,6 +15,7 @@ struct ClaudeBackend: AgentBackend {
 
     @MainActor var signedIn: Bool { [.signedIn, .unknown].contains(Auth.shared.state) }
     @MainActor var auth: any AgentAuth { Auth.shared }
+    let toolServers: (any ToolServerConfig)? = ClaudeToolServers()
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession {
         ClaudeLink(onEvent: onEvent)

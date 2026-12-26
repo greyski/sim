@@ -44,3 +44,15 @@ struct MCPServer: Identifiable, Equatable, Decodable {
         return (try? JSONDecoder().decode(Reply.self, from: json))?.mcpServers
     }
 }
+
+/// Adds, removes and signs in to an agent's tool servers (MCP). Status and
+/// on/off go through each running `AgentSession` instead.
+protocol ToolServerConfig: Sendable {
+    /// The agent's built-in browser server, tallied in diagnostics; nil if it has none.
+    var browserServer: String? { get }
+    /// Adds a server for every chat; `target` is a URL or a command line. Returns why it couldn't.
+    func add(name: String, target: String) async -> String?
+    func remove(_ name: String) async -> String?
+    /// Finishes in the browser. Returns why it didn't.
+    func signIn(_ name: String) async -> String?
+}

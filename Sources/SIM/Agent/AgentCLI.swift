@@ -74,6 +74,15 @@ enum AgentCLI {
     nonisolated static func quote(_ args: [String]) -> String {
         args.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
     }
+
+    /// Terminal output as plain lines: escape sequences, control characters and blanks removed.
+    nonisolated static func plainLines(_ s: String) -> [String] {
+        let noEscapes = s.replacingOccurrences(of: #"\x{1B}\][^\x{07}\x{1B}]*(?:\x{07}|\x{1B}\\)|\x{1B}\[[0-9;?]*[A-Za-z]|\^D"#,
+                                               with: "", options: .regularExpression)
+        return noEscapes.components(separatedBy: .newlines)
+            .map { String($0.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
 }
 
 /// Lets a `Process` cross into background closures; only `isRunning`,

@@ -1,188 +1,191 @@
 import Foundation
 import Observation
+import SIMCore
 
-/// The MCP connections shared by every chat.
+/// Each agent's MCP connections, shared by all of that agent's chats.
 ///
-/// Status comes from a private agent process that never gets a message, so
-/// it leaves no transcript. It runs only while the Connections window is open.
+/// Status comes from a private agent process per agent that never gets a
+/// message, so it leaves no transcript. They run only while the Connections
+/// window is open.
 @MainActor
 @Observable
 final class ConnectionStore {
     static let shared = ConnectionStore()
 
-    private(set) var servers: [MCPServer] = []
-    private(set) var loading = false
-    var problem: String?
-    /// Servers with an action in flight.
-    private(set) var working: Set<String> = []
-    /// Applied to each chat as it starts; chats start with every server on.
-    private(set) var disabled: Set<String>
+    /// One agent's list and how reading it went.
+    struct Group {
+        var servers: [MCPServer] = []
+        var problem: String?
+    }
 
-    @ObservationIgnored private var probe: (any AgentSession)?
+    private(set) var groups: [BackendID: Group] = [:]
+    private(set) var loading = false
+    /// Actions in flight, by `key(agent, server)`.
+    private(set) var working: Set<String> = []
+    /// The server whose sign-in is waiting on the browser, by `key(agent, server)`.
+    private(set) var signingIn: String?
+    /// Applied to each chat as it starts; chats start with every server on.
+    private(set) var disabled: [BackendID: Set<String>] = [:]
+
+    @ObservationIgnored private var probes: [BackendID: any AgentSession] = [:]
     @ObservationIgnored var windowOpen = false
 
-    private static let key = "disabledConnections"
+    /// The agents shown, in `Backends` order.
+    var agents: [any AgentBackend] { Backends.withToolServers }
 
     private init() {
-        disabled = Set(Paths.defaults.stringArray(forKey: Self.key) ?? [])
+        // Before connections were per agent, there was one list and it was Claude's.
+        if let old = Paths.defaults.stringArray(forKey: "disabledConnections") {
+            Paths.defaults.set(old, forKey: Self.key(for: .claude))
+            Paths.defaults.removeObject(forKey: "disabledConnections")
+        }
+        for a in Backends.withToolServers {
+            disabled[a.id] = Set(Paths.defaults.stringArray(forKey: Self.key(for: a.id)) ?? [])
+        }
     }
+
+    private static func key(for agent: BackendID) -> String { "disabledConnections.\(agent.rawValue)" }
+    static func key(_ agent: BackendID, _ server: String) -> String { "\(agent.rawValue)/\(server)" }
+
+    func isDisabled(_ agent: BackendID, _ server: String) -> Bool { disabled[agent]?.contains(server) == true }
 
     // MARK: Status
 
-    /// Sends the browser connection's status and a tally of the rest, when either changes.
+    /// Sends each browser connection's status and a tally of the rest, when either changes.
     private func report() {
-        var props = Dictionary(grouping: servers, by: \.status).mapValues { String($0.count) }
-        props["browser"] = servers.first { $0.name == Self.browserServer }?.status ?? "absent"
+        let all = groups.values.flatMap(\.servers)
+        var props = Dictionary(grouping: all, by: \.status).mapValues { String($0.count) }
+        let browsers = agents.compactMap { $0.toolServers?.browserServer }
+        props["browser"] = all.first { browsers.contains($0.name) }?.status ?? "absent"
         guard props != reported else { return }
         reported = props
         Events.record("connections.status", props)
     }
     private var reported: [String: String] = [:]
-    static let browserServer = "claude-in-chrome"
 
     /// Keeps rereading for up to ten seconds while a server is still connecting.
     func refresh() async {
         if Paths.sandbox != nil { return }   // tests use staged servers, never a real agent
         loading = true
         defer { loading = false }
-        if probe?.isRunning != true {
+        for agent in agents { await refresh(agent) }
+        report()
+    }
+
+    private func refresh(_ agent: any AgentBackend) async {
+        let id = agent.id
+        if probes[id]?.isRunning != true {
             guard windowOpen else { return }
-            guard let agent = Backends.toolServers else { return }
             let link = agent.session { _ in }
             do {
                 try link.start(SessionStart(cwd: FileManager.default.homeDirectoryForCurrentUser))
             } catch {
-                problem = "Couldn't start the agent: \(error.localizedDescription)"
+                groups[id, default: Group()].problem = "Couldn't start \(agent.name): \(error.localizedDescription)"
                 return
             }
-            probe = link
-            applyDisabled(to: link)
+            probes[id] = link
+            applyDisabled(to: link, agent: id)
         }
         for attempt in 0..<10 {
             if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
-            guard let probe else { return }
+            guard let probe = probes[id] else { return }
             switch await probe.connections() {
             case .success(let list):
-                servers = list
-                    .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-                problem = nil
-                if !servers.contains(where: { $0.status == "pending" }) {
-                    report()
-                    return
-                }
+                groups[id] = Group(servers: list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+                if !list.contains(where: { $0.status == "pending" }) { return }
             case .failure(let e):
-                let message = e.message
-                problem = message
-                Events.record("connections.failed", ["reason": message])
+                groups[id, default: Group()].problem = e.message
+                Events.record("connections.failed", ["reason": e.message])
                 return
             }
         }
     }
 
     #if DEBUG
-    func stage(_ list: [MCPServer], disabled off: Set<String> = []) {
-        servers = list
-        disabled = off
+    func stage(_ list: [MCPServer], disabled off: Set<String> = [], for agent: BackendID = Backends.all[0].id) {
+        groups = [agent: Group(servers: list)]
+        disabled = [agent: off]
     }
     #endif
 
     func stop() {
         windowOpen = false
-        probe?.stop()
-        probe = nil
+        probes.values.forEach { $0.stop() }
+        probes = [:]
     }
 
     // MARK: Actions
 
-    /// Turns off the disabled servers in an agent that just started.
-    func applyDisabled(to session: any AgentSession) {
-        for name in disabled { Task { _ = await session.setConnection(name, enabled: false) } }
+    /// Turns off the disabled servers in an agent session that just started.
+    func applyDisabled(to session: any AgentSession, agent: BackendID) {
+        for name in disabled[agent] ?? [] { Task { _ = await session.setConnection(name, enabled: false) } }
     }
 
-    func setEnabled(_ name: String, _ on: Bool) {
-        if on { disabled.remove(name) } else { disabled.insert(name) }
-        saveDisabled()
-        run(name) { await self.broadcast { await $0.setConnection(name, enabled: on) } }
+    func setEnabled(_ agent: BackendID, _ name: String, _ on: Bool) {
+        if on { disabled[agent]?.remove(name) } else { disabled[agent, default: []].insert(name) }
+        Paths.defaults.set((disabled[agent] ?? []).sorted(), forKey: Self.key(for: agent))
+        run(agent, name) { await self.broadcast(agent) { await $0.setConnection(name, enabled: on) } }
     }
 
-    func reconnect(_ name: String) {
-        run(name) { await self.broadcast { await $0.reconnect(name) } }
+    func reconnect(_ agent: BackendID, _ name: String) {
+        run(agent, name) { await self.broadcast(agent) { await $0.reconnect(name) } }
     }
 
-    /// Finishes in the browser.
-    func signIn(_ name: String) {
-        run(name) {
-            let out = await Self.cli(["mcp", "login", name])
-            _ = await self.broadcast { await $0.reconnect(name) }
-            return out.status == 0 ? nil : Self.firstLine(out.output) ?? "Sign-in didn't finish."
+    func signIn(_ agent: BackendID, _ name: String) {
+        guard let config = Backends.get(agent).toolServers else { return }
+        signingIn = Self.key(agent, name)
+        run(agent, name) {
+            let problem = await config.signIn(name)
+            self.signingIn = nil
+            _ = await self.broadcast(agent) { await $0.reconnect(name) }
+            return problem
         }
     }
 
-    /// Runs `change` on every running chat and the status session. Returns the status
-    /// session's error, if any.
-    private func broadcast(_ change: @escaping @MainActor (any AgentSession) async -> String?) async -> String? {
-        for chat in Chat.running { Task { _ = await change(chat.link) } }
-        guard let probe else { return nil }
-        return await change(probe)
-    }
-
-    private func saveDisabled() {
-        Paths.defaults.set(disabled.sorted(), forKey: Self.key)
-    }
-
-    /// Adds at user scope; open chats see it on their next start. `target` is
-    /// a URL or a command line.
-    func add(name: String, target: String) async -> String? {
+    /// Open chats get it the next time they start.
+    func add(_ agent: BackendID, name: String, target: String) async -> String? {
         let n = name.trimmingCharacters(in: .whitespaces), t = target.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty, !t.isEmpty else { return "Enter a name and a web address or command." }
-        var args = ["mcp", "add", "--scope", "user"]
-        if t.hasPrefix("http://") || t.hasPrefix("https://") {
-            args += ["--transport", "http", n, t]
-        } else {
-            args += [n, "--"] + t.split(separator: " ").map(String.init)
-        }
-        let out = await Self.cli(args)
-        guard out.status == 0 else { return Self.firstLine(out.output) ?? "Couldn't add \(n)." }
-        restartProbe()
+        guard let config = Backends.get(agent).toolServers else { return nil }
+        if let problem = await config.add(name: n, target: t) { return problem }
+        restartProbe(agent)
         await refresh()
         return nil
     }
 
-    func remove(_ name: String) {
-        run(name) {
-            let out = await Self.cli(["mcp", "remove", "--scope", "user", name])
-            guard out.status == 0 else { return Self.firstLine(out.output) ?? "Couldn't remove \(name)." }
-            self.disabled.remove(name)
-            self.saveDisabled()
-            self.restartProbe()
+    func remove(_ agent: BackendID, _ name: String) {
+        guard let config = Backends.get(agent).toolServers else { return }
+        run(agent, name) {
+            if let problem = await config.remove(name) { return problem }
+            self.disabled[agent]?.remove(name)
+            Paths.defaults.set((self.disabled[agent] ?? []).sorted(), forKey: Self.key(for: agent))
+            self.restartProbe(agent)
             return nil
         }
     }
 
-    private func run(_ name: String, _ action: @escaping () async -> String?) {
-        working.insert(name)
+    /// Runs `change` on the agent's running chats and its status session. Returns the
+    /// status session's error, if any.
+    private func broadcast(_ agent: BackendID, _ change: @escaping @MainActor (any AgentSession) async -> String?) async -> String? {
+        for chat in Chat.running where chat.agent.id == agent { Task { _ = await change(chat.link) } }
+        guard let probe = probes[agent] else { return nil }
+        return await change(probe)
+    }
+
+    private func run(_ agent: BackendID, _ name: String, _ action: @escaping () async -> String?) {
+        let k = Self.key(agent, name)
+        working.insert(k)
         Task {
             let error = await action()
-            working.remove(name)
+            working.remove(k)
             await refresh()
-            if let error { problem = error }
+            if let error { groups[agent, default: Group()].problem = error }
         }
     }
 
     /// Only a new process picks up configuration changes.
-    private func restartProbe() {
-        probe?.stop()
-        probe = nil
-    }
-
-    private static func firstLine(_ s: String) -> String? {
-        s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
-    }
-
-    /// Runs the CLI; output is stdout and stderr combined.
-    private static func cli(_ args: [String]) async -> (output: String, status: Int32) {
-        let r = await AgentCLI.run(ClaudeBackend.command, AgentCLI.quote(args), mergeStderr: true,
-                                   cwd: FileManager.default.homeDirectoryForCurrentUser, timeout: 120)
-        return (String(decoding: r.output, as: UTF8.self), r.status)
+    private func restartProbe(_ agent: BackendID) {
+        probes[agent]?.stop()
+        probes[agent] = nil
     }
 }

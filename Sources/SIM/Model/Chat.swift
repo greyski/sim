@@ -451,7 +451,7 @@ final class Chat {
             try link.start(SessionStart(cwd: cwd, resume: sessionId,
                                         name: screenName == Chat.defaultScreenName ? nil : screenName, model: model))
             restartForModel = false
-            ConnectionStore.shared.applyDisabled(to: link)
+            ConnectionStore.shared.applyDisabled(to: link, agent: agent.id)
             enableRemoteControl()
             return nil
         } catch {

@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(DoneAlerts.phoneKey, store: Paths.defaults) private var alertOnPhone = true
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @AppStorage(EventLog.enabledKey, store: Paths.defaults) private var shareDiagnostics = true
+    @AppStorage(Chat.newChatFolderKey, store: Paths.defaults) private var newChatFolder = ""
     private var bridge = PhoneBridge.shared
 
     var body: some View {
@@ -22,6 +23,15 @@ struct SettingsView: View {
                 } footer: {
                     Text("New chats start on this. Chats with their own pick keep it.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    LabeledContent("New chats start in") {
+                        HStack {
+                            Text(Chat.workingFolder(nil).path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                                .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                            Button("Choose…", action: chooseFolder)
+                        }
+                    }
                 }
                 Section("When a Buddy Is Done") {
                     Toggle("Show a notification on this Mac", isOn: $alertOnMac)
@@ -42,5 +52,14 @@ struct SettingsView: View {
         .frame(width: 420)
         .fixedSize(horizontal: false, vertical: true)
         .simWindow(.utility, filled: false)
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = Chat.workingFolder(nil)
+        if panel.runModal() == .OK, let url = panel.url { newChatFolder = url.path }
     }
 }

@@ -37,7 +37,7 @@ struct Buddy: Identifiable, Hashable {
 /// modification date so rescans read only changed files.
 enum SessionIndex {
     static var projectsDir: URL {
-        Paths.agentHome.appendingPathComponent("projects", isDirectory: true)
+        ClaudeBackend.home.appendingPathComponent("projects", isDirectory: true)
     }
 
     /// Why a scan might find nothing: "missing", "unreadable", "empty" or "ok".

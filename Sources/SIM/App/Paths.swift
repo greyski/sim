@@ -16,12 +16,10 @@ enum Paths {
         return dir
     }()
 
-    /// The CLI's data: transcripts in `projects/`, live sessions in `sessions/`.
-    nonisolated static let agentHome: URL = sandbox?.appendingPathComponent(".claude", isDirectory: true)
-        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true)
-
-    /// The CLI's registry of live sessions, one JSON file per process.
-    nonisolated static var sessions: URL { agentHome.appendingPathComponent("sessions") }
+    /// A folder in the home folder, like an agent CLI's `.name` data folder; inside the sandbox in tests.
+    nonisolated static func home(_ name: String) -> URL {
+        (sandbox ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent(name, isDirectory: true)
+    }
 
     /// App preferences. A sandbox keeps its own throwaway file inside the sandbox folder,
     /// so tests never read or change real settings. `UserDefaults` is thread-safe.

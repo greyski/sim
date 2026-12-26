@@ -5,6 +5,12 @@ import SIMCore
 /// and helpers through print mode.
 struct ClaudeBackend: AgentBackend {
     static let command = "claude"
+    /// The CLI's data: transcripts in `projects/`, live sessions in `sessions/`, settings.
+    nonisolated static let home = Paths.home(".claude")
+    /// The CLI's registry of live sessions, one JSON file per process.
+    nonisolated static var sessions: URL { home.appendingPathComponent("sessions") }
+    let cliFolders = [FileManager.default.homeDirectoryForCurrentUser.path + "/.claude/local"]
+    let scrubbedEnvPrefixes = ["CLAUDE_CODE", "CLAUDECODE"]
 
     let id = BackendID.claude
     let name = "Claude"
@@ -13,7 +19,6 @@ struct ClaudeBackend: AgentBackend {
     let history: any HistoryStore = ClaudeHistory()
     let registry: (any LiveRegistry)? = ClaudeRegistry()
 
-    @MainActor var signedIn: Bool { [.signedIn, .unknown].contains(Auth.shared.state) }
     @MainActor var auth: any AgentAuth { Auth.shared }
     let toolServers: (any ToolServerConfig)? = ClaudeToolServers()
 

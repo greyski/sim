@@ -7,7 +7,9 @@ import Observation
 final class Auth: AgentAuth {
     static let shared = Auth()
 
-    enum State: Equatable { case unknown, signedIn, signedOut, signingIn }
+    typealias State = AgentAuthState
+
+    let form = SignOnForm(asksEmail: true, plans: [("subscription", "Subscription"), ("api", "API billing")])
 
     private(set) var state: State = .unknown
     /// The signed-in email.
@@ -45,7 +47,8 @@ final class Auth: AgentAuth {
     }
 
     /// Sign-in finishes in the browser.
-    func signOn(email: String, console: Bool) {
+    func signOn(email: String, plan: String?) {
+        let console = plan == "api"
         guard state != .signingIn else { return }
         state = .signingIn
         message = "Opening your browser to finish connecting…"

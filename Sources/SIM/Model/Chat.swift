@@ -258,15 +258,18 @@ final class Chat {
         if set != answered { answered = set }
     }
 
-    /// The session's folder if it still exists, else ~/claude, else home.
+    /// Settings: the folder new chats start in; home when unset or gone.
+    static let newChatFolderKey = "newChatFolder"
+
+    /// The session's folder if it still exists, else the new-chat folder, else home.
     static func workingFolder(_ path: String?) -> URL {
         let fm = FileManager.default
-        var isDir: ObjCBool = false
-        if let path, fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue {
-            return URL(fileURLWithPath: path)
+        func isFolder(_ p: String) -> Bool {
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: p, isDirectory: &isDir) && isDir.boolValue
         }
-        let claudeDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("claude")
-        if fm.fileExists(atPath: claudeDir.path, isDirectory: &isDir), isDir.boolValue { return claudeDir }
+        if let path, isFolder(path) { return URL(fileURLWithPath: path) }
+        if let start = Paths.defaults.string(forKey: newChatFolderKey), isFolder(start) { return URL(fileURLWithPath: start) }
         return fm.homeDirectoryForCurrentUser
     }
 
@@ -310,7 +313,7 @@ final class Chat {
             if screenName == Chat.defaultScreenName { nameFromFirstMessage(plain) }
         }
         if busy && link.isRunning && display != nil {
-            link.send(AgentInput(text, files: files))
+            sendMidTurn(text, files: files)
             return
         }
         if busy && link.isRunning {
@@ -347,21 +350,38 @@ final class Chat {
     private func deliverMidReply(_ text: String, files: [URL], context: String) async {
         let plain = MessageHTML.plain(text)
         let route = await Triage.route(plain, context: context,
-                                       canInterrupt: backgroundTasks == 0,
-                                       canSide: sessionId != nil && files.isEmpty, on: agent) ?? .fold
+                                       canInterrupt: backgroundTasks == 0 && agent.capabilities.contains(.interrupt),
+                                       canSide: sessionId != nil && files.isEmpty && agent.capabilities.contains(.sideAnswers),
+                                       on: agent) ?? .fold
         guard !closed else { return }
         guard busy, link.isRunning else { return deliver(text, files: files) }   // the turn ended meanwhile
         Log.info("mid-reply message: \(route.rawValue)")
         switch route {
-        case .interrupt where backgroundTasks == 0:
+        case .interrupt where backgroundTasks == 0 && agent.capabilities.contains(.interrupt):
             interrupting += 1
             link.interrupt()
             link.send(AgentInput(text, files: files))
-        case .side:
+        case .side where agent.capabilities.contains(.sideAnswers):
             Task { await self.answerOnSide(plain, original: text) }
         default:
-            link.send(AgentInput(text, files: files))
+            sendMidTurn(text, files: files)
         }
+    }
+
+    /// Messages for an agent that can't take one mid-turn, sent when the turn ends.
+    @ObservationIgnored private var heldForTurn: [(text: String, files: [URL])] = []
+
+    /// Hands a message to a working agent, or holds it until the turn ends if it can't take one.
+    private func sendMidTurn(_ text: String, files: [URL]) {
+        if agent.capabilities.contains(.steer) { link.send(AgentInput(text, files: files)) }
+        else { heldForTurn.append((text, files)) }
+    }
+
+    private func deliverHeld() {
+        guard !heldForTurn.isEmpty else { return }
+        let held = heldForTurn
+        heldForTurn = []
+        deliver(held.map(\.text).joined(separator: "\n\n"), files: held.flatMap(\.files))
     }
 
     /// A fork of the conversation answers now; the main agent hears about it
@@ -374,7 +394,7 @@ final class Chat {
         guard !closed else { return }
         guard let answer else {
             Log.info("side answer failed; handing the message over")
-            if busy && link.isRunning { link.send(AgentInput(original)) } else { deliver(original, files: []) }
+            if busy && link.isRunning { sendMidTurn(original, files: []) } else { deliver(original, files: []) }
             return
         }
         receive([ChatLine(kind: .agent, text: answer)])
@@ -448,14 +468,14 @@ final class Chat {
     private func startIfNeeded() -> String? {
         guard !link.isRunning else { return nil }
         do {
-            try link.start(SessionStart(cwd: cwd, resume: sessionId,
+            try link.start(SessionStart(cwd: cwd, resume: agent.capabilities.contains(.resume) ? sessionId : nil,
                                         name: screenName == Chat.defaultScreenName ? nil : screenName, model: model))
             restartForModel = false
             ConnectionStore.shared.applyDisabled(to: link, agent: agent.id)
             enableRemoteControl()
             return nil
         } catch {
-            Events.record("chat.start_failed", ["reason": "\(error)", "resumed": String(sessionId != nil)])
+            Events.record("chat.start_failed", ["reason": "\(error)", "resumed": String(sessionId != nil), "agent": agent.id.rawValue])
             return "Couldn't start the agent: \(error.localizedDescription)"
         }
     }
@@ -623,6 +643,7 @@ final class Chat {
             }
         } else {
             setPace(Pace.normal)
+            Task { self.deliverHeld() }
         }
     }
 
@@ -667,7 +688,7 @@ final class Chat {
             if isError {
                 let t = text ?? "Something went wrong."
                 post(ChatLine(kind: .error, text: t))
-                if authExpired { Auth.shared.reportAuthError() }
+                if authExpired { agent.auth.reportAuthError() }
             }
             nameNewChat(reply: text)
         case .backgroundTasks(let agents, let total):
@@ -687,7 +708,7 @@ final class Chat {
             flush()
             if busy || status != 0 {
                 let detail = stderr.split(separator: "\n").suffix(3).joined(separator: " ")
-                Events.record("chat.agent_quit", ["status": String(status), "busy": String(busy),
+                Events.record("chat.agent_quit", ["agent": agent.id.rawValue, "status": String(status), "busy": String(busy),
                                                    "resumed": String(sent == 0), "detail": detail])
                 post(ChatLine(kind: .error, text: "The agent quit unexpectedly (\(status)). \(detail)"))
             }

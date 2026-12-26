@@ -48,9 +48,9 @@ enum Sandbox {
 
     private static func write(_ root: URL) {
         let fm = FileManager.default
-        let projects = Paths.agentHome.appendingPathComponent("projects/-fixture", isDirectory: true)
+        let projects = ClaudeBackend.home.appendingPathComponent("projects/-fixture", isDirectory: true)
         try! fm.createDirectory(at: projects, withIntermediateDirectories: true)
-        try! fm.createDirectory(at: Paths.agentHome.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+        try! fm.createDirectory(at: ClaudeBackend.home.appendingPathComponent("sessions"), withIntermediateDirectories: true)
         let base = Date(timeIntervalSince1970: 1_800_000_000)
         for (i, b) in buddies.enumerated() {
             let lines = [

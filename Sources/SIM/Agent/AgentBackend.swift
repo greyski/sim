@@ -5,13 +5,22 @@ import SIMCore
 /// titles; strong for summaries.
 enum HelperModel: Sendable { case quick, strong }
 
-/// One agent SIM can drive: live chats, saved history and one-off helpers.
-/// Helpers always run on the chat's own agent and are never shown as chats.
+enum AgentAuthState: Equatable { case unknown, signedIn, signedOut, signingIn }
+
+/// What an agent's sign-on asks for, so the Agents window can show its form.
+struct SignOnForm {
+    /// Asks for an optional account email to prefill the login.
+    var asksEmail = false
+    /// Ways to pay or log in, like a subscription versus API billing, by (id, label).
+    /// The first is the default; empty shows no choice.
+    var plans: [(id: String, label: String)] = []
+}
+
 /// An agent's sign-in, driven by its CLI. SIM has no account of its own; these
-/// are the subscriptions its chats run on.
+/// are the accounts its chats run on.
 @MainActor
 protocol AgentAuth: AnyObject, Observable {
-    var state: Auth.State { get }
+    var state: AgentAuthState { get }
     /// The signed-in email.
     var account: String? { get }
     /// Status or error text for the Agents window.
@@ -20,14 +29,22 @@ protocol AgentAuth: AnyObject, Observable {
     var loginURL: URL? { get }
     /// The email last used, to prefill the form.
     var savedAccount: String? { get }
+    var form: SignOnForm { get }
     func check()
-    /// Finishes in the browser. `apiBilling` picks pay-as-you-go over a subscription.
-    func signOn(email: String, console apiBilling: Bool)
+    /// Finishes in the browser. `plan` is one of `form.plans`' ids, or nil.
+    func signOn(email: String, plan: String?)
     func cancelSignOn()
     /// Signs the CLI itself out, everywhere it's used on this Mac.
     func signOff()
+    /// A turn failed on authentication: signs out only if the CLI confirms the login ended.
+    func reportAuthError()
 }
 
+/// One agent SIM can drive: live chats, saved history and one-off helpers.
+/// Helpers always run on the chat's own agent and are never shown as chats.
+///
+/// Sessions must run fully automatic: SIM has no way to approve a tool call
+/// mid-turn, so an agent that asks permission would stall.
 protocol AgentBackend: Sendable {
     var id: BackendID { get }
     /// What the person sees, like "Claude".
@@ -38,12 +55,14 @@ protocol AgentBackend: Sendable {
     var history: any HistoryStore { get }
     var registry: (any LiveRegistry)? { get }
 
-    /// Signed in, or not known yet. Chats on a signed-out agent are read-only.
-    @MainActor var signedIn: Bool { get }
     /// The account behind it, connected and disconnected from the Agents window.
     @MainActor var auth: any AgentAuth { get }
     /// Its tool server setup, when it manages tool servers (MCP) itself.
     var toolServers: (any ToolServerConfig)? { get }
+    /// Extra folders its CLI may be installed in, searched before the system ones.
+    var cliFolders: [String] { get }
+    /// Environment variables (by prefix) a parent session of this CLI sets, removed before starting one.
+    var scrubbedEnvPrefixes: [String] { get }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession
     /// A single unsaved prompt with no tools. Nil on failure.
@@ -56,6 +75,9 @@ protocol AgentBackend: Sendable {
 }
 
 extension AgentBackend {
+    /// Signed in, or not known yet. Chats on a signed-out agent are read-only.
+    @MainActor var signedIn: Bool { [.signedIn, .unknown].contains(auth.state) }
+
     func ask(system: String, input: String, model: HelperModel = .quick, timeout: TimeInterval = 300) async -> String? {
         await ask(system: system, input: input, model: model, timeout: timeout)
     }

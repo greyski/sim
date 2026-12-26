@@ -7,8 +7,9 @@ import os
 enum AgentCLI {
     nonisolated static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
-        // Inherited agent session markers disable transcript saving.
-        for k in env.keys where k.hasPrefix("CLAUDE_CODE") || k == "CLAUDECODE" { env[k] = nil }
+        // Inherited agent session markers can change how a CLI runs (no saved transcript).
+        let prefixes = Backends.all.flatMap(\.scrubbedEnvPrefixes)
+        for k in env.keys where prefixes.contains(where: k.hasPrefix) { env[k] = nil }
         env["PATH"] = (installFolders + [env["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
         return env
     }
@@ -16,7 +17,7 @@ enum AgentCLI {
     /// Where agent CLIs are usually installed, in PATH order.
     nonisolated static var installFolders: [String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return [home + "/.local/bin", home + "/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"]
+        return [home + "/.local/bin"] + Backends.all.flatMap(\.cliFolders) + ["/opt/homebrew/bin", "/usr/local/bin"]
     }
 
     /// `quotedArgs` must already be shell-quoted (see `quote`).

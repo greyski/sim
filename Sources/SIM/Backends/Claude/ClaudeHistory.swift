@@ -32,16 +32,16 @@ struct ClaudeHistory: HistoryStore {
     func lastModel(_ b: Buddy) -> String? { Models.lastModel(in: b.path) }
 
     func defaultModel(recent: Buddy?) -> String? {
-        Models.cliDefault(settings: Paths.agentHome.appendingPathComponent("settings.json"), recent: recent?.path)
+        Models.cliDefault(settings: ClaudeBackend.home.appendingPathComponent("settings.json"), recent: recent?.path)
     }
 }
 
 /// The CLI's registry: one small JSON file per running session.
 struct ClaudeRegistry: LiveRegistry {
-    var watchFolder: URL? { Paths.sessions }
+    var watchFolder: URL? { ClaudeBackend.sessions }
 
     func live() -> [LiveSession] {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: Paths.sessions, includingPropertiesForKeys: nil) else { return [] }
+        guard let files = try? FileManager.default.contentsOfDirectory(at: ClaudeBackend.sessions, includingPropertiesForKeys: nil) else { return [] }
         var out: [LiveSession] = []
         for f in files where f.pathExtension == "json" {
             guard let d = try? Data(contentsOf: f),

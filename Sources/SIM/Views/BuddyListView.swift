@@ -54,7 +54,6 @@ final class BuddyListUI {
 /// Headers and rows are separate views so a presence change redraws only its own row.
 struct BuddyListView: View {
     private var state = AppState.shared
-    private var auth = Auth.shared
     @State private var ui = BuddyListUI()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
@@ -97,9 +96,9 @@ struct BuddyListView: View {
             ScreenNames.backfill(state.buddies)
             BuddyIcons.backfill(state.buddies.map { ($0.id, $0.title) })
         }
-        .onChange(of: auth.state) {
+        .onChange(of: Backends.all.map { $0.auth.state }) { old, new in
             // Chats stay readable while signed out; Agents is how to carry them on.
-            if auth.state == .signedOut { openWindow(id: "agents") }
+            if zip(old, new).contains(where: { $0 != .signedOut && $1 == .signedOut }) { openWindow(id: "agents") }
         }
         .onChange(of: ui.merging?.id) {
             guard let request = ui.merging else { return }
@@ -171,7 +170,7 @@ struct BuddyListView: View {
                     Updater.shared.checkNow(installing: true)
                 }
                 barButton("Agents", icon: "identification_card", fallback: "person.text.rectangle",
-                          help: "Connect your agent subscriptions") {
+                          help: "Connect your agent accounts") {
                     openWindow(id: "agents")
                 }
                 .overlay(alignment: .topTrailing) {

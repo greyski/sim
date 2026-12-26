@@ -577,7 +577,7 @@ private struct ComposerView: View {
 
     private func send() {
         guard canSend else { return }
-        if files.isEmpty, draft.trimmingCharacters(in: .whitespacesAndNewlines) == "/mcp" {
+        if files.isEmpty, chat.agent.toolServers != nil, draft.trimmingCharacters(in: .whitespacesAndNewlines) == "/mcp" {
             draft = ""
             AppState.shared.openConnections?()
             return

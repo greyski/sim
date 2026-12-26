@@ -128,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate()
         }
         Task { @MainActor in
-            Auth.shared.check()
+            Backends.all.forEach { $0.auth.check() }
             SpinnerVerbs.loadInBackground()
             PhoneBridge.shared.start()
         }

@@ -151,7 +151,7 @@ extension Sandboxed {
             p.arguments = ["30"]
             try p.run()
             let sid = UUID().uuidString.lowercased()
-            let dir = Paths.agentHome.appendingPathComponent("sessions")
+            let dir = ClaudeBackend.home.appendingPathComponent("sessions")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let entry: [String: Any] = ["pid": Int(p.processIdentifier), "sessionId": sid, "status": status]
             try JSONSerialization.data(withJSONObject: entry).write(to: dir.appendingPathComponent("\(p.processIdentifier).json"))

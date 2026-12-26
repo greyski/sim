@@ -13,7 +13,7 @@ struct AgentsView: View {
                 ActionIcon(name: "identification_card", fallback: "person.text.rectangle", size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Agents").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("The subscriptions your chats run on.").font(.callout).foregroundStyle(.secondary)
+                    Text("The accounts your chats run on.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding([.horizontal, .top], 16)
@@ -45,7 +45,7 @@ private struct AgentRow: View {
     @State private var connecting = false
     @State private var confirmDisconnect = false
     @State private var email = ""
-    @State private var apiBilling = false
+    @State private var plan: String?
 
     var body: some View {
         let auth = backend.auth
@@ -67,6 +67,7 @@ private struct AgentRow: View {
                     if !connecting {
                         Button("Connect…") {
                             email = auth.savedAccount ?? ""
+                            plan = auth.form.plans.first?.id
                             connecting = true
                         }
                         .disabled(auth.state == .unknown)
@@ -104,20 +105,23 @@ private struct AgentRow: View {
 
     private func form(_ auth: any AgentAuth) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Account email (optional)", text: $email)
-                .textFieldStyle(.roundedBorder)
-                .textContentType(.emailAddress)
-                .onSubmit { auth.signOn(email: email, console: apiBilling) }
-            Picker("Plan", selection: $apiBilling) {
-                Text("Subscription").tag(false)
-                Text("API billing").tag(true)
+            if auth.form.asksEmail {
+                TextField("Account email (optional)", text: $email)
+                    .textFieldStyle(.roundedBorder)
+                    .textContentType(.emailAddress)
+                    .onSubmit { auth.signOn(email: email, plan: plan) }
             }
-            .pickerStyle(.radioGroup)
-            .font(.callout)
+            if !auth.form.plans.isEmpty {
+                Picker("Plan", selection: $plan) {
+                    ForEach(auth.form.plans, id: \.id) { Text($0.label).tag(Optional($0.id)) }
+                }
+                .pickerStyle(.radioGroup)
+                .font(.callout)
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { connecting = false }
-                Button("Connect") { auth.signOn(email: email, console: apiBilling) }
+                Button("Connect") { auth.signOn(email: email, plan: plan) }
                     .keyboardShortcut(.defaultAction)
             }
         }

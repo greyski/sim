@@ -17,7 +17,7 @@ struct ChatScreen: View {
         let buddy = link.buddy(chat)
         let tint = buddy?.look ?? Tint.all[0]
         VStack(spacing: 0) {
-            ChatHeader(chat: chat) { finding = true }
+            ChatHeader(chat: chat)
             if let usage = link.usage(for: buddy?.agent) {
                 UsageBars(limits: usage, tint: tint.color, active: link.buddies.contains(where: \.busy))
                     .padding(.horizontal, 16)
@@ -36,6 +36,10 @@ struct ChatScreen: View {
                     Text(buddy?.screenName ?? "").font(.headline).foregroundStyle(tint.color)
                     if let t = buddy?.title { Text(t).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
                 }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Find in Chat", systemImage: "magnifyingglass") { finding = true }
+                    .tint(.primary)
             }
         }
         .onAppear {
@@ -168,14 +172,9 @@ private struct ElsewhereNote: View {
 /// with what it's doing in a bubble beside it and its model in the corner.
 private struct ChatHeader: View {
     let chat: String
-    /// Opens Find in Chat.
-    let find: () -> Void
     private var link = PhoneLink.shared
 
-    init(chat: String, find: @escaping () -> Void) {
-        self.chat = chat
-        self.find = find
-    }
+    init(chat: String) { self.chat = chat }
 
     var body: some View {
         let buddy = link.buddy(chat)
@@ -188,16 +187,6 @@ private struct ChatHeader: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             // Beside the bubble rather than over it, so the bubble always ends first.
             VStack(alignment: .trailing, spacing: 0) {
-                Button(action: find) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 30, height: 30)
-                        .background(.regularMaterial, in: Circle())
-                        .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Find in Chat")
                 Spacer(minLength: 0)
                 ModelTag(chat: chat)
                     .offset(y: 2)
@@ -984,7 +973,7 @@ private struct Composer: View {
     @Binding var composing: Bool
     private var link = PhoneLink.shared
     @State private var draft = ""
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @State private var sends = 0
     /// The last send couldn't go out or be held, so the draft stayed.
     @State private var unsent = false
@@ -1144,9 +1133,12 @@ private struct Composer: View {
         let canSend = !empty && !readOnly
         return HStack(alignment: .bottom, spacing: 10) {
             if link.canAttach { AttachButton(tint: tint, add: add) }
-            TextField("Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($focused)
+            ComposerField(placeholder: "Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, focused: $focused,
+                          pasteImages: link.canAttach ? { images in
+                              add(images.enumerated().map { n, i in
+                                  PendingAttachment(image: i, name: PendingAttachment.photoName(images.count > 1 ? n : 0))
+                              })
+                          } : nil)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(tint.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

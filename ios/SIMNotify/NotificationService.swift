@@ -18,6 +18,18 @@ final class NotificationService: UNNotificationServiceExtension {
         content.userInfo["chat"] = note.chat
         // The system calls in once per push and waits for the handler; nothing else touches these.
         nonisolated(unsafe) let handler = contentHandler, pending = content
-        Task { handler(await DoneNotification.dress(pending, as: note)) }
+        Task {
+            await Self.clearEarlier(for: note.chat)
+            handler(await DoneNotification.dress(pending, as: note))
+        }
+    }
+
+    /// One alert per chat: the chat's earlier ones go, so they don't pile up.
+    private static func clearEarlier(for chat: String) async {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications()
+            .filter { $0.request.content.userInfo["chat"] as? String == chat }
+            .map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 }

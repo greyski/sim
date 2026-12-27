@@ -481,13 +481,14 @@ final class PhoneLink {
             profile = p
             hasProfile = true
         case .buddies(let b):
+            // Forget chats deleted on the Mac: ones that were listed and aren't now. A chat
+            // started here can be open before the Mac lists it, so absence alone isn't enough.
+            let gone = Set(buddies.map(\.id)).subtracting(b.map(\.id))
             buddies = b
             buddyUpdates += 1
-            // Forget chats deleted on the Mac.
-            let ids = Set(b.map(\.id))
-            openChats.formIntersection(ids)
-            lines = lines.filter { ids.contains($0.key) }
-            status = status.filter { ids.contains($0.key) }
+            openChats.subtract(gone)
+            lines = lines.filter { !gone.contains($0.key) }
+            status = status.filter { !gone.contains($0.key) }
             if wantsOn { signedOn = true }
         case .transcript(let chat, let l): lines[chat] = l
         case .tail(let chat, let from, let l):

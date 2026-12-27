@@ -256,6 +256,17 @@ final class Chat {
         if set != answered { answered = set }
     }
 
+    /// The question the agent's latest message asks, if the person hasn't replied yet.
+    var openQuestion: String? {
+        let all = lines + pending
+        guard let i = all.lastIndex(where: { $0.kind == .agent }),
+              !answered.contains(all[i].id),
+              !all[(i + 1)...].contains(where: { $0.kind == .me || $0.kind == .note }) else { return nil }
+        if let c = all[i].choices { return c.question.isEmpty ? "Pick an option." : c.question }
+        if let s = all[i].split { return "Start a new chat for \"\(s.topic)\"?" }
+        return nil
+    }
+
     /// Settings: the folder new chats start in; home when unset or gone.
     static let newChatFolderKey = "newChatFolder"
 

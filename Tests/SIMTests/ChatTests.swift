@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SIMCore
 @testable import SIM
 
 extension Sandboxed {
@@ -210,6 +211,21 @@ extension Sandboxed {
             #expect(!p.busy && !s.isWorking(id))
         }
 
+        /// An alert names the question a turn ended on, until the person answers it.
+        @Test func alertsAskWhenTheTurnEndsOnAQuestion() {
+            let ask = ChatLine(kind: .agent, text: "Ready.\n\n```choices\nShip it now?\n- Yes (Recommended)\n- Later\n```")
+            func chat(_ lines: [ChatLine]) -> Chat {
+                Chat.fixture(IMRef(key: "new:96:ask-\(UUID().uuidString)"), lines: lines, screenName: "Asker")
+            }
+            #expect(chat([ChatLine(kind: .me, text: "Go"), ask]).openQuestion == "Ship it now?")
+            #expect(chat([ask, ChatLine(kind: .me, text: "Yes")]).openQuestion == nil)
+            #expect(chat([ask, ChatLine(kind: .agent, text: "All done.")]).openQuestion == nil)
+            let split = ChatLine(kind: .agent, text: "```split\ntopic: Garden beds\nbrief: Plan them.\n```")
+            #expect(chat([split]).openQuestion == "Start a new chat for \"Garden beds\"?")
+            #expect(PushNote(chat: "c", name: "SIMba", question: "Ship it now?").body == "Asks: Ship it now?")
+            #expect(PushNote(chat: "c", name: "SIMba").body == "SIMba is done.")
+        }
+
         /// A buddy alerts once when all its work ends, not when the turn hands off to
         /// background work, nor when it wakes back up before settling, nor while in front.
         @Test func doneAlertsFireOnceWhenWorkEnds() async throws {
@@ -218,7 +234,7 @@ extension Sandboxed {
             var front = false
             let (post, inFront, settle) = (a.post, a.inFront, a.settle)
             defer { (a.post, a.inFront, a.settle) = (post, inFront, settle) }
-            a.post = { sid, _ in if sid == id { posted.append(sid) } }
+            a.post = { note in if note.chat == id { posted.append(note.chat) } }
             a.inFront = { _ in front }
             a.settle = .milliseconds(50)
 

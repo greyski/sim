@@ -9,8 +9,11 @@ public struct PushNote: Codable, Sendable, Equatable {
     /// The buddy's icon id and `Tint` name, for its picture; nil from older Macs.
     public var icon: String?
     public var tint: String?
+    /// The question the turn ended on, waiting for an answer; nil when it's just done.
+    public var question: String?
 
-    public init(chat: String, name: String, icon: String? = nil, tint: String? = nil) {
+    public init(chat: String, name: String, icon: String? = nil, tint: String? = nil, question: String? = nil) {
+        self.question = question
         self.chat = chat
         self.name = name
         self.icon = icon
@@ -18,7 +21,7 @@ public struct PushNote: Codable, Sendable, Equatable {
     }
 
     /// The line shown under the name.
-    public var body: String { "\(name) is done." }
+    public var body: String { question.map { "Asks: \($0)" } ?? "\(name) is done." }
 
     /// The visible text before the phone opens it, and if it can't.
     public static let fallback = "A buddy is done."

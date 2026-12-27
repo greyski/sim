@@ -14,9 +14,9 @@ final class DoneAlerts: NSObject {
     /// that wakes back up for a finished background task doesn't alert twice.
     var settle: Duration = .seconds(3)
     /// Where alerts go; replaced in tests.
-    var post: @MainActor (_ sessionId: String, _ name: String) -> Void = {
-        if DoneAlerts.onMac { DoneAlerts.notify($0, $1) }
-        if DoneAlerts.onPhone { PhoneBridge.shared.pushDone($0, $1) }
+    var post: @MainActor (PushNote) -> Void = {
+        if DoneAlerts.onMac { DoneAlerts.notify($0) }
+        if DoneAlerts.onPhone { PhoneBridge.shared.pushDone($0) }
     }
 
     /// Settings: alert here, and push to a paired phone. Both on unless turned off.
@@ -31,7 +31,8 @@ final class DoneAlerts: NSObject {
     private var asked = false
 
     /// Called on each change to whether a chat is working.
-    func working(_ sessionId: String, _ on: Bool, name: @escaping () -> String) {
+    /// `note` is read once the work has settled, so it sees how the turn ended.
+    func working(_ sessionId: String, _ on: Bool, note: @escaping () -> PushNote) {
         pending.removeValue(forKey: sessionId)?.cancel()
         guard !on else { return }
         pending[sessionId] = Task { [weak self] in
@@ -39,19 +40,19 @@ final class DoneAlerts: NSObject {
             try? await Task.sleep(for: self.settle)
             guard !Task.isCancelled else { return }
             self.pending[sessionId] = nil
-            if !self.inFront(sessionId) { self.post(sessionId, name()) }
+            if !self.inFront(sessionId) { self.post(note()) }
         }
     }
 
     /// Asks once for permission, then posts. Needs a real app bundle.
-    private static func notify(_ sessionId: String, _ name: String) {
+    private static func notify(_ note: PushNote) {
         guard Bundle.main.bundleIdentifier != nil, Paths.sandbox == nil else { return }
         let center = UNUserNotificationCenter.current()
         shared.prepare(center)
-        let note = DoneAlerts.note(sessionId, name)
+        let sessionId = note.chat
         Task {
             let content = UNMutableNotificationContent()
-            content.title = name
+            content.title = note.name
             content.body = note.body
             content.sound = .default
             content.userInfo = ["sessionId": sessionId]
@@ -63,8 +64,9 @@ final class DoneAlerts: NSObject {
     }
 
     /// What a done alert says, with the buddy's icon and color for its picture.
-    static func note(_ sessionId: String, _ name: String) -> PushNote {
-        PushNote(chat: sessionId, name: name, icon: BuddyIcons.icon(for: sessionId), tint: Tints.saved(sessionId)?.name)
+    static func note(_ sessionId: String, _ name: String, question: String? = nil) -> PushNote {
+        PushNote(chat: sessionId, name: name, icon: BuddyIcons.icon(for: sessionId), tint: Tints.saved(sessionId)?.name,
+                 question: question)
     }
 
     private func prepare(_ center: UNUserNotificationCenter) {

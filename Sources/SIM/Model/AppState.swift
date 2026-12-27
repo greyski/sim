@@ -374,7 +374,8 @@ final class AppState {
         let now = isWorking(sessionId)
         guard now != was else { return }
         DoneAlerts.shared.working(sessionId, now) { [weak self] in
-            ScreenNames.name(for: sessionId) ?? self?.buddy(sessionId)?.title ?? Chat.defaultScreenName
+            DoneAlerts.note(sessionId, ScreenNames.name(for: sessionId) ?? self?.buddy(sessionId)?.title ?? Chat.defaultScreenName,
+                            question: Chat.live(sessionId)?.openQuestion)
         }
     }
 

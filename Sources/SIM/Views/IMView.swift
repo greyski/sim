@@ -171,28 +171,19 @@ struct IMTitle: ViewModifier {
 /// position on resize, so the view scrolls to the end explicitly instead.
 private struct TranscriptView: View {
     let chat: Chat
-    /// How many of the newest lines are on screen.
-    @State private var shown = TranscriptView.page
+    @State private var window = TranscriptWindow(more: 200)
     /// Whether the reader is at the newest lines; new activity only scrolls then,
     /// so someone rereading history isn't pulled back down.
     @State private var following = true
-    /// The first line shown, frozen while scrolled up so new lines never shift the page.
-    @State private var pinnedStart: Int?
-    /// Lines that arrived while scrolled up, for the "new messages" pill.
-    @State private var unread = 0
-    /// Which match is selected, counting from the oldest.
-    @State private var current = 0
-
-    static let page = 80
 
     var body: some View {
         // Steps show in the status bubble under the buddy icon, not here.
         let all = chat.lines.filter { chat.naming ? $0.kind == .me : $0.kind != .step }
-        let start = pinnedStart.map { min($0, all.count) } ?? max(0, all.count - shown)
+        let start = window.start(count: all.count)
         let query = chat.findText
         let matches = chat.finding && !query.isEmpty
             ? all.filter { TextSearch.contains(query, in: $0.searchable) }.map(\.id) : []
-        let selected = matches.indices.contains(current) ? matches[current] : nil
+        let selected = window.selected(in: matches)
         let hits = Set(matches)
         ScrollViewReader { proxy in
           VStack(spacing: 0) {
@@ -200,10 +191,9 @@ private struct TranscriptView: View {
                 // Its own strip above the transcript, so it never covers the first line.
                 HStack {
                     Spacer(minLength: 0)
-                    FindBar(chat: chat, position: matches.isEmpty ? nil : current, count: matches.count) { step in
-                        guard !matches.isEmpty else { return }
-                        current = (current + step + matches.count) % matches.count
-                        reveal(matches[current], in: all, start: start, proxy: proxy)
+                    FindBar(chat: chat, position: matches.isEmpty ? nil : window.current, count: matches.count) { step in
+                        guard window.step(step, matches: matches.count) else { return }
+                        reveal(matches[window.current], in: all, start: start, proxy: proxy)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -217,8 +207,7 @@ private struct TranscriptView: View {
                     if start > 0 {
                         Button("Show earlier messages (\(start))") {
                             let anchor = all[start].id
-                            shown += 200
-                            pinnedStart = pinnedStart.map { max(0, $0 - 200) }
+                            window.showEarlier()
                             Task { proxy.scrollTo(anchor, anchor: .top) }
                         }
                         .buttonStyle(.link)
@@ -245,29 +234,21 @@ private struct TranscriptView: View {
             .overlay { LoadingSpinner(chat: chat) }
             .onChange(of: chat.findText) { showNewest(matches, in: all, start: start, proxy: proxy) }
             .overlay(alignment: .bottom) {
-                if unread > 0 {
-                    NewMessagesPill(count: unread, tint: chat.tint.color) { TranscriptView.scrollToEnd(proxy) }
+                if window.unread > 0 {
+                    NewMessagesPill(count: window.unread, tint: chat.tint.color) { TranscriptView.scrollToEnd(proxy) }
                         .padding(.bottom, 10)
                 }
             }
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: unread > 0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: window.unread > 0)
             .onAppear {
                 if matches.isEmpty { TranscriptView.scrollToEnd(proxy) }
                 else { showNewest(matches, in: all, start: start, proxy: proxy) }
             }
             .onChange(of: all.count) { old, new in
-                if !following, new > old { unread += new - old }
+                window.grew(from: old, to: new, following: following)
                 follow(proxy)
             }
-            .onChange(of: following) { _, now in
-                if now {
-                    if let p = pinnedStart { shown = max(shown, all.count - p) }
-                    pinnedStart = nil
-                    unread = 0
-                } else {
-                    pinnedStart = start
-                }
-            }
+            .onChange(of: following) { _, now in window.follow(now, count: all.count, start: start) }
             .onChange(of: chat.sent) { TranscriptView.scrollToEnd(proxy) }
           }
         }
@@ -275,15 +256,13 @@ private struct TranscriptView: View {
 
     /// Selects the newest match and scrolls to it.
     private func showNewest(_ matches: [UUID], in all: [ChatLine], start: Int, proxy: ScrollViewProxy) {
-        current = max(0, matches.count - 1)
+        window.selectNewest(matches: matches.count)
         if let id = matches.last { reveal(id, in: all, start: start, proxy: proxy) }
     }
 
     /// Scrolls a line to the middle, first showing it if it's among the earlier messages.
     private func reveal(_ id: UUID, in all: [ChatLine], start: Int, proxy: ScrollViewProxy) {
-        if let i = all.firstIndex(where: { $0.id == id }), i < start {
-            if pinnedStart != nil { pinnedStart = i } else { shown = all.count - i }
-        }
+        if let i = all.firstIndex(where: { $0.id == id }) { window.reveal(i, count: all.count, start: start) }
         Task { @MainActor in proxy.scrollTo(id, anchor: .center) }
     }
 
@@ -318,11 +297,7 @@ private struct FindBar: View {
                 .focused($focused)
                 .onSubmit { move(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? -1 : 1) }
                 .onExitCommand(perform: close)
-            if !chat.findText.isEmpty {
-                Text(position.map { "\($0 + 1) of \(count)" } ?? "Not found")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+            if !chat.findText.isEmpty { FindCount(position: position, count: count) }
             Button { move(-1) } label: { Image(systemName: "chevron.up") }
                 .help("Previous Match (Shift-Command-G)")
             Button { move(1) } label: { Image(systemName: "chevron.down") }
@@ -366,8 +341,8 @@ private struct TypingRow: View {
 
     var body: some View {
         if chat.typing {
-            ActivityText(chat.naming ? "Your buddy is signing on" : "\(chat.screenName) is \(chat.verb.lowercased())",
-                         scroll: scroll)
+            if chat.naming { ActivityText("Your buddy is signing on", scroll: scroll) }
+            else { ActivityText.typing(chat.screenName, verb: chat.verb, scroll: scroll) }
         }
     }
 }
@@ -381,12 +356,12 @@ private struct HelpersRow: View {
     var body: some View {
         let n = chat.helpers.count
         if n > 0 {
-            ActivityText("\(chat.screenName) has \(n) background task\(n == 1 ? "" : "s") running", scroll: scroll)
+            ActivityText.backgroundTasks(chat.screenName, count: n, scroll: scroll)
                 .help(chat.helpers.joined(separator: "\n"))
         }
         if chat.sideAnswers > 0 {
-            ActivityText("\(chat.screenName) is answering you on the side", scroll: scroll)
-                .help("Your message didn't stop the work. A copy of this chat is answering it.")
+            ActivityText.answeringOnSide(chat.screenName, scroll: scroll)
+                .help(ActivityText.sideAnswerDetail)
         }
     }
 }
@@ -592,12 +567,7 @@ private struct LineView: View, Equatable {
     }
 
     var body: some View {
-        content
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.yellow.opacity(0.18)).padding(-4)
-                }
-            }
+        content.findSelection(selected)
     }
 
     @ViewBuilder private var content: some View {
@@ -654,10 +624,6 @@ private struct LineView: View, Equatable {
     }
 
     private func marked(_ s: String) -> AttributedString {
-        var out = AttributedString(s)
-        for r in TextSearch.ranges(of: highlight ?? "", in: s) {
-            if let a = Range(r, in: out) { out[a].backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.6) }
-        }
-        return out
+        TextSearch.marked(AttributedString(s), highlight, color: Color(nsColor: .findHighlightColor).opacity(0.6))
     }
 }

@@ -235,12 +235,8 @@ private struct TranscriptView: View {
     @Binding var finding: Bool
     @Binding var findText: String
     private var link = PhoneLink.shared
-    @State private var shown = TranscriptView.page
-    /// Which match is selected, counting from the oldest.
-    @State private var current = 0
+    @State private var window = TranscriptWindow()
 
-    /// Messages shown at first, and added per "Show earlier".
-    static let page = 80
     static let end = "end"
 
     /// Whether the reader is at the newest lines; new activity only scrolls then,
@@ -251,10 +247,6 @@ private struct TranscriptView: View {
     @State private var touching = false
     /// The transcript's frame within the scroll view.
     @State private var content: CGRect = .zero
-    /// The first line shown, frozen while scrolled up so new lines never shift the page.
-    @State private var pinnedStart: Int?
-    /// Lines that arrived while scrolled up, for the "new messages" pill.
-    @State private var unread = 0
     @State private var viewport: CGFloat = 0
 
     init(chat: String, composing: Bool, finding: Binding<Bool>, findText: Binding<String>) {
@@ -269,21 +261,20 @@ private struct TranscriptView: View {
         let tint = buddy?.look ?? Tint.all[0]
         let lines = link.lines[chat]
         let all = (lines ?? []).filter { $0.kind != .step }
-        let start = pinnedStart.map { min($0, all.count) } ?? max(0, all.count - shown)
+        let start = window.start(count: all.count)
         let query = findText
         let matches = finding && !query.isEmpty
             ? all.filter { TextSearch.contains(query, in: MessageCache.searchable($0)) }.map(\.id) : []
-        let selected = matches.indices.contains(current) ? matches[current] : nil
+        let selected = window.selected(in: matches)
         let hits = Set(matches)
         ScrollViewReader { proxy in
           VStack(spacing: 0) {
             if finding {
                 // Its own strip above the transcript, so it never covers the first line.
-                FindBar(text: $findText, position: matches.isEmpty ? nil : current, count: matches.count,
+                FindBar(text: $findText, position: matches.isEmpty ? nil : window.current, count: matches.count,
                         tint: tint) { step in
-                    guard !matches.isEmpty else { return }
-                    current = (current + step + matches.count) % matches.count
-                    reveal(matches[current], in: all, start: start, proxy: proxy)
+                    guard window.step(step, matches: matches.count) else { return }
+                    reveal(matches[window.current], in: all, start: start, proxy: proxy)
                 } close: {
                     findText = ""
                     finding = false
@@ -295,8 +286,7 @@ private struct TranscriptView: View {
                     if start > 0 {
                         Button("Show earlier messages (\(start))") {
                             let anchor = all[start].id
-                            shown += TranscriptView.page
-                            pinnedStart = pinnedStart.map { max(0, $0 - TranscriptView.page) }
+                            window.showEarlier()
                             Task { proxy.scrollTo(anchor, anchor: .top) }
                         }
                         .font(.footnote)
@@ -337,26 +327,18 @@ private struct TranscriptView: View {
             // Your own message always brings you to the bottom.
             .onChange(of: all.last?.id) { if all.last?.kind == .me { scrollToEnd(proxy) } else { follow(proxy) } }
             .onChange(of: all.count) { old, new in
-                if !following, new > old { unread += new - old }
+                window.grew(from: old, to: new, following: following)
                 follow(proxy)
             }
             .overlay(alignment: .bottom) {
-                if unread > 0 {
-                    NewMessagesPill(count: unread, tint: tint.color) { scrollToEnd(proxy) }
+                if window.unread > 0 {
+                    NewMessagesPill(count: window.unread, tint: tint.color) { scrollToEnd(proxy) }
                         .padding(.bottom, 10)
                 }
             }
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: unread > 0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: window.unread > 0)
             .onChange(of: composing) { if composing { scrollToEnd(proxy) } }
-            .onChange(of: following) { _, now in
-                if now {
-                    if let p = pinnedStart { shown = max(shown, all.count - p) }
-                    pinnedStart = nil
-                    unread = 0
-                } else {
-                    pinnedStart = start
-                }
-            }
+            .onChange(of: following) { _, now in window.follow(now, count: all.count, start: start) }
             .onChange(of: findText) { showNewest(matches, in: all, start: start, proxy: proxy) }
           }
           .animation(.smooth(duration: 0.2), value: finding)
@@ -367,15 +349,13 @@ private struct TranscriptView: View {
 
     /// Selects the newest match and scrolls to it.
     private func showNewest(_ matches: [String], in all: [Wire.Line], start: Int, proxy: ScrollViewProxy) {
-        current = max(0, matches.count - 1)
+        window.selectNewest(matches: matches.count)
         if let id = matches.last { reveal(id, in: all, start: start, proxy: proxy) }
     }
 
     /// Scrolls a line to the middle, first showing it if it's among the earlier messages.
     private func reveal(_ id: String, in all: [Wire.Line], start: Int, proxy: ScrollViewProxy) {
-        if let i = all.firstIndex(where: { $0.id == id }), i < start {
-            if pinnedStart != nil { pinnedStart = i } else { shown = all.count - i }
-        }
+        if let i = all.firstIndex(where: { $0.id == id }) { window.reveal(i, count: all.count, start: start) }
         Task { @MainActor in
             withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
         }
@@ -447,7 +427,7 @@ private struct TypingRow: View {
 
     var body: some View {
         if let s = link.status[chat], s.busy {
-            ActivityText("\(name) is \(s.verb.isEmpty ? "typing" : s.verb)", scroll: scroll)
+            ActivityText.typing(name, verb: s.verb, scroll: scroll)
         }
     }
 }
@@ -473,12 +453,7 @@ private struct FindBar: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .onSubmit { move(1); focused = true }
-                if !text.isEmpty {
-                    Text(position.map { "\($0 + 1) of \(count)" } ?? "Not found")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                }
+                if !text.isEmpty { FindCount(position: position, count: count).fixedSize() }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
@@ -523,16 +498,15 @@ private struct HelpersRow: View {
             Button { open.toggle() } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     if !helpers.isEmpty {
-                        let n = helpers.count
-                        ActivityText("\(name) has \(n) background task\(n == 1 ? "" : "s") running", scroll: scroll)
+                        ActivityText.backgroundTasks(name, count: helpers.count, scroll: scroll)
                     }
-                    if side > 0 { ActivityText("\(name) is answering you on the side", scroll: scroll) }
+                    if side > 0 { ActivityText.answeringOnSide(name, scroll: scroll) }
                     if open {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(Array(helpers.enumerated()), id: \.offset) { _, h in
                                 Text("• " + h)
                             }
-                            if side > 0 { Text("Your message didn't stop the work. A copy of this chat is answering it.") }
+                            if side > 0 { Text(ActivityText.sideAnswerDetail) }
                         }
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -567,18 +541,13 @@ private struct LineView: View, Equatable {
     var selected = false
 
     var body: some View {
-        content
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.yellow.opacity(0.18)).padding(-4)
-                }
-            }
+        content.findSelection(selected)
     }
 
     @ViewBuilder private var content: some View {
         switch line.kind {
         case .me:
-            message(head(me, myTint.color) + Found.marked(AttributedString(line.text), highlight))
+            message(head(me, myTint.color) + TextSearch.marked(AttributedString(line.text), highlight, color: foundColor))
         case .agent:
             VStack(alignment: .leading, spacing: 8) {
                 if !line.text.isEmpty {
@@ -601,14 +570,14 @@ private struct LineView: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .step, .system:
-            Text(Found.marked(AttributedString(line.text), highlight))
+            Text(TextSearch.marked(AttributedString(line.text), highlight, color: foundColor))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .contextMenu { copyButton }
         case .error:
-            Label { Text(Found.marked(AttributedString(line.text), highlight)) } icon: {
+            Label { Text(TextSearch.marked(AttributedString(line.text), highlight, color: foundColor)) } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
                 .font(.footnote)
@@ -642,22 +611,8 @@ private struct LineView: View, Equatable {
     }
 }
 
-/// Marks Find's matches in text.
-private enum Found {
-    static let color = Color.yellow.opacity(0.6)
-
-    static func marked(_ s: AttributedString, _ query: String?) -> AttributedString {
-        guard let query, !query.isEmpty else { return s }
-        let plain = String(s.characters)
-        var out = s
-        for r in TextSearch.ranges(of: query, in: plain) {
-            let lo = out.characters.index(out.characters.startIndex, offsetBy: plain.distance(from: plain.startIndex, to: r.lowerBound))
-            let hi = out.characters.index(lo, offsetBy: plain.distance(from: r.lowerBound, to: r.upperBound))
-            out[lo..<hi].backgroundColor = color
-        }
-        return out
-    }
-}
+/// Find's match color.
+private let foundColor = Color.yellow.opacity(0.6)
 
 /// Parsed Markdown per line, so a message is parsed once rather than on every update.
 @MainActor
@@ -731,7 +686,7 @@ private struct MessageBody: View {
         .contentShape(Rectangle())
     }
 
-    private func mark(_ s: AttributedString) -> AttributedString { Found.marked(s, highlight) }
+    private func mark(_ s: AttributedString) -> AttributedString { TextSearch.marked(s, highlight, color: foundColor) }
 
     private var startsWithText: Bool {
         if case .paragraph = blocks.first { true } else { false }

@@ -24,3 +24,23 @@ public struct ActivityText: View {
         .onDisappear(perform: scroll)
     }
 }
+
+extension ActivityText {
+    /// "<name> is <verb>...", or "typing" when the agent names no verb.
+    public static func typing(_ name: String, verb: String, scroll: @escaping () -> Void = {}) -> ActivityText {
+        ActivityText("\(name) is \(verb.isEmpty ? "typing" : verb.lowercased())", scroll: scroll)
+    }
+
+    /// "<name> has 2 background tasks running...", while helpers or background commands work.
+    public static func backgroundTasks(_ name: String, count: Int, scroll: @escaping () -> Void = {}) -> ActivityText {
+        ActivityText("\(name) has \(count) background task\(count == 1 ? "" : "s") running", scroll: scroll)
+    }
+
+    /// While a copy of the chat answers a message sent mid-reply.
+    public static func answeringOnSide(_ name: String, scroll: @escaping () -> Void = {}) -> ActivityText {
+        ActivityText("\(name) is answering you on the side", scroll: scroll)
+    }
+
+    /// What answering on the side means, for a tooltip or an expanded row.
+    public static let sideAnswerDetail = "Your message didn't stop the work. A copy of this chat is answering it."
+}

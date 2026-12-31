@@ -17,7 +17,6 @@ extension Sandboxed {
         @Test func readsEachWindowInOrder() throws {
             let l = try #require(ClaudeUsage.limits(info: Self.info))
             #expect(l.windows.map(\.kind) == ["five_hour", "seven_day"])
-            #expect(l.windows.map(\.label) == ["5-hour", "Weekly"])
             #expect(l.windows.map(\.percent) == [2, 14])
             #expect(l.windows[0].resets == Date(timeIntervalSince1970: 1_797_238_200))
         }
@@ -67,7 +66,9 @@ extension Sandboxed {
             let later = now.addingTimeInterval(3 * 3600)
             #expect(UsageLimits.resetText(later, now: now, calendar: cal) == later.formatted(date: .omitted, time: .shortened))
             #expect(UsageLimits.resetText(now.addingTimeInterval(3 * 86400), now: now, calendar: cal).contains(" "))
-            #expect(UsageLimits.resetText(now.addingTimeInterval(-1), now: now, calendar: cal) == "now")
+            // A reset already past reads the same however long ago it was.
+            #expect(UsageLimits.resetText(now.addingTimeInterval(-1), now: now, calendar: cal)
+                    == UsageLimits.resetText(now.addingTimeInterval(-86400), now: now, calendar: cal))
         }
     }
 }

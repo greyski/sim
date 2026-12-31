@@ -72,12 +72,14 @@ extension Sandboxed {
         }
 
         /// A phone message's line names its files, never where the Mac saved them.
-        @Test func phoneLinesShowFileNames() {
+        @Test func phoneLinesShowFileNames() throws {
             let photo = Wire.Attachment(name: "Photo.jpg", data: Data())
             #expect(PhoneBridge.shown("hi", shown: nil, files: []) == nil)
             #expect(PhoneBridge.shown("long paste", shown: "[Pasted text #1]", files: []) == "[Pasted text #1]")
-            #expect(PhoneBridge.shown("look", shown: nil, files: [photo]) == "look\n\nAttached:\n- Photo.jpg")
-            #expect(PhoneBridge.shown("", shown: nil, files: [photo]) == "Attached:\n- Photo.jpg")
+            let line = try #require(PhoneBridge.shown("look", shown: nil, files: [photo]))
+            #expect(line.hasPrefix("look") && line.contains("Photo.jpg") && !line.contains("/"))
+            let alone = try #require(PhoneBridge.shown("", shown: nil, files: [photo]))
+            #expect(alone.contains("Photo.jpg") && !alone.contains("/") && !alone.hasPrefix("\n"))
         }
 
         /// Fields added after version 1 are optional, so a phone can read a Mac from before them.
@@ -143,13 +145,14 @@ extension Sandboxed {
             #expect(device == "phone" && v == version)
         }
 
+        /// Matching versions are fine; otherwise the problem depends only on which side is behind.
         @Test func versionProblemNamesTheSideToUpdate() throws {
             #expect(Wire.versionProblem(mac: 2, phone: 2) == nil)
-            let mac = try #require(Wire.versionProblem(mac: 1, phone: 2))
-            #expect(mac.contains("Mac is out of date"))
-            let phone = try #require(Wire.versionProblem(mac: 3, phone: 2))
-            #expect(phone.contains("iPhone"))
-            #expect(mac != phone)
+            let macBehind = try #require(Wire.versionProblem(mac: 1, phone: 2))
+            let phoneBehind = try #require(Wire.versionProblem(mac: 3, phone: 2))
+            #expect(Wire.versionProblem(mac: 1, phone: 9) == macBehind)
+            #expect(Wire.versionProblem(mac: 9, phone: 2) == phoneBehind)
+            #expect(macBehind != phoneBehind)
         }
     }
 

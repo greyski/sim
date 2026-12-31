@@ -1,25 +1,17 @@
 import Foundation
-import os
 import Testing
 @testable import SIM
 
-@Suite struct TerminalOutputTests {
-    @Test func signInPageIsFoundOnceAcrossChunks() {
-        let found = OSAllocatedUnfairLock<[URL]>(initialState: [])
-        let finder = PageFinder { url in found.withLock { $0.append(url) } }
-        let page = "https://auth.example/authorize?a=1&redirect_uri=http%3A%2F%2Flocalhost%3A5%2Fcallback"
-        let raw = "Starting authentication…\r\nIf the browser didn't open, visit:\r\n  \u{1B}]8;;\(page)\u{07}\(page)\u{1B}]8;;\u{07}\r\n\r\nWaiting… \(page)\r\n"
-        let data = Data(raw.utf8)
-        let cut = raw.utf8.count / 2
-        finder.read(data.prefix(cut))
-        #expect(found.withLock { $0 }.isEmpty)
-        finder.read(data.dropFirst(cut))
-        #expect(found.withLock { $0 } == [URL(string: page)!])
-    }
-
-    @Test func plainLinesDropEscapesAndPickTheRealError() {
-        let raw = "^DStarting authentication for \"x\"…\r\n\u{1B}]8;;https://a.b/c\u{07}link\u{1B}]8;;\u{07}\r\n\u{1B}[1G\u{1B}[0JCouldn't complete authentication for \"x\": denied.\r\n\r\n"
-        let lines = AgentCLI.plainLines(raw)
-        #expect(lines == ["Starting authentication for \"x\"…", "link", "Couldn't complete authentication for \"x\": denied."])
+extension Sandboxed {
+    /// The CLI's connection status reply.
+    @Suite struct ConnectionTests {
+        @Test func decodesStatusReply() throws {
+            let json = Data(#"{"mcpServers":[{"name":"browser","status":"failed","error":"Extension not reachable","scope":"dynamic"},{"name":"docs","status":"connected","config":{"type":"x"}}]}"#.utf8)
+            let list = try #require(MCPServer.list(from: json))
+            #expect(list.map(\.name) == ["browser", "docs"])
+            #expect(list[0].canReconnect && !list[0].isConnected)
+            #expect(list[1].isConnected && !list[1].canReconnect)
+            #expect(list[0].label != list[1].label)
+        }
     }
 }

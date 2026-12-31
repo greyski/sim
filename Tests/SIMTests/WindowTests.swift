@@ -38,7 +38,7 @@ extension Sandboxed.Windows {
             let w = IMWindows.window(IMView(chat: chat))
             defer { w.close() }
             w.orderFront(nil)
-            for _ in 0..<20 { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<50 where w.title != IMTitle.text(chat) { try await Task.sleep(for: .milliseconds(20)) }
             #expect(w.title == IMTitle.text(chat))
         }
     }

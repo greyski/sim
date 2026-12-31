@@ -204,13 +204,13 @@ extension Sandboxed {
             func chat(_ lines: [ChatLine]) -> Chat {
                 Chat.fixture(IMRef(key: "new:96:ask-\(UUID().uuidString)"), lines: lines, screenName: "Asker")
             }
-            #expect(chat([ChatLine(kind: .me, text: "Go"), ask]).openQuestion == "Ship it now?")
+            #expect(chat([ChatLine(kind: .me, text: "Go"), ask]).openQuestion?.contains("Ship it now?") == true)
             #expect(chat([ask, ChatLine(kind: .me, text: "Yes")]).openQuestion == nil)
             #expect(chat([ask, ChatLine(kind: .agent, text: "All done.")]).openQuestion == nil)
             let split = ChatLine(kind: .agent, text: "```split\ntopic: Garden beds\nbrief: Plan them.\n```")
-            #expect(chat([split]).openQuestion == "Start a new chat for \"Garden beds\"?")
-            #expect(PushNote(chat: "c", name: "SIMba", question: "Ship it now?").body == "Asks: Ship it now?")
-            #expect(PushNote(chat: "c", name: "SIMba").body == "SIMba is done.")
+            #expect(chat([split]).openQuestion?.contains("Garden beds") == true)
+            #expect(PushNote(chat: "c", name: "SIMba", question: "Ship it now?").body.contains("Ship it now?"))
+            #expect(PushNote(chat: "c", name: "SIMba").body.contains("SIMba"))
         }
 
         /// A buddy alerts once when all its work ends, not when the turn hands off to

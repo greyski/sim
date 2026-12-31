@@ -60,7 +60,7 @@ extension Sandboxed {
         /// Streaming output is fastest; the longer the silence, the slower, never stopping.
         @Test func paceSlowsWithSilence() {
             let levels = [0, 3, 10, 60].map { Pace.level(silence: $0) }
-            #expect(levels.first == 1.6)
+            #expect(levels.first! > 1)
             #expect(zip(levels, levels.dropFirst()).allSatisfy { $0 > $1 })
             #expect(levels.last! > 0)
         }

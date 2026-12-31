@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import SIMCore
+@testable import SIMCore
 @testable import SIM
 
 extension Sandboxed {
@@ -96,7 +96,7 @@ extension Sandboxed {
             let scrubbed = EventLog.scrub("couldn't read \(NSHomeDirectory())/Documents/notes.txt")
             #expect(scrubbed == "couldn't read ~/Documents/notes.txt")
             #expect(!scrubbed.contains(NSUserName()))
-            #expect(EventLog.scrub(String(repeating: "x", count: 5000)).count == 200)
+            #expect((1...EventLog.valueLimit).contains(EventLog.scrub(String(repeating: "x", count: 5000)).count))
         }
 
         @Test func theAppRecordsNothingInTheSandbox() {

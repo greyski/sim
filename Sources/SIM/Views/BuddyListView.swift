@@ -62,12 +62,10 @@ struct BuddyListView: View {
 
     /// Notes and usage between the list and the bottom bar, evenly spaced.
     @ViewBuilder private var footer: some View {
-        let problem = PhoneAccess.shared.problem
         let version = Updater.shared.isInstalledCopy ? Updater.shared.available : nil
         let limits = Usage.shared.byAgent
-        if problem != nil || version != nil || !limits.isEmpty {
+        if version != nil || !limits.isEmpty {
             VStack(spacing: 6) {
-                if let problem { PhoneNote(problem: problem, canSetUp: PhoneAccess.shared.setupCommand != nil).padding(.horizontal, 2) }
                 if let version { UpdateNote(version: version).padding(.horizontal, 2) }
                 ForEach(limits, id: \.agent.id) { entry in
                     UsageBars(limits: entry.limits, tint: Classic.shared.on ? .black : Tint.coral.color,
@@ -342,22 +340,6 @@ struct Spin: ViewModifier {
             }
         case nil:
             content
-        }
-    }
-}
-
-/// Shown when chats can't reach the phone app, with Set Up…, Try Again and close.
-struct PhoneNote: View {
-    let problem: String
-    /// The failing agent has a Terminal step that fixes it.
-    var canSetUp: Bool
-
-    var body: some View {
-        let phone = PhoneAccess.shared
-        NoteCard(title: "Chats aren't reaching your phone", symbol: "iphone.slash", detail: problem,
-                 closeHelp: "Hide until SIM is next opened", close: phone.dismiss) {
-            if canSetUp { Button("Setup") { phone.setUp() } }
-            Button("Try Again") { phone.retry() }
         }
     }
 }

@@ -28,7 +28,6 @@ struct ClaudeBackend: AgentBackend {
     let scrubbedEnvPrefixes = ["CLAUDE_CODE", "CLAUDECODE"]
     let models = ClaudeModels.all
     func modelLabel(id: String) -> String { ClaudeModels.label(id: id) }
-    let remoteControlSetup: String? = "\(command) remote-control"
 
     /// The list exists only inside the CLI binary, so it's scraped from there.
     func spinnerVerbs() -> [String]? {

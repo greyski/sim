@@ -28,7 +28,6 @@ struct FakeBackend: AgentBackend {
     let scrubbedEnvPrefixes: [String] = []
     let models = [AgentModel(alias: "small", label: "Small"), AgentModel(alias: "big", label: "Big")]
     func modelLabel(id: String) -> String { id.capitalized }
-    let remoteControlSetup: String? = nil
     func spinnerVerbs() -> [String]? { nil }
 
     @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession { FakeSession(record: record) }

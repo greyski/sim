@@ -38,22 +38,12 @@ extension Sandboxed.Windows {
             try snap(PromptView(prompt: .delete(b, permanently: false)), size: CGSize(width: 340, height: 170), look: look, name: "promptDelete")
         }
 
-        /// The Buddy List note shown when chats can't reach the phone.
-        @Test(arguments: [Look.light, .classic])
-        func phoneNote(_ look: Look) throws {
-            let view = PhoneNote(problem: "Remote Control asks for a one-time confirmation before it's first enabled, and this session can't show it.", canSetUp: true)
-                .padding(.vertical, 8)
-                .frame(width: 270)
-                .background(Theme.body)
-            try snap(view, size: CGSize(width: 270, height: 150), look: look, name: "phoneNote")
-        }
-
         @Test(arguments: Look.allCases)
         func settings(_ look: Look) throws {
             try snap(SettingsView().background(Theme.body), size: CGSize(width: 420, height: 362), look: look, name: "settings")
         }
 
-        @Test(arguments: [Look.light])
+        @Test(arguments: [Look.light, .classic])
         func updateNote(_ look: Look) throws {
             let view = UpdateNote(version: "0.4.0").padding(.vertical, 8).frame(width: 270).background(Theme.body)
             try snap(view, size: CGSize(width: 270, height: 120), look: look, name: "updateNote")

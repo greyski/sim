@@ -465,11 +465,11 @@ final class Chat {
         return nil
     }
 
-    /// Failures are reported to `PhoneAccess`.
+    /// Best effort: a failure is only logged.
     func enableRemoteControl() {
         guard agent.can(.remoteControl) else { return }
         Task {
-            if let why = await link.enableRemoteControl() { PhoneAccess.shared.report(why, agent: agent) }
+            if let why = await link.enableRemoteControl() { Log.info("remote control (\(agent.name)): \(why)") }
         }
     }
 

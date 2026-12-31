@@ -68,8 +68,6 @@ protocol AgentBackend: Sendable {
     var models: [AgentModel] { get }
     /// A full model id (or alias) as a short name, like "Opus 5.5".
     func modelLabel(id: String) -> String
-    /// The CLI command that gives its remote access a one-time OK in Terminal, when it has remote access.
-    var remoteControlSetup: String? { get }
     /// Its own progress verbs ("Pondering"), if it has any; slow, so called off the main thread.
     func spinnerVerbs() -> [String]?
 

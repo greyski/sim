@@ -356,7 +356,7 @@ struct PhoneNote: View {
         let phone = PhoneAccess.shared
         NoteCard(title: "Chats aren't reaching your phone", symbol: "iphone.slash", detail: problem,
                  closeHelp: "Hide until SIM is next opened", close: phone.dismiss) {
-            if canSetUp { Button("Set Up…") { phone.setUp() } }
+            if canSetUp { Button("Setup") { phone.setUp() } }
             Button("Try Again") { phone.retry() }
         }
     }

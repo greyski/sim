@@ -396,22 +396,24 @@ struct NoteCard<Actions: View>: View {
     var body: some View {
         let accent = Classic.shared.on ? Classic.buddyBlue : Theme.accent
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .foregroundStyle(Theme.ink)
-                Text(title)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: symbol)
+                        .font(.title3)
+                        .foregroundStyle(Theme.ink)
+                    Text(title)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .help(detail ?? "")
                 Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(.plain)
                     .foregroundStyle(accent)
                     .handCursor()
                     .help(closeHelp)
             }
-            .help(detail ?? "")
             if let message {
                 Text(message)
                     .font(.caption)

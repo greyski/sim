@@ -460,21 +460,3 @@ private extension View {
         }
     }
 }
-
-/// The chat's agent as a one-color icon; a person from Macs that don't say which agent.
-struct AgentMark: View {
-    let icon: String?
-    let color: Color
-    var size: CGFloat = 16
-
-    var body: some View {
-        if let icon {
-            Silhouette(icon: icon, color: color, size: size)
-        } else {
-            Image(systemName: "person.fill")
-                .font(.system(size: size - 3))
-                .foregroundStyle(color)
-                .frame(width: size, height: size)
-        }
-    }
-}

@@ -163,7 +163,7 @@ private struct ChatHeader: View {
             DoingBubble(chat: chat)
                 .frame(maxWidth: .infinity, alignment: .leading)
             // Beside the bubble rather than over it, so the bubble always ends first.
-            ModelTag(chat: chat)
+            HeaderModelTag(chat: chat)
                 .padding(.leading, 6)
         }
         .padding(.horizontal, 14)
@@ -178,8 +178,7 @@ private struct ChatHeader: View {
     }
 }
 
-/// The agent's latest step as a speech bubble aimed at the icon. It pops in,
-/// swaps as the work moves on, and pops away when the reply arrives.
+/// The agent's latest step, while it works, in a bubble aimed at the icon.
 private struct DoingBubble: View {
     let chat: String
     private var link = PhoneLink.shared
@@ -192,43 +191,14 @@ private struct DoingBubble: View {
     }
 
     var body: some View {
-        let text = doing
-        ZStack(alignment: .leading) {
-            if let text {
-                Text(text)
-                    .id(text)
-                    .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Design.ink)
-                    .lineLimit(2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .padding(.leading, 6)
-                    // Tail and body flattened first, so the see-through fill has no seam.
-                    .background {
-                        HStack(spacing: -1) {
-                            BubbleTail()
-                                .fill(Design.band)
-                                .frame(width: 12, height: 7)
-                                .rotationEffect(.degrees(-90))
-                                .frame(width: 7, height: 12)
-                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Design.band)
-                        }
-                        .compositingGroup()
-                        .opacity(Design.seeThrough)
-                    }
-                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                .padding(.leading, 6)
-                .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: text)
-        .allowsHitTesting(false)
+        SpeechBubble(doing, font: .footnote.weight(.medium))
+            .padding(.leading, 6)
+            .allowsHitTesting(false)
     }
 }
 
-/// The buddy's agent mark over the model it runs; tap to pick another.
-private struct ModelTag: View {
+/// The buddy's model tag; tap to pick another model.
+private struct HeaderModelTag: View {
     let chat: String
     private var link = PhoneLink.shared
     @State private var picks = 0
@@ -237,7 +207,8 @@ private struct ModelTag: View {
 
     var body: some View {
         let buddy = link.buddy(chat)
-        Menu {
+        ModelTag(model: buddy?.model ?? "Default", mark: link.agentIcon(buddy?.agent),
+                 font: .caption2.weight(.semibold), chevron: true) {
             Picker("Model", selection: Binding(
                 get: { buddy?.modelOverride ?? "" },
                 set: { alias in
@@ -247,23 +218,7 @@ private struct ModelTag: View {
                 Text("Default").tag("")
                 ForEach(link.models(for: buddy?.agent)) { Text($0.label).tag($0.alias) }
             }
-        } label: {
-            VStack(spacing: 2) {
-                AgentMark(icon: link.agentIcon(buddy?.agent), color: Design.ink, size: 18)
-                HStack(spacing: 3) {
-                    Text(buddy?.model ?? "Default")
-                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-                }
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(Design.ink)
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Design.band.opacity(Design.seeThrough), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
         }
-        .tint(.primary)
         .sensoryFeedback(.selection, trigger: picks)
         .accessibilityLabel("Model: \(buddy?.model ?? "Default")")
         .accessibilityHint("Picks the model this buddy uses")

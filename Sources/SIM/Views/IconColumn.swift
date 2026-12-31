@@ -25,7 +25,7 @@ struct IconColumn: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let chat { ModelTag(chat: chat).padding(.bottom, 6) }
+            if let chat { ChatModelTag(chat: chat).padding(.bottom, 6) }
         }
         .frame(width: IconColumn.width)
         .frame(maxHeight: .infinity)
@@ -43,9 +43,10 @@ struct BuddyHeader: View {
             BuddyIconView(id: BuddyIcons.icon(for: chat.sessionId),
                           help: "Click to change \(chat.screenName)'s model, icon, color and background.",
                           chat: chat)
-            SideBubble(chat: chat)
+            SpeechBubble(chat.doing, ink: Theme.ink, fill: Theme.tile)
+                .help(chat.doing ?? "")
                 .frame(maxWidth: .infinity, alignment: .leading)
-            ModelTag(chat: chat)
+            ChatModelTag(chat: chat)
                 .padding(.leading, 6)
         }
         .padding(.horizontal, 10)
@@ -55,48 +56,6 @@ struct BuddyHeader: View {
             TurnWallpaper(motif: BuddyIcons.wall(for: chat.sessionId), hue: chat.tint.hue, turn: chat, mine: false)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(chat.tint.border).frame(height: 0.5) }
-    }
-}
-
-/// The agent's latest step as a speech bubble aimed left at the icon. It pops
-/// in, swaps as the work moves on, and pops away when the reply arrives.
-private struct SideBubble: View {
-    let chat: Chat
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            if let text = chat.doing {
-                HStack(spacing: -1) {
-                    Color.clear.frame(width: 7, height: 12)
-                    Text(text)
-                        .id(text)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
-                                                removal: .opacity))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(2)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                }
-                // Tail and body flattened first, so the see-through fill has no seam.
-                .background {
-                    HStack(spacing: -1) {
-                        BubbleTail()
-                            .fill(Theme.tile)
-                            .frame(width: 12, height: 7)
-                            .rotationEffect(.degrees(-90))
-                            .frame(width: 7, height: 12)
-                        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.tile)
-                    }
-                    .compositingGroup()
-                    .opacity(Classic.shared.on ? 1 : Theme.seeThrough)
-                }
-                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                .help(text)
-                .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: chat.doing)
     }
 }
 
@@ -154,31 +113,17 @@ private struct DoingBubble: View {
     }
 }
 
-/// The chat's agent mark over the model it runs, pinned under the wallpaper; click to change it.
-private struct ModelTag: View {
+/// The chat's model tag; click to change the model.
+private struct ChatModelTag: View {
     let chat: Chat
 
     var body: some View {
         let classic = Classic.shared.on
-        Menu {
+        ModelTag(model: chat.modelLabel, mark: chat.agent.icon, showsMark: !classic, ink: Theme.ink,
+                 fill: classic ? Classic.white : Theme.tile.opacity(Theme.seeThrough),
+                 border: classic ? Classic.boxBorder : nil) {
             ModelPicker(chat: chat).pickerStyle(.inline)
-        } label: {
-            VStack(spacing: 2) {
-                if !classic { Silhouette(icon: chat.agent.icon, color: Theme.ink, size: 16) }
-                Text(chat.modelLabel)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, classic ? 3 : 4)
-            .classicBox(fill: Theme.tile.opacity(classic ? 0.9 : Theme.seeThrough), radius: 8)
-            .shadow(color: .black.opacity(classic ? 0 : 0.15), radius: 1.5, y: 1)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
         .handCursor()
         .help("The model \(chat.screenName) is using. Click to change it.")
     }

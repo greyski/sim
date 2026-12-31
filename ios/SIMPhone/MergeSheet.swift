@@ -6,29 +6,30 @@ import SwiftUI
 struct MergeSheet: View {
     private var link = PhoneLink.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var picked: Set<String>
-    @State private var keep: String?
+    @State private var picks: MergePicks
     @State private var search = ""
 
     /// `preselected` is ticked when the sheet opens (a group's members, a buddy, or none).
     init(preselected: [String]) {
-        _picked = State(initialValue: Set(preselected))
-        _keep = State(initialValue: preselected.first)
+        _picks = State(initialValue: MergePicks(preselected: preselected))
     }
 
     var body: some View {
-        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = link.groups.flatMap(\.buddies).filter { b in
-            picked.contains(b.id) || q.isEmpty || b.title.lowercased().contains(q)
-                || b.screenName.lowercased().contains(q)
-        }
-        let kept = keep.flatMap(link.buddy)
+        let accent = Tint.coral.color
+        let shown = link.groups.flatMap(\.buddies)
+            .filter { picks.shows($0.id, title: $0.title, name: $0.screenName, query: search) }
+        let kept = picks.keep.flatMap(link.buddy)
         NavigationStack {
             List {
                 Section {
                     ForEach(shown) { b in
-                        MergeRow(buddy: b, picked: picked.contains(b.id), kept: keep == b.id,
-                                 toggle: { toggle(b.id) }, choose: { keep = b.id })
+                        MergeRow(name: b.screenName, detail: b.title, picked: picks.picked.contains(b.id),
+                                 kept: picks.keep == b.id, accent: accent,
+                                 toggle: { picks.toggle(b.id, suggest: firstInList) }, choose: { picks.choose(b.id) }) {
+                            BuddyIcon(icon: b.icon, tint: b.look, size: 34)
+                        }
+                        // A bordered Keep button is easier to hit than the Mac's plain one.
+                        .buttonStyle(.bordered)
                     }
                 } header: {
                     Text("Tick chats on the same topic and choose the buddy to keep. The others are summarized into its chat, then moved to the Trash.")
@@ -43,67 +44,24 @@ struct MergeSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button(picked.count < 2 ? "Merge" : "Merge \(picked.count - 1) into \(kept?.screenName ?? "…")") {
-                        merge()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(picked.count < 2 || kept == nil)
+                    Button(picks.buttonTitle(keptName: kept?.screenName)) { merge() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!picks.ready || kept == nil)
                 }
             }
         }
-        .tint(Tint.coral.color)
+        .tint(accent)
+        .onAppear { picks.suggest(firstInList) }
     }
 
-    private func toggle(_ id: String) {
-        if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
-        if let k = keep, !picked.contains(k) { keep = nil }
-        // Until one is chosen, keeps the first ticked chat in list order.
-        if keep == nil { keep = link.groups.flatMap(\.buddies).first { picked.contains($0.id) }?.id }
+    /// Suggests keeping the first ticked chat in list order.
+    private func firstInList(_ ids: Set<String>) -> String? {
+        link.groups.flatMap(\.buddies).first { ids.contains($0.id) }?.id
     }
 
     private func merge() {
-        guard let k = keep else { return }
-        link.merge(keep: k, others: picked.filter { $0 != k }.sorted())
+        guard let k = picks.keep else { return }
+        link.merge(keep: k, others: picks.others)
         dismiss()
-    }
-}
-
-/// One chat in the merge list, with a Keep button once ticked.
-private struct MergeRow: View {
-    let buddy: Wire.Buddy
-    let picked: Bool
-    let kept: Bool
-    let toggle: () -> Void
-    let choose: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: toggle) {
-                HStack(spacing: 10) {
-                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(picked ? Color.accentColor : Color.secondary)
-                    BuddyIcon(icon: buddy.icon, tint: buddy.look, size: 34)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(buddy.screenName).foregroundStyle(.primary).lineLimit(1)
-                        Text(buddy.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(picked ? .isSelected : [])
-            if picked {
-                Button(action: choose) {
-                    Label(kept ? "Keeping" : "Keep", systemImage: kept ? "star.fill" : "star")
-                        .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                .foregroundStyle(kept ? Color.accentColor : .secondary)
-                .accessibilityHint(kept ? "The others merge into this buddy" : "Merge the others into this buddy")
-            }
-        }
-        .listRowBackground(kept ? Color.accentColor.opacity(0.12) : nil)
     }
 }

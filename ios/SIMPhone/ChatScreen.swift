@@ -32,10 +32,7 @@ struct ChatScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text(buddy?.screenName ?? "").font(.headline).foregroundStyle(tint.color)
-                    if let t = buddy?.title { Text(t).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                }
+                Text(buddy?.screenName ?? "").font(.headline).foregroundStyle(tint.color)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Find in Chat", systemImage: "magnifyingglass") { finding = true }
@@ -1041,18 +1038,12 @@ private struct Composer: View {
 
     /// Adds picks, leaving out any that would take the message over the size limit.
     private func add(_ picks: [PendingAttachment]) {
-        tooBig = false
-        var total = attachments.reduce(0) { $0 + $1.file.data.count }
-        for p in picks {
-            guard total + p.file.data.count <= Wire.Attachment.maxTotal else { tooBig = true; continue }
-            total += p.file.data.count
-            attachments.append(p)
-        }
+        (attachments, tooBig) = PendingAttachment.adding(picks, to: attachments)
     }
 
     /// Why messages aren't going out right now, if they aren't.
     private func note(held: Int) -> String? {
-        if tooBig { return "That's too big. Photos and files can add up to \(Wire.Attachment.maxTotal >> 20) MB per message." }
+        if tooBig { return PendingAttachment.tooBigNote }
         if unsent, !attachments.isEmpty { return "Not connected. Photos and files send once your Mac is back." }
         if unsent, !pasted.isEmpty { return "Not connected. Long pastes send once your Mac is back." }
         if unsent { return "Not connected, and too many messages are waiting. Try again once your Mac is back." }
@@ -1134,11 +1125,7 @@ private struct Composer: View {
         return HStack(alignment: .bottom, spacing: 10) {
             if link.canAttach { AttachButton(tint: tint, add: add) }
             ComposerField(placeholder: "Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, focused: $focused,
-                          pasteImages: link.canAttach ? { images in
-                              add(images.enumerated().map { n, i in
-                                  PendingAttachment(image: i, name: PendingAttachment.photoName(images.count > 1 ? n : 0))
-                              })
-                          } : nil)
+                          pasteImages: link.canAttach ? { add(PendingAttachment.pasted($0)) } : nil)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(tint.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -52,6 +52,26 @@ struct PendingAttachment: Identifiable, Equatable {
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
+    /// `picks` added to `current` while they fit under `Wire.Attachment.maxTotal`;
+    /// `tooBig` when any were left out.
+    static func adding(_ picks: [Self], to current: [Self]) -> (all: [Self], tooBig: Bool) {
+        var all = current, tooBig = false
+        var total = current.reduce(0) { $0 + $1.file.data.count }
+        for p in picks {
+            guard total + p.file.data.count <= Wire.Attachment.maxTotal else { tooBig = true; continue }
+            total += p.file.data.count
+            all.append(p)
+        }
+        return (all, tooBig)
+    }
+
+    static let tooBigNote = "That's too big. Photos and files can add up to \(Wire.Attachment.maxTotal >> 20) MB per message."
+
+    /// Pasted pictures, named like photos.
+    static func pasted(_ images: [UIImage]) -> [Self] {
+        images.enumerated().map { n, i in Self(image: i, name: photoName(images.count > 1 ? n : 0)) }
+    }
+
     /// "Photo 14.32.05", with a count when several are taken at once.
     static func photoName(_ n: Int = 0) -> String {
         let f = DateFormatter()

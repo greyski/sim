@@ -7,6 +7,7 @@ struct ComposerField: UIViewRepresentable {
     let placeholder: String
     @Binding var text: String
     @Binding var focused: Bool
+    var minLines = 1
     var maxLines = 6
     /// Nil when pictures can't be attached; pasting one then does nothing.
     var pasteImages: (([UIImage]) -> Void)?
@@ -45,7 +46,7 @@ struct ComposerField: UIViewRepresentable {
         let width = proposal.width ?? 200
         let line = v.font?.lineHeight ?? 20
         let fit = v.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let height = min(max(fit, line), line * CGFloat(maxLines))
+        let height = min(max(fit, line * CGFloat(minLines)), line * CGFloat(maxLines))
         let scrolls = fit > height + 0.5
         if v.isScrollEnabled != scrolls { DispatchQueue.main.async { v.isScrollEnabled = scrolls } }
         return CGSize(width: width, height: ceil(height))

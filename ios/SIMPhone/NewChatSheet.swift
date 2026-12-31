@@ -1,7 +1,7 @@
 import SIMCore
 import SwiftUI
 
-/// New IM: pick a group and type the first message. Send asks the Mac to start the
+/// New IM: pick a group and type the first message, with any photos or files. Send asks the Mac to start the
 /// chat and waits for its id, then hands it to `opened` and closes.
 struct NewChatSheet: View {
     let opened: (String) -> Void
@@ -12,7 +12,9 @@ struct NewChatSheet: View {
     @State private var text = ""
     @State private var request: String?
     @State private var problem: String?
-    @FocusState private var focused: Bool
+    @State private var focused = false
+    @State private var attachments: [PendingAttachment] = []
+    @State private var tooBig = false
 
     init(opened: @escaping (String) -> Void) { self.opened = opened }
 
@@ -22,12 +24,20 @@ struct NewChatSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Message", text: $text, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($focused)
+                    ComposerField(placeholder: "Message", text: $text, focused: $focused, minLines: 4, maxLines: 12,
+                                  pasteImages: link.canAttach ? { add(PendingAttachment.pasted($0)) } : nil)
                         .disabled(starting)
+                    if link.canAttach {
+                        HStack(spacing: 12) {
+                            AttachButton(tint: Tint.coral, add: add)
+                                .disabled(starting)
+                            if !attachments.isEmpty {
+                                AttachmentChips(items: attachments) { item in attachments.removeAll { $0 == item } }
+                            }
+                        }
+                    }
                 } footer: {
-                    Text("Your Mac starts a new buddy with this message.")
+                    Text(tooBig ? PendingAttachment.tooBigNote : "Your Mac starts a new buddy with this message.")
                 }
                 if link.readyAgents.count > 1 {
                     Picker("Agent", selection: $agent) {
@@ -67,7 +77,8 @@ struct NewChatSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Send", action: send)
-                        .disabled(starting || !link.canStartChat || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(starting || !link.canStartChat
+                                  || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty)
                 }
             }
         }
@@ -86,11 +97,16 @@ struct NewChatSheet: View {
 
     private func send() {
         problem = nil
-        guard let r = link.newChat(text, group: group.isEmpty ? nil : group, agent: agent.isEmpty ? nil : agent) else {
+        guard let r = link.newChat(text, files: attachments.map(\.file), group: group.isEmpty ? nil : group,
+                                   agent: agent.isEmpty ? nil : agent) else {
             problem = "Not connected. Try again once your Mac is back."
             return
         }
         request = r
         focused = false
+    }
+
+    private func add(_ picks: [PendingAttachment]) {
+        (attachments, tooBig) = PendingAttachment.adding(picks, to: attachments)
     }
 }

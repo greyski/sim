@@ -197,7 +197,7 @@ final class PhoneBridge {
                 Log.info("phone bridge: \(device) speaks version \(version ?? 0): \(problem)")
                 return
             }
-            phone.channel.send(Wire.Update.features([Wire.Feature.attachments, Wire.Feature.manage, Wire.Feature.push]))
+            phone.channel.send(Wire.Update.features([Wire.Feature.attachments, Wire.Feature.manage, Wire.Feature.push, Wire.Feature.ping]))
             phone.channel.send(Wire.Update.settings(settings))
             phone.channel.send(Wire.Update.profile(profile))
             phone.channel.send(Wire.Update.buddies(buddies))
@@ -295,6 +295,8 @@ final class PhoneBridge {
             queueBuddies()
         case .pushToken(let token, let sandbox):
             Push.save(token.map { Push.Target(token: $0, sandbox: sandbox) })
+        case .ping:
+            phone.channel.send(Wire.Update.pong)
         }
     }
 

@@ -66,6 +66,7 @@ extension Sandboxed {
             .action(.send(chat: "c", text: "hi")),
             .action(.message(chat: "c", text: "look", shown: nil, files: [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])),
             .action(.hello(device: "phone", version: Wire.version)),
+            .action(.ping), .update(.pong),
         ])
         func wireRoundTrips(_ frame: Frame) throws {
             #expect(try frame.decoded().json() == frame.json())

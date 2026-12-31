@@ -163,6 +163,8 @@ public enum Wire {
         public static let manage = "manage"
         /// `Action.pushToken`: the Mac sends a push through the relay when a buddy is done.
         public static let push = "push"
+        /// `Action.ping`: the Mac answers `Update.pong`, so the phone can tell it stopped responding.
+        public static let ping = "ping"
     }
 
     /// App-wide settings the phone shows and can change.
@@ -214,6 +216,8 @@ public enum Wire {
         /// Something the person asked for didn't work, or is under way ("Writing a summary…").
         /// `done` is false while it's still going.
         case notice(text: String, done: Bool)
+        /// The answer to `Action.ping`.
+        case pong
     }
 
     /// Phone to Mac.
@@ -258,5 +262,7 @@ public enum Wire {
         /// The phone's push token, for a Mac listing `Feature.push`; nil stops pushes.
         /// `sandbox` is true for development builds.
         case pushToken(token: String?, sandbox: Bool)
+        /// Asks a Mac listing `Feature.ping` whether it's still responding.
+        case ping
     }
 }

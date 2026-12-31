@@ -46,7 +46,10 @@ struct SIMPhoneApp: App {
                 Text(p.relay.map { "Away from home it connects through \($0.host ?? $0.absoluteString)." }
                      ?? "Only pair with a Mac you own.")
             }
-            .onChange(of: phase) { if phase == .active { link.resume() } }
+            .onChange(of: phase, initial: true) { old, new in
+                link.setActive(new == .active)
+                if new == .active, old != new { link.resume() }
+            }
             #if DEBUG
             // Debug builds keep the screen on while signed on, for testing the connection.
             .onChange(of: link.signedOn, initial: true) { UIApplication.shared.isIdleTimerDisabled = link.signedOn }

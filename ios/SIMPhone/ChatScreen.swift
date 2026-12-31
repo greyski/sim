@@ -24,7 +24,8 @@ struct ChatScreen: View {
                     .padding(.vertical, 6)
             }
             TranscriptView(chat: chat, composing: composing, finding: $finding, findText: $findText)
-            if buddy?.elsewhere == true { ElsewhereNote(chat: chat) }
+            if !link.macReachable && link.signedOn { UnreachableNote() }
+            else if buddy?.elsewhere == true { ElsewhereNote(chat: chat) }
             else if buddy?.signedOut == true { SignedOutNote(chat: chat) }
             Composer(chat: chat, composing: $composing)
         }
@@ -91,6 +92,21 @@ private struct SignedOutNote: View {
                  title: "\(link.agentName(link.buddy(chat)?.agent)) is signed off on your Mac.",
                  message: "Sign on there to keep chatting. Everything here stays saved.") {}
             .chatNoteInsets()
+    }
+}
+
+/// Shown while the Mac can't be reached (asleep, closed, or SIM isn't running), with
+/// Try Again; nothing typed meanwhile is sent or held.
+struct UnreachableNote: View {
+    private var link = PhoneLink.shared
+
+    var body: some View {
+        ChatNote(symbol: "laptopcomputer.slash",
+                 title: "Can't reach \(link.macName ?? "your Mac")",
+                 message: link.problem ?? "It may be asleep or closed, or SIM isn't running. Messages can't send until it's back.") {
+            if link.connecting { ProgressView() } else { Button("Try Again") { link.resume() }.buttonStyle(.bordered) }
+        }
+        .chatNoteInsets()
     }
 }
 
@@ -219,6 +235,7 @@ private struct HeaderModelTag: View {
                 ForEach(link.models(for: buddy?.agent)) { Text($0.label).tag($0.alias) }
             }
         }
+        .disabled(!link.macReachable)
         .sensoryFeedback(.selection, trigger: picks)
         .accessibilityLabel("Model: \(buddy?.model ?? "Default")")
         .accessibilityHint("Picks the model this buddy uses")
@@ -754,7 +771,7 @@ private struct Composer: View {
     @State private var draft = ""
     @State private var focused = false
     @State private var sends = 0
-    /// The last send couldn't go out or be held, so the draft stayed.
+    /// The last send couldn't go out, so the draft stayed.
     @State private var unsent = false
     /// Photos and files waiting to go with the next message.
     @State private var attachments: [PendingAttachment] = []
@@ -774,9 +791,8 @@ private struct Composer: View {
 
     var body: some View {
         let tint = link.buddy(chat)?.look ?? Tint.all[0]
-        let held = link.outbox.count { $0.chat == chat }
         VStack(spacing: 6) {
-            if let note = note(held: held) {
+            if let note = note() {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -789,7 +805,6 @@ private struct Composer: View {
             recallChips(tint)
             field(tint)
         }
-        .animation(.smooth(duration: 0.2), value: held)
         .animation(.smooth(duration: 0.2), value: attachments)
         .animation(.smooth(duration: 0.2), value: unsent)
         .animation(.smooth(duration: 0.2), value: focused && draft.isEmpty)
@@ -824,13 +839,9 @@ private struct Composer: View {
     }
 
     /// Why messages aren't going out right now, if they aren't.
-    private func note(held: Int) -> String? {
+    private func note() -> String? {
         if tooBig { return PendingAttachment.tooBigNote }
-        if unsent, !attachments.isEmpty { return "Not connected. Photos and files send once your Mac is back." }
-        if unsent, !pasted.isEmpty { return "Not connected. Long pastes send once your Mac is back." }
-        if unsent { return "Not connected, and too many messages are waiting. Try again once your Mac is back." }
-        if held == 1 { return "Not connected. Your message will send when your Mac is back." }
-        if held > 1 { return "Not connected. \(held) messages will send when your Mac is back." }
+        if unsent { return "Your Mac stopped answering, so this didn't send. It's still here to try again." }
         return nil
     }
 
@@ -903,9 +914,10 @@ private struct Composer: View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         let stop = busy && empty
         let readOnly = link.buddy(chat).map { $0.elsewhere == true || $0.signedOut == true } ?? false
-        let canSend = !empty && !readOnly
+        let reachable = link.macReachable
+        let canSend = !empty && !readOnly && reachable
         return HStack(alignment: .bottom, spacing: 10) {
-            if link.canAttach { AttachButton(tint: tint, add: add) }
+            if link.canAttach { AttachButton(tint: tint, add: add).disabled(!reachable) }
             ComposerField(placeholder: "Message \(link.buddy(chat)?.screenName ?? "")", text: $draft, focused: $focused,
                           pasteImages: link.canAttach ? { add(PendingAttachment.pasted($0)) } : nil)
                 .padding(.horizontal, 12)
@@ -937,10 +949,10 @@ private struct Composer: View {
                     }
                 }
                 .frame(width: 42, height: 42)
-                .opacity(stop || canSend ? 1 : 0.4)
+                .opacity((stop && reachable) || canSend ? 1 : 0.4)
             }
             .buttonStyle(.plain)
-            .disabled(!stop && !canSend)
+            .disabled(stop ? !reachable : !canSend)
             .accessibilityLabel(stop ? "Stop" : "Send")
         }
     }

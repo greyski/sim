@@ -34,9 +34,6 @@ final class PhoneLink {
     func usage(for agent: String?) -> UsageLimits? { agent.flatMap { usageByAgent[$0] } ?? usage }
     /// Reaching the Mac through the relay rather than the local network.
     private(set) var viaRelay = false
-    /// Messages sent while no connection was up, delivered once one is.
-    private(set) var outbox: [(chat: String, text: String)] = []
-    static let outboxLimit = 20
     /// What the Mac said it can do beyond the wire version; see `Wire.Feature`.
     private(set) var features: Set<String> = []
     /// The Mac takes files with messages.
@@ -94,7 +91,11 @@ final class PhoneLink {
     }
 
     /// The connection in use: the local one when it's up, otherwise the relay.
-    @ObservationIgnored private var channel: (any FrameChannel)?
+    @ObservationIgnored private var channel: (any FrameChannel)? { didSet { reachable = channel != nil } }
+    /// A connection to the Mac is up and answering.
+    private(set) var reachable = false
+    /// Pings the Mac while the app is in front, to notice it stopped answering.
+    @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var lan: WireChannel?
     @ObservationIgnored private var relay: RelayChannel?
     @ObservationIgnored private var timeout: Task<Void, Never>?
@@ -153,7 +154,6 @@ final class PhoneLink {
         lines = [:]
         status = [:]
         openChats = []
-        outbox = []
         features = []
         settings = nil
         notice = nil
@@ -225,6 +225,32 @@ final class PhoneLink {
 
     func isOpen(_ chat: String) -> Bool { openChats.contains(chat) }
 
+    /// The Mac can be reached right now; when it can't, nothing is sent or held.
+    var macReachable: Bool { demo || reachable }
+
+    static let unreachable = "Can't reach your Mac right now. Try again once it's awake and SIM is open."
+
+    /// While the app is in front, pings a Mac that answers pings every 15 seconds
+    /// and drops a connection that stays silent, so a sleeping Mac shows as unreachable.
+    func setActive(_ active: Bool) {
+        heartbeat?.cancel()
+        heartbeat = nil
+        guard active, !demo else { return }
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard let self, !Task.isCancelled else { return }
+                guard let c = self.channel, c.isReady, self.features.contains(Wire.Feature.ping) else { continue }
+                let before = self.heard
+                c.send(Wire.Action.ping)
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled, self.channel === c, self.heard == before else { continue }
+                Events.record("link.silent")
+                self.lost(c)
+            }
+        }
+    }
+
     /// Gives the Mac this device's push token, once both are ready.
     func sendPushToken() {
         guard canPush, let token = Push.shared.token else { return }
@@ -248,12 +274,7 @@ final class PhoneLink {
             Sample.reply(to: t, in: chat, link: self)
             return true
         }
-        guard let c = channel, c.isReady else {
-            guard wantsOn, outbox.count < Self.outboxLimit else { return false }
-            outbox.append((chat, t))
-            connect()
-            return true
-        }
+        guard let c = channel, c.isReady else { return false }
         c.send(Wire.Action.send(chat: chat, text: t))
         return true
     }
@@ -396,7 +417,7 @@ final class PhoneLink {
 
     private func manage(_ a: Wire.Action) {
         guard canManage, let c = channel, c.isReady else {
-            notice = Notice(text: "Not connected. Try again once your Mac is back.", done: true)
+            notice = Notice(text: Self.unreachable, done: true)
             return
         }
         c.send(a)
@@ -473,10 +494,6 @@ final class PhoneLink {
             if let why = Wire.versionProblem(mac: v, phone: Wire.version) {
                 return dropped(why, event: "version", ["mac": String(v), "phone": String(Wire.version)])
             }
-            // The Mac answered and speaks our version: deliver what was held.
-            guard let c = channel else { return }
-            for m in outbox { c.send(Wire.Action.send(chat: m.chat, text: m.text)) }
-            outbox = []
         case .profile(let p):
             profile = p
             hasProfile = true
@@ -506,6 +523,7 @@ final class PhoneLink {
         case .settings(let st): settings = st
         case .opened(let request, let chat): started[request] = chat
         case .notice(let text, let done): notice = Notice(text: text, done: done)
+        case .pong: break
         }
     }
 

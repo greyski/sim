@@ -84,13 +84,8 @@ struct BuddyListScreen: View {
                 .padding(.bottom, 8)
                 .background(me.body.ignoresSafeArea())
                 .safeAreaInset(edge: .top) {
-                    if let p = link.problem {
-                        Label(p, systemImage: "wifi.exclamationmark")
-                            .font(.footnote)
-                            .padding(10)
-                            .frame(maxWidth: .infinity)
-                            .background(.yellow.opacity(0.25))
-                            .onTapGesture { link.resume() }
+                    if link.problem != nil || (link.signedOn && !link.macReachable) {
+                        UnreachableNote()
                     } else if link.buddies.isEmpty && !link.signedOn {
                         HStack(spacing: 8) {
                             ProgressView()
@@ -270,6 +265,7 @@ struct BuddyListScreen: View {
         if link.canManage {
             ToolbarItem(placement: .topBarLeading) {
                 Button("New IM", systemImage: "square.and.pencil") { ui.composing = true }
+                    .disabled(!link.macReachable)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {

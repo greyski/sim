@@ -631,9 +631,14 @@ private struct LineView: View, Equatable {
                     let head = ChatLine.head(chat.screenName, color: Classic.shared.on ? Classic.buddyBlue : chat.tint.color)
                     message(ChatLine.lead(head, r))
                 }
-                if let c = line.choices { ChoiceCard(choices: c, answered: answered, chat: chat) }
+                if let c = line.choices {
+                    ChoiceCard(choices: c, answered: answered, accent: accent, ink: Theme.ink, fill: Theme.band) {
+                        chat.send($0)
+                    }
+                }
                 if let offer = line.split {
-                    ChoiceCard(choices: offer.question, answered: answered, chat: chat) {
+                    ChoiceCard(choices: offer.question, answered: answered, accent: accent, ink: Theme.ink,
+                               fill: Theme.band) {
                         TopicSplit.answer($0, offer: offer, line: line, in: chat)
                     }
                 }
@@ -651,6 +656,9 @@ private struct LineView: View, Equatable {
                 .textSelection(.enabled)
         }
     }
+
+    /// Choice cards take the chat's tint, or Classic Mode's selection blue.
+    private var accent: Color { Classic.shared.on ? Classic.selection : chat.tint.color }
 
     private func message(_ s: AttributedString) -> some View {
         let classic = Classic.shared.on
@@ -670,130 +678,5 @@ private struct LineView: View, Equatable {
             if let a = Range(r, in: out) { out[a].backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.6) }
         }
         return out
-    }
-}
-
-/// A question from the agent: one button per option, or checkboxes plus Send.
-/// Stays clickable while the agent works; the answer is sent like any message typed mid-reply.
-struct ChoiceCard: View {
-    let choices: Choices
-    let answered: Bool
-    let chat: Chat
-    /// Handles a single-choice pick; by default it's sent as the answer.
-    let pick: ((String) -> Void)?
-    @State private var picks: Set<String>
-
-    /// `picks` pre-ticks options; tests use it to draw a ticked card.
-    init(choices: Choices, answered: Bool, chat: Chat, picks: Set<String> = [],
-         pick: ((String) -> Void)? = nil) {
-        self.choices = choices
-        self.answered = answered
-        self.chat = chat
-        self.pick = pick
-        _picks = State(initialValue: picks)
-    }
-
-    var body: some View {
-        let enabled = !answered
-        let accent = Classic.shared.on ? Classic.selection : chat.tint.color
-        VStack(alignment: .leading, spacing: 6) {
-            if !choices.question.isEmpty {
-                Text(choices.question).font(.body.weight(.semibold))
-            }
-            ForEach(choices.options, id: \.self) { option in
-                if choices.multiple {
-                    let on = picks.contains(option)
-                    ChoiceOption(title: option, checked: on, enabled: enabled, accent: accent) {
-                        if on { picks.remove(option) } else { picks.insert(option) }
-                    }
-                } else {
-                    ChoiceOption(title: option, checked: nil, enabled: enabled, accent: accent) {
-                        if let pick { pick(option) } else { chat.send(Choices.answer(option)) }
-                    }
-                }
-            }
-            if choices.multiple && !answered {
-                HStack {
-                    Text("Pick any, or type your own answer.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Send") { chat.send(choices.answer(picks: picks)) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(accent)
-                        .disabled(picks.isEmpty)
-                }
-            } else if !answered {
-                Text("Or type your own answer.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: 420, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.band.opacity(0.6)))
-    }
-}
-
-/// One answer row in a `ChoiceCard`. `checked` is nil for single choice.
-struct ChoiceOption: View {
-    let title: String
-    let checked: Bool?
-    let enabled: Bool
-    let accent: Color
-    let action: () -> Void
-    @State private var hovering: Bool
-
-    /// `hovering` starts the row highlighted; tests use it to draw the hover look.
-    init(title: String, checked: Bool?, enabled: Bool, accent: Color,
-         hovering: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.checked = checked
-        self.enabled = enabled
-        self.accent = accent
-        self.action = action
-        _hovering = State(initialValue: hovering)
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let checked {
-                    Checkbox(on: checked, tint: accent)
-                }
-                Text(title).frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .buttonStyle(OptionStyle(hovering: hovering && enabled, checked: checked == true, accent: accent))
-        .disabled(!enabled)
-        .onContinuousHover { phase in
-            switch phase {
-            case .active:
-                hovering = true
-                if enabled { NSCursor.pointingHand.set() }
-            case .ended:
-                hovering = false
-                NSCursor.arrow.set()
-            }
-        }
-    }
-}
-
-/// The fill behind a `ChoiceOption`: darker on hover and press, tinted when ticked.
-private struct OptionStyle: ButtonStyle {
-    let hovering: Bool
-    let checked: Bool
-    let accent: Color
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let fill: Color = checked ? accent.opacity(configuration.isPressed ? 0.32 : hovering ? 0.26 : 0.18)
-            : Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.11 : 0.06)
-        configuration.label
-            .foregroundStyle(Theme.ink.opacity(isEnabled ? 1 : 0.45))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(fill))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }

@@ -217,17 +217,6 @@ extension Image {
     }
 }
 
-/// A checkbox symbol, filled with `tint` when on.
-struct Checkbox: View {
-    let on: Bool
-    let tint: Color
-
-    var body: some View {
-        Image(systemName: on ? "checkmark.square.fill" : "square")
-            .foregroundStyle(on ? tint : .secondary)
-    }
-}
-
 /// Lays children out left to right, wrapping onto a new row when one fills up.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6

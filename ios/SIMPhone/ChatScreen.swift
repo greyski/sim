@@ -652,12 +652,10 @@ private struct LineView: View, Equatable {
                         .contextMenu { copyButton }
                 }
                 if let c = line.choices {
-                    ChoiceCard(choices: c, answered: line.answered == true, tint: tint) { answer in
-                        PhoneLink.shared.send(answer, to: chat)
-                    }
+                    card(c) { PhoneLink.shared.send($0, to: chat) }
                 }
                 if let offer = line.split {
-                    ChoiceCard(choices: offer.question, answered: line.answered == true, tint: tint) { option in
+                    card(offer.question) { option in
                         if option == SplitOffer.startOption {
                             PhoneLink.shared.acceptSplit(line.id, in: chat)
                         } else {
@@ -682,6 +680,12 @@ private struct LineView: View, Equatable {
                 .foregroundStyle(.red)
                 .contextMenu { copyButton }
         }
+    }
+
+    /// A question card, with a light tap on every press and rows tall enough to touch.
+    private func card(_ choices: Choices, answer: @escaping (String) -> Void) -> some View {
+        ChoiceCard(choices: choices, answered: line.answered == true, accent: tint.color, minOptionHeight: 44,
+                   tapped: { UIImpactFeedbackGenerator(style: .light).impactOccurred() }, answer: answer)
     }
 
     private func head(_ name: String, _ color: Color) -> AttributedString {
@@ -844,118 +848,6 @@ private struct MessageBody: View {
             }
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-    }
-}
-
-// MARK: Cards
-
-/// A question from the agent: one button per option, or checkboxes plus Send.
-/// Stays tappable while the agent works; the answer goes out like any message.
-private struct ChoiceCard: View {
-    let choices: Choices
-    let answered: Bool
-    let tint: Tint
-    /// Gets the answer: the picked option, or the ticked ones joined.
-    let answer: (String) -> Void
-    @State private var picks: Set<String> = []
-    @State private var taps = 0
-
-    var body: some View {
-        let enabled = !answered
-        VStack(alignment: .leading, spacing: 8) {
-            if !choices.question.isEmpty {
-                Text(choices.question).font(.body.weight(.semibold))
-            }
-            ForEach(choices.options, id: \.self) { option in
-                if choices.multiple {
-                    let on = picks.contains(option)
-                    ChoiceOption(title: option, checked: on, tint: tint) {
-                        taps += 1
-                        if on { picks.remove(option) } else { picks.insert(option) }
-                    }
-                } else {
-                    ChoiceOption(title: option, checked: nil, tint: tint) {
-                        taps += 1
-                        answer(Choices.answer(option))
-                    }
-                }
-            }
-            .disabled(!enabled)
-            footer
-        }
-        .padding(12)
-        .frame(maxWidth: 440, alignment: .leading)
-        .background(tint.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(tint.border))
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
-    }
-
-    @ViewBuilder
-    private var footer: some View {
-        if answered {
-            Label("Answered", systemImage: "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else if choices.multiple {
-            HStack {
-                Text("Pick any, or type your own answer.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Send") {
-                    taps += 1
-                    answer(choices.answer(picks: picks))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(tint.color)
-                .disabled(picks.isEmpty)
-            }
-        } else {
-            Text("Or type your own answer.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// One answer row in a `ChoiceCard`. `checked` is nil for single choice.
-private struct ChoiceOption: View {
-    let title: String
-    let checked: Bool?
-    let tint: Tint
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                if let checked {
-                    Image(systemName: checked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(checked ? tint.color : .secondary)
-                        .imageScale(.large)
-                }
-                Text(title).frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .buttonStyle(OptionStyle(checked: checked == true, tint: tint))
-        .accessibilityAddTraits(checked == true ? .isSelected : [])
-    }
-}
-
-/// The fill behind a `ChoiceOption`: darker while pressed, tinted when ticked.
-private struct OptionStyle: ButtonStyle {
-    let checked: Bool
-    let tint: Tint
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let fill: Color = checked ? tint.color.opacity(configuration.isPressed ? 0.32 : 0.18)
-            : Color.primary.opacity(configuration.isPressed ? 0.14 : 0.06)
-        configuration.label
-            .foregroundStyle(Color.primary.opacity(isEnabled ? 1 : 0.45))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

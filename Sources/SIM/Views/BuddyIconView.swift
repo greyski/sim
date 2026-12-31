@@ -104,19 +104,3 @@ private extension View {
         background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor.opacity(0.25) : .clear))
     }
 }
-
-extension View {
-    /// The pointing-hand cursor on hover while enabled (macOS 14 has no `pointerStyle`).
-    /// Apply it before `.disabled` so it sees the control's state.
-    func handCursor() -> some View { modifier(HandCursor()) }
-}
-
-private struct HandCursor: ViewModifier {
-    @Environment(\.isEnabled) private var enabled
-
-    func body(content: Content) -> some View {
-        content.onContinuousHover { phase in
-            if case .active = phase, enabled { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
-        }
-    }
-}

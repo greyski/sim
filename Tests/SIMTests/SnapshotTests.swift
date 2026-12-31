@@ -202,11 +202,16 @@ extension Sandboxed.Windows {
         func choiceStates(_ look: Look) throws {
             let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [], screenName: Sandbox.buddies[1].name)
             let accent = look == .classic ? Classic.selection : chat.tint.color
+            // Built before `snap` turns Classic Mode on, so the theme is picked by hand.
+            let ink = look == .classic ? Color.black : Design.ink
+            let fill = look == .classic ? Classic.beige : Design.band
             let card = Choices(question: "Which toppings?", options: ["Cheese (Recommended)", "Olives", "Basil"], multiple: true)
             let view = VStack(alignment: .leading, spacing: 12) {
-                ChoiceCard(choices: card, answered: false, chat: chat, picks: ["Cheese (Recommended)", "Basil"])
-                ChoiceOption(title: "Plain", checked: nil, enabled: true, accent: accent) {}
-                ChoiceOption(title: "Hovered", checked: nil, enabled: true, accent: accent, hovering: true) {}
+                ChoiceCard(choices: card, answered: false, accent: accent, ink: ink, fill: fill,
+                           picks: ["Cheese (Recommended)", "Basil"]) { _ in }
+                ChoiceOption(title: "Plain", checked: nil, enabled: true, accent: accent, ink: ink) {}
+                ChoiceOption(title: "Hovered", checked: nil, enabled: true, accent: accent, ink: ink,
+                             hovering: true) {}
             }
             .padding(16)
             .frame(width: 460, alignment: .topLeading)

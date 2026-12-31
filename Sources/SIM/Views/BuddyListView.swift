@@ -10,11 +10,6 @@ final class BuddyListUI {
     /// Open Merge Chats sheet, with the chats ticked when it opened.
     var merging: MergeRequest?
 
-    struct MergeRequest: Identifiable {
-        let id = UUID()
-        let preselected: [String]
-    }
-
     func merge(_ ids: [String] = []) { merging = MergeRequest(preselected: ids) }
 
     private(set) var collapsed: Set<String> =
@@ -120,7 +115,7 @@ struct BuddyListView: View {
 
     /// All groups, minus the fallback group when it's empty.
     private var shownGroups: [String] {
-        state.groups.groups.filter { $0 != GroupStore.fallback || !(state.members[$0] ?? []).isEmpty }
+        state.groups.groups.filter { BuddyGroups.isShown($0, members: state.members[$0]?.count ?? 0) }
     }
 
     private var list: some View {
@@ -228,15 +223,8 @@ private struct GroupHeader: View {
         let state = AppState.shared
         let open = members.filter { state.isOnline($0.id) }.count
         Button { ui.toggle(name) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: collapsed ? "arrowtriangle.right.fill" : "arrowtriangle.down.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(Classic.shared.on ? Color.black : Tint.coral.color)
-                Text("\(name) (\(open)/\(members.count))")
-                    .font(.system(size: 13, weight: .bold))
-                Spacer()
-            }
-            .foregroundStyle(Theme.ink)
+            GroupHeaderLabel(name: name, online: open, total: members.count, open: !collapsed,
+                             accent: Classic.shared.on ? Color.black : Tint.coral.color, ink: Theme.ink)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(targeted ? Theme.band : Color.clear)
@@ -248,7 +236,7 @@ private struct GroupHeader: View {
         } isTargeted: { targeted = $0 }
         .contextMenu {
             Button("New Group…") { ui.newGroup() }
-            if name != GroupStore.fallback {
+            if name != BuddyGroups.fallback {
                 Button("Rename Group…") { ui.renameGroup(name) }
             }
             if members.count > 1 {
@@ -256,7 +244,7 @@ private struct GroupHeader: View {
             }
             Button("Move Up") { state.moveGroup(name, by: -1) }
             Button("Move Down") { state.moveGroup(name, by: 1) }
-            if name != GroupStore.fallback {
+            if name != BuddyGroups.fallback {
                 Divider()
                 Button("Delete Group", role: .destructive) { state.deleteGroup(name) }
             }
@@ -278,17 +266,10 @@ private struct BuddyRow: View {
         Button {
             IMWindows.show(IMRef(key: b.id))
         } label: {
-            HStack(spacing: 6) {
-                let lit = Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent)
-                Silhouette(icon: IconCatalog.person,
-                           color: p.isOn || p.busy ? lit : Color.gray.opacity(0.5), size: 14)
-                    .help(Backends.get(b.backend).name)
-                MarqueeText(text: ScreenNameBook.shared.names[b.id] ?? b.title, color: lit, active: p.busy, pace: p.pace)
-                    .font(.system(size: 13, weight: p.isOn ? .semibold : .regular))
-                    .foregroundStyle(p.isOn ? Color.primary : Color.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
+            BuddyRowLabel(name: ScreenNameBook.shared.names[b.id] ?? b.title,
+                          color: Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent),
+                          online: p.isOn, lit: p.isOn || p.busy, busy: p.busy, pace: p.pace,
+                          markHelp: Backends.get(b.backend).name)
             .padding(.leading, 22)
             .padding(.trailing, 8)
             .padding(.vertical, 2)

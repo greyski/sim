@@ -4,7 +4,7 @@ import SwiftUI
 struct MergeWindow: View {
     @MainActor @Observable final class Requests {
         static let shared = Requests()
-        var current = BuddyListUI.MergeRequest(preselected: [])
+        var current = MergeRequest(preselected: [])
     }
 
     private var requests = Requests.shared

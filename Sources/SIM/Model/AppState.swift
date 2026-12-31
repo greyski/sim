@@ -188,7 +188,7 @@ final class AppState {
 
     func renameGroup(_ old: String, to new: String) {
         let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !n.isEmpty, n != old, old != GroupStore.fallback else { return }
+        guard !n.isEmpty, n != old, old != BuddyGroups.fallback else { return }
         var gs = groups
         if let i = gs.groups.firstIndex(of: old) {
             if gs.groups.contains(n) { gs.groups.remove(at: i) } else { gs.groups[i] = n }
@@ -199,11 +199,11 @@ final class AppState {
 
     /// Deletes a group; its buddies go back to Buddies.
     func deleteGroup(_ name: String) {
-        guard name != GroupStore.fallback else { return }
+        guard name != BuddyGroups.fallback else { return }
         var gs = groups
         gs.groups.removeAll { $0 == name }
         for (id, g) in gs.assign where g == name {
-            gs.assign[id] = GroupStore.fallback
+            gs.assign[id] = BuddyGroups.fallback
         }
         commit(gs)
     }

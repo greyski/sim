@@ -24,14 +24,6 @@ final class BuddyListUI {
     /// Bumped on each action, to play a light tap.
     private(set) var taps = 0
 
-    struct MergeRequest: Identifiable {
-        let id = UUID()
-        let preselected: [String]
-    }
-
-    /// The Mac's catch-all group: it can't be renamed or deleted, and it's hidden while empty.
-    static let fallbackGroup = "Buddies"
-
     func tap() { taps += 1 }
 
     func rename(_ b: Wire.Buddy) {
@@ -158,7 +150,7 @@ struct BuddyListScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Its buddies move to \(BuddyListUI.fallbackGroup).")
+            Text("Its buddies move to \(BuddyGroups.fallback).")
         }
         .confirmationDialog(ui.deletePermanently ? "Permanently delete \"\(ui.deleting?.title ?? "")\"?"
                                                  : "Delete \"\(ui.deleting?.title ?? "")\"?",
@@ -235,7 +227,7 @@ struct BuddyListScreen: View {
 
     /// The groups and buddies in a rounded box, like the Mac's.
     private func list(_ me: Tint) -> some View {
-        let groups = link.groups.filter { $0.name != BuddyListUI.fallbackGroup || !$0.buddies.isEmpty }
+        let groups = link.groups.filter { BuddyGroups.isShown($0.name, members: $0.buddies.count) }
         let names = groups.map(\.name)
         let manage = link.canManage
         return List {
@@ -332,17 +324,9 @@ private struct GroupHeader: View {
         Button {
             withAnimation(.snappy(duration: 0.25)) { ui.toggle(name) }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: open ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(accent)
-                    .frame(width: 14)
-                Text("\(name) (\(online)/\(total))")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 44)
+            GroupHeaderLabel(name: name, online: online, total: total, open: open, accent: accent,
+                             font: .subheadline.weight(.bold))
+                .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -358,23 +342,19 @@ private struct BuddyRow: View {
 
     var body: some View {
         let b = buddy
-        let tint = b.look
-        HStack(spacing: 10) {
-            Silhouette(icon: IconCatalog.person, color: b.online ? tint.color : Color.gray.opacity(0.5), size: 16)
-            BuddyIcon(icon: b.icon, tint: tint, size: 40)
+        // Body text, so the presence figure is a little larger than the Mac's.
+        BuddyRowLabel(name: b.screenName, color: b.look.color, online: b.online, busy: b.busy,
+                      pace: b.pace ?? Pace.normal, font: .body, markSize: 16) {
+            BuddyIcon(icon: b.icon, tint: b.look, size: 40)
                 .saturation(b.online ? 1 : 0)
                 .opacity(b.online ? 1 : 0.5)
-            MarqueeText(text: b.screenName, color: tint.color, active: b.busy, pace: b.pace ?? Pace.normal)
-                .font(.body.weight(b.online ? .semibold : .regular))
-                .foregroundStyle(b.online ? Color.primary : Color.secondary)
-                .lineLimit(1)
+        } badge: {
             if b.elsewhere == true {
                 Image(systemName: "terminal")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
         // Nested under the group's name, like an opened outline.
@@ -431,7 +411,7 @@ private extension View {
     func groupActions(_ name: String, members: [String], first: Bool, last: Bool, manage: Bool,
                       ui: BuddyListUI) -> some View {
         if manage {
-            let fixed = name == BuddyListUI.fallbackGroup
+            let fixed = name == BuddyGroups.fallback
             contextMenu {
                 Button("New Group…", systemImage: "folder.badge.plus") { ui.newGroup() }
                 if !fixed {

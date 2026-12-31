@@ -2,10 +2,8 @@ import Foundation
 
 /// The Buddy List's groups and each chat's group, saved as `groups.json`.
 struct GroupStore: Codable {
-    static let fallback = "Buddies"
-
     /// In display order.
-    var groups: [String] = [GroupStore.fallback]
+    var groups: [String] = [BuddyGroups.fallback]
     /// Session id to group name.
     var assign: [String: String] = [:]
 
@@ -17,7 +15,7 @@ struct GroupStore: Codable {
     /// `fallback` if unassigned or the group is gone.
     func group(of id: String) -> String {
         if let g = assign[id], groups.contains(g) { return g }
-        return GroupStore.fallback
+        return BuddyGroups.fallback
     }
 
     mutating func ensure(_ name: String) {

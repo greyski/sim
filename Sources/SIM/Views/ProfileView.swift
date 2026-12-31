@@ -80,11 +80,7 @@ struct StyleEditor: View {
                 HStack(spacing: 6) {
                     ForEach(Tint.all, id: \.name) { c in
                         Button { setColor(c) } label: {
-                            Wallpaper(motif: "", hue: c.hue)
-                                .frame(width: 22, height: 22)
-                                .clipShape(Circle())
-                                .overlay(Circle().strokeBorder(c == color ? Color.accentColor : .secondary.opacity(0.4),
-                                                               lineWidth: c == color ? 3 : 1))
+                            TintSwatch(c, selected: c == color, size: 22)
                         }
                         .buttonStyle(.plain)
                         .handCursor()

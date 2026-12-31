@@ -23,6 +23,11 @@ extension View {
     /// The pointing-hand cursor on hover while enabled, where there is a cursor to change
     /// (macOS 14 has no `pointerStyle`). Apply it before `.disabled` so it sees the control's state.
     public func handCursor() -> some View { modifier(HandCursor()) }
+
+    /// The soft highlight behind the chosen item in a row or grid of choices.
+    public func pickedHighlight(_ on: Bool) -> some View {
+        background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor.opacity(0.25) : .clear))
+    }
 }
 
 private struct HandCursor: ViewModifier {

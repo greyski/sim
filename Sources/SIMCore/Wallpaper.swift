@@ -162,3 +162,26 @@ private struct ActivityDotsKey: EnvironmentKey {
 private struct WallpaperMotionKey: EnvironmentKey {
     static let defaultValue = true
 }
+
+/// A color choice: a circle of `motif` tiled in the tint, ringed when selected.
+public struct TintSwatch: View {
+    let tint: Tint
+    let motif: String
+    let selected: Bool
+    let size: CGFloat
+
+    public init(_ tint: Tint, motif: String = "", selected: Bool, size: CGFloat) {
+        self.tint = tint
+        self.motif = motif
+        self.selected = selected
+        self.size = size
+    }
+
+    public var body: some View {
+        Wallpaper(motif: motif, hue: tint.hue)
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(selected ? Color.accentColor : .secondary.opacity(0.4),
+                                           lineWidth: selected ? 3 : 1))
+    }
+}

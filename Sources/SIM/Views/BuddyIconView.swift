@@ -42,12 +42,6 @@ struct BuddyIconPicker: View {
     @State private var query = ""
 
     private static let columns = 9
-    /// A symbol per emoji category.
-    private static let symbols: [String: String] = [
-        "Smileys & Emotion": "face.smiling", "People & Body": "hand.wave", "Animals & Nature": "pawprint",
-        "Food & Drink": "fork.knife", "Travel & Places": "car", "Activities": "soccerball",
-        "Objects": "lightbulb", "Symbols": "heart",
-    ]
 
     var body: some View {
         VStack(spacing: 8) {
@@ -57,9 +51,9 @@ struct BuddyIconPicker: View {
                 HStack(spacing: 2) {
                     ForEach(IconCatalog.groups, id: \.self) { g in
                         Button { group = g } label: {
-                            Image(systemName: Self.symbols[g] ?? "square.grid.2x2")
+                            Image(systemName: IconCatalog.symbol(forGroup: g))
                                 .frame(width: 30, height: 24)
-                                .pickedBackground(g == group)
+                                .pickedHighlight(g == group)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -77,7 +71,7 @@ struct BuddyIconPicker: View {
                                 if let i = IconCatalog.image(e.id) { Image(nsImage: i).resizable().padding(4) }
                             }
                             .frame(width: 40, height: 40)
-                            .pickedBackground(e.id == selected)
+                            .pickedHighlight(e.id == selected)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -95,12 +89,5 @@ struct BuddyIconPicker: View {
         .padding(10)
         .frame(width: CGFloat(Self.columns) * 44 + 16)
         .onDisappear { query = "" }   // a search lasts only while the picker is open
-    }
-}
-
-private extension View {
-    /// The highlight behind the chosen tab or icon in the picker.
-    func pickedBackground(_ on: Bool) -> some View {
-        background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor.opacity(0.25) : .clear))
     }
 }

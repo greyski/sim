@@ -58,6 +58,15 @@ public enum IconCatalog {
     /// Category names in order.
     public static let groups: [String] = entries.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } }
 
+    /// An SF Symbol for each category, for category tabs.
+    public static let groupSymbols: [String: String] = [
+        "Smileys & Emotion": "face.smiling", "People & Body": "hand.wave", "Animals & Nature": "pawprint",
+        "Food & Drink": "fork.knife", "Travel & Places": "car", "Activities": "soccerball",
+        "Objects": "lightbulb", "Symbols": "heart",
+    ]
+
+    public static func symbol(forGroup group: String) -> String { groupSymbols[group] ?? "square.grid.2x2" }
+
     private static let byCodepoints: [String: String] = entries.reduce(into: [:]) { m, e in
         let key = e.codepoints.split(separator: "_").compactMap { UInt32($0, radix: 16) }.map { String($0, radix: 16) }.joined(separator: "_")
         if !key.isEmpty, m[key] == nil { m[key] = e.id }

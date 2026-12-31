@@ -134,11 +134,7 @@ private struct TintPicker: View {
                 ForEach(Tint.all, id: \.name) { c in
                     Button { pick(c) } label: {
                         VStack(spacing: 4) {
-                            Wallpaper(motif: motif, hue: c.hue)
-                                .frame(width: 56, height: 56)
-                                .clipShape(Circle())
-                                .overlay(Circle().strokeBorder(c == selected ? Color.accentColor : .secondary.opacity(0.4),
-                                                               lineWidth: c == selected ? 3 : 1))
+                            TintSwatch(c, motif: motif, selected: c == selected, size: 56)
                             Text(c.name.capitalized)
                                 .font(.caption)
                                 .foregroundStyle(c == selected ? .primary : .secondary)
@@ -170,13 +166,6 @@ private struct IconPicker: View {
         _group = State(initialValue: IconCatalog.entries.first { $0.id == selected }?.group ?? IconCatalog.groups.first ?? "")
     }
 
-    /// A symbol per emoji category.
-    private static let symbols: [String: String] = [
-        "Smileys & Emotion": "face.smiling", "People & Body": "hand.wave", "Animals & Nature": "pawprint",
-        "Food & Drink": "fork.knife", "Travel & Places": "car", "Activities": "soccerball",
-        "Objects": "lightbulb", "Symbols": "heart",
-    ]
-
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
@@ -199,9 +188,9 @@ private struct IconPicker: View {
                 HStack(spacing: 0) {
                     ForEach(IconCatalog.groups, id: \.self) { g in
                         Button { group = g } label: {
-                            Image(systemName: Self.symbols[g] ?? "square.grid.2x2")
+                            Image(systemName: IconCatalog.symbol(forGroup: g))
                                 .frame(maxWidth: .infinity, minHeight: 32)
-                                .picked(g == group)
+                                .pickedHighlight(g == group)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -225,7 +214,7 @@ private struct IconPicker: View {
                                 }
                             }
                             .frame(width: 46, height: 46)
-                            .picked(e.id == selected)
+                            .pickedHighlight(e.id == selected)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -242,12 +231,5 @@ private struct IconPicker: View {
             .id(group + "|" + query)   // a new category or search starts at the top
         }
         .onDisappear { query = "" }   // a search lasts only while the picker is open
-    }
-}
-
-private extension View {
-    /// The highlight behind the chosen category or icon.
-    func picked(_ on: Bool) -> some View {
-        background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Color.accentColor.opacity(0.25) : .clear))
     }
 }

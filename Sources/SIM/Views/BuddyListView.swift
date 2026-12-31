@@ -354,8 +354,8 @@ struct PhoneNote: View {
 
     var body: some View {
         let phone = PhoneAccess.shared
-        NoteCard(title: "Chats aren't reaching your phone", symbol: "iphone.slash", message: problem,
-                 lineLimit: 3, closeHelp: "Hide until SIM is next opened", close: phone.dismiss) {
+        NoteCard(title: "Chats aren't reaching your phone", symbol: "iphone.slash", detail: problem,
+                 closeHelp: "Hide until SIM is next opened", close: phone.dismiss) {
             if canSetUp { Button("Set Up…") { phone.setUp() } }
             Button("Try Again") { phone.retry() }
         }
@@ -369,7 +369,7 @@ struct UpdateNote: View {
     var body: some View {
         let updater = Updater.shared
         NoteCard(title: "SIM \(version) is available", symbol: "arrow.down.circle",
-                 message: updater.problem ?? "SIM restarts to update; open chats come back.",
+                 message: updater.problem, detail: "SIM restarts to update; open chats come back.",
                  closeHelp: "Remind me next time", close: updater.dismiss) {
             Button(updater.working ? "Downloading…" : "Update") { updater.update() }
                 .disabled(updater.working)
@@ -380,36 +380,49 @@ struct UpdateNote: View {
     }
 }
 
-/// A note above the Buddy List's bottom bar: a title with a close button,
-/// a short message, and a row of link buttons.
+/// A note above the Buddy List's bottom bar: its symbol and title with a close
+/// button, then a row of actions in the theme's accent.
 struct NoteCard<Actions: View>: View {
     let title: String
     let symbol: String
-    let message: String
-    var lineLimit: Int?
+    /// Shown under the title only when something needs reading, like an error.
+    var message: String?
+    /// More about the note, on hover.
+    var detail: String?
     let closeHelp: String
     let close: () -> Void
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Label(title, systemImage: symbol)
+        let accent = Classic.shared.on ? Classic.buddyBlue : Theme.accent
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(Theme.ink)
+                Text(title)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(Theme.ink)
-                Spacer(minLength: 4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: close) { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(accent)
+                    .handCursor()
                     .help(closeHelp)
             }
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(lineLimit)
-                .fixedSize(horizontal: false, vertical: true)
+            .help(detail ?? "")
+            if let message {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 12) { actions }
-                .buttonStyle(.link)
-                .font(.caption)
+                .buttonStyle(.plain)
+                .foregroundStyle(accent)
+                .font(.caption.weight(.medium))
+                .handCursor()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .noteBackground(Theme.band)

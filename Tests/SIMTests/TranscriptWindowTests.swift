@@ -13,22 +13,20 @@ extension Sandboxed {
             #expect(w.start(count: 200) == 200 - TranscriptWindow.page - 50)
         }
 
-        @Test func scrolledUpPinsThePageAndCountsUnread() {
+        /// Scrolled up, the page holds still and new lines count as unread; at the bottom
+        /// the page moves with them. Coming back down clears the count and keeps the page.
+        @Test(arguments: [false, true])
+        func newLines(following: Bool) {
             var w = TranscriptWindow()
             let start = w.start(count: 100)
-            w.follow(false, count: 100, start: start)
-            w.grew(from: 100, to: 103, following: false)
-            #expect(w.start(count: 103) == start)
-            #expect(w.unread == 3)
-            w.follow(true, count: 103, start: start)
+            w.follow(following, count: 100, start: start)
+            w.grew(from: 100, to: 103, following: following)
+            let page = following ? start + 3 : start
+            #expect(w.start(count: 103) == page)
+            #expect(w.unread == (following ? 0 : 3))
+            w.follow(true, count: 103, start: page)
             #expect(w.unread == 0)
-            #expect(w.start(count: 103) == start)
-        }
-
-        @Test func atTheBottomNewLinesAreNotUnread() {
-            var w = TranscriptWindow()
-            w.grew(from: 10, to: 12, following: true)
-            #expect(w.unread == 0)
+            #expect(w.start(count: 103) == page)
         }
 
         @Test func revealBringsAnEarlierLineIntoThePage() {

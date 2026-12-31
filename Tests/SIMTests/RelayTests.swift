@@ -44,13 +44,11 @@ extension Sandboxed {
             #expect(note.icon == nil && DoneNotification.picture(note) == nil)
         }
 
-        @Test func directionKeysDiffer() {
+        /// Each direction has its own key, so a frame sent back at its sender fails.
+        @Test func reflectedFrameFailsToOpen() throws {
             let a = keys.sealingKey(from: .mac).withUnsafeBytes { Data($0) }
             let b = keys.sealingKey(from: .phone).withUnsafeBytes { Data($0) }
             #expect(a != b)
-        }
-
-        @Test func reflectedFrameFailsToOpen() throws {
             let frame = try keys.seal(Data("send".utf8), from: .phone)
             #expect(throws: (any Error).self) { try keys.open(frame, as: .phone) }
             let back = try keys.seal(Data("update".utf8), from: .mac)
@@ -224,37 +222,6 @@ extension Sandboxed {
             var r = Reassembler()
             #expect(r.add(Data([0, 1, 2])) == nil)
             #expect(r.pending == 0)
-        }
-    }
-
-    @Suite struct RelayPairingTests {
-        @Test func linkWithoutRelayUsesDefault() throws {
-            let p = Pairing.fresh(service: "Studio Mac")
-            #expect(!p.url.absoluteString.contains("r="))
-            let back = try #require(Pairing(url: p.url))
-            #expect(back.relay == nil)
-            #expect(back.relayURL == Pairing.defaultRelay)
-        }
-
-        @Test func linkWithRelayRoundTrips() throws {
-            var p = Pairing.fresh(service: "Studio Mac")
-            p.relay = URL(string: "wss://relay.example.com/sim")
-            let back = try #require(Pairing(url: p.url))
-            #expect(back == p)
-            #expect(back.relayURL.absoluteString == "wss://relay.example.com/sim")
-        }
-
-        @Test func unusableRelayFallsBackToDefault() throws {
-            let p = Pairing.fresh(service: "Mac")
-            let link = p.url.absoluteString + "&r=" + "https://example.com".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-            let back = try #require(Pairing(url: URL(string: link)!))
-            #expect(back.relay == nil)
-        }
-
-        @Test func oldStoredPairingsDecode() throws {
-            let json = #"{"service":"Mac","key":"\#(Data(repeating: 7, count: 32).base64EncodedString())"}"#
-            let p = try JSONDecoder().decode(Pairing.self, from: Data(json.utf8))
-            #expect(p.relay == nil && p.key.count == 32)
         }
     }
 

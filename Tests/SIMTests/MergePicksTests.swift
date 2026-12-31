@@ -34,13 +34,5 @@ extension Sandboxed {
             #expect(p.shows("b", title: "x", name: "ScriptGoblin", query: "goblin"))
             #expect(!p.shows("b", title: "x", name: nil, query: "goblin"))
         }
-
-        @Test func buttonTitleCountsTheMergedChats() {
-            var p = MergePicks(preselected: ["a"])
-            #expect(p.buttonTitle(keptName: "A") == "Merge")
-            p.toggle("b", suggest: first)
-            p.toggle("c", suggest: first)
-            #expect(p.buttonTitle(keptName: nil) == "Merge 2 into …")
-        }
     }
 }

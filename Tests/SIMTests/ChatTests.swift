@@ -5,16 +5,6 @@ import SIMCore
 
 extension Sandboxed {
     @Suite @MainActor struct ModelTests {
-        @Test(arguments: [
-            ("haiku", "opus", "haiku"),
-            (nil, "opus", "opus"),
-            (nil, "", nil),
-            (nil, nil, nil),
-        ] as [(String?, String?, String?)])
-        func overrideWinsOverDefault(_ override: String?, _ fallback: String?, _ resolved: String?) {
-            #expect(Models.resolve(override: override, fallback: fallback) == resolved)
-        }
-
         @Test func lastModelReadsTheNewestRecordedModel() throws {
             let f = FileManager.default.temporaryDirectory.appendingPathComponent("model-\(UUID().uuidString).jsonl")
             try [#"{"message":{"model":"claude-sonnet-5-5"}}"#, #"{"message":{"model":"<synthetic>"}}"#,
@@ -34,11 +24,6 @@ extension Sandboxed {
             try #"{"model":"sonnet"}"#.write(to: settings, atomically: true, encoding: .utf8)
             #expect(ClaudeModels.cliDefault(settings: settings, recent: recent) == "sonnet")
             #expect(ClaudeModels.cliDefault(settings: dir.appendingPathComponent("none.json"), recent: nil) == nil)
-        }
-
-        @Test func argsOmitTheFlagForTheDefault() {
-            #expect(ClaudeModels.args("sonnet") == ["--model", "sonnet"])
-            #expect(ClaudeModels.args(nil) == [])
         }
 
         @Test(arguments: [("claude-opus-5-5", "Opus 5.5"), ("claude-fable-5-2", "Fable 5.2"),

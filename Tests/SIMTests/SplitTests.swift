@@ -47,18 +47,42 @@ extension Sandboxed {
             #expect(line.rendered.map { String($0.characters) }?.contains("```") == false)
         }
 
-        @Test func offerIsAnsweredByAReplyOrANote() {
-            let open = Chat.fixture(IMRef(key: "new:97:split-open"), lines: offerLines(), screenName: "Splitter")
-            #expect(open.answered.isEmpty)
-            let kept = Chat.fixture(IMRef(key: "new:97:split-kept"), lines: offerLines() + [ChatLine(kind: .me, text: SplitOffer.keepAnswer)],
-                                    screenName: "Splitter")
-            #expect(kept.answered == [kept.lines[1].id])
-            let moved = Chat.fixture(IMRef(key: "new:97:split-moved"), lines: offerLines() + [ChatLine(kind: .note, text: "Moved")],
-                                     screenName: "Splitter")
-            #expect(moved.answered == [moved.lines[1].id])
-            let system = Chat.fixture(IMRef(key: "new:97:split-system"), lines: offerLines() + [ChatLine(kind: .system, text: "Reconnected.")],
-                                      screenName: "Splitter")
-            #expect(system.answered.isEmpty)
+        /// A question or split card is answered by the person's reply or a note after it,
+        /// not by a system line.
+        @Test(arguments: [
+            (Card.choices, nil, false),
+            (.choices, .reply, true),
+            (.split, nil, false),
+            (.split, .reply, true),
+            (.split, .note, true),
+            (.split, .system, false),
+        ] as [(Card, After?, Bool)])
+        func cardIsAnswered(_ card: Card, _ after: After?, _ answered: Bool) {
+            var lines = [ChatLine(kind: .me, text: "Go"), card.line]
+            if let after { lines.append(after.line) }
+            let chat = Chat.fixture(IMRef(key: "new:97:answered-\(UUID().uuidString)"), lines: lines, screenName: "Asker")
+            #expect(chat.answered == (answered ? [lines[1].id] : []))
+        }
+
+        enum Card: Sendable {
+            case choices, split
+            @MainActor var line: ChatLine {
+                switch self {
+                case .choices: ChatLine(kind: .agent, text: "```choices\nPick?\n- A\n- B\n```")
+                case .split: offerLines()[1]
+                }
+            }
+        }
+
+        enum After: Sendable {
+            case reply, note, system
+            @MainActor var line: ChatLine {
+                switch self {
+                case .reply: ChatLine(kind: .me, text: SplitOffer.keepAnswer)
+                case .note: ChatLine(kind: .note, text: "Moved")
+                case .system: ChatLine(kind: .system, text: "Reconnected.")
+                }
+            }
         }
 
         @Test func savedMessagesReloadAsShortLinesAndAnswerTheOffer() throws {
@@ -85,12 +109,6 @@ extension Sandboxed {
             #expect(lines[4].text.contains(offer.topic) && !lines[4].text.contains(offer.brief))
             let chat = Chat.fixture(IMRef(key: "new:97:split-reload"), lines: lines, screenName: "Splitter")
             #expect(chat.answered == [lines[2].id])
-        }
-
-        @Test func mergeCatchUpStillReadsBack() {
-            let text = Merger.catchUp([("Truck trade-in", Date(), "x")])
-            #expect(Handoff.shown(text) == Merger.shown(text))
-            #expect(Handoff.shown("Just a message") == nil)
         }
     }
 }

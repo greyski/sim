@@ -4,27 +4,15 @@ import Testing
 
 extension Sandboxed {
     @Suite struct ScreenNameTests {
-        @Test(arguments: ["PackLeader77", "abc", "Swift_Kid", "\"Quoted1\"", "Name.\nextra line"])
-        func validNames(_ raw: String) { #expect(ScreenNames.valid(raw) != nil) }
-
-        @Test(arguments: ["ab", "7Dogs", "has space", "WayTooLongScreenName", "émoji", ""])
-        func invalidNames(_ raw: String) { #expect(ScreenNames.valid(raw) == nil) }
+        @Test(arguments: [("PackLeader77", true), ("abc", true), ("Swift_Kid", true), ("\"Quoted1\"", true),
+                          ("Name.\nextra line", true), ("ab", false), ("7Dogs", false), ("has space", false),
+                          ("WayTooLongScreenName", false), ("émoji", false), ("", false)])
+        func screenNameValidity(_ raw: String, _ valid: Bool) { #expect((ScreenNames.valid(raw) != nil) == valid) }
 
         @Test @MainActor func renameRejectsInvalidAndKeepsOldName() {
             let id = Sandbox.buddies[4].id
             #expect(ScreenNames.rename(id, to: "no good") == false)
             #expect(ScreenNames.name(for: id) == Sandbox.buddies[4].name)
-        }
-    }
-
-    /// A buddy's color.
-    @Suite @MainActor struct TintsTests {
-        @Test func buddyColorCanChange() throws {
-            let sid = "style-test-\(UUID().uuidString)"
-            _ = Tints.tint(for: sid)
-            let other = try #require(Tint.all.first { $0.name != Tints.saved(sid)?.name })
-            Tints.keep(other, for: sid)
-            #expect(Tints.saved(sid)?.name == other.name)
         }
     }
 

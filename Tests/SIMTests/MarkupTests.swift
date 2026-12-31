@@ -4,9 +4,12 @@ import Testing
 
 extension Sandboxed {
     @Suite @MainActor struct MessageHTMLTests {
-        @Test func plainTextIsNotEncoded() {
+        /// Unformatted text travels as plain text both ways.
+        @Test func plainTextStaysPlain() {
             let s = NSAttributedString(string: "hi", attributes: [.font: FormatController.baseFont])
             #expect(MessageHTML.encode(s) == nil)
+            #expect(MessageHTML.decode("just text") == nil)
+            #expect(MessageHTML.plain("just text") == "just text")
         }
 
         /// System colors resolve per appearance, so they're never sent.
@@ -24,11 +27,6 @@ extension Sandboxed {
             let html = try #require(MessageHTML.encode(s))
             #expect(html.contains("COLOR=\"#FF0000\""))
             #expect(MessageHTML.plain(html) == "red & <bold>")
-        }
-
-        @Test func unformattedTextDecodesToNil() {
-            #expect(MessageHTML.decode("just text") == nil)
-            #expect(MessageHTML.plain("just text") == "just text")
         }
     }
 

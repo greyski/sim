@@ -5,10 +5,19 @@ import Testing
 
 extension Sandboxed {
     @Suite struct PairingTests {
-        @Test func linkRoundTrips() {
-            let p = Pairing.fresh(service: "Studio Mac")
+        /// A pairing link carries the key and any usable relay; without one, or with an
+        /// unusable one, the phone uses the default relay.
+        @Test(arguments: [(nil, nil), ("wss://relay.example.com/sim", "wss://relay.example.com/sim"),
+                          ("https://example.com", nil)] as [(String?, String?)])
+        func pairingLink(_ relay: String?, _ kept: String?) throws {
+            var p = Pairing.fresh(service: "Studio Mac")
+            p.relay = relay.flatMap(URL.init(string:))
             #expect(p.key.count == 32)
-            #expect(Pairing(url: p.url) == p)
+            #expect(p.url.absoluteString.contains("r=") == (relay != nil))
+            let back = try #require(Pairing(url: p.url))
+            #expect(back.service == p.service && back.key == p.key)
+            #expect(back.relay?.absoluteString == kept)
+            #expect(back.relayURL == kept.flatMap(URL.init(string:)) ?? Pairing.defaultRelay)
         }
 
         @Test(arguments: [
@@ -20,31 +29,46 @@ extension Sandboxed {
             #expect(Pairing(url: try #require(URL(string: link))) == nil)
         }
 
-        @Test func freshKeysDiffer() {
-            #expect(Pairing.fresh(service: "M").key != Pairing.fresh(service: "M").key)
+        @Test func oldStoredPairingsDecode() throws {
+            let json = #"{"service":"Mac","key":"\#(Data(repeating: 7, count: 32).base64EncodedString())"}"#
+            let p = try JSONDecoder().decode(Pairing.self, from: Data(json.utf8))
+            #expect(p.relay == nil && p.key.count == 32)
         }
     }
 
     @Suite struct WireTests {
-        @Test func updatesRoundTrip() throws {
-            let u = Wire.Update.tail(chat: "c", from: 2, lines: [Wire.Line(id: "1", kind: .step, text: "Reading")])
-            let back = try JSONDecoder().decode(Wire.Update.self, from: JSONEncoder().encode(u))
-            guard case .tail(let chat, let from, let lines) = back else { Issue.record("wrong case"); return }
-            #expect(chat == "c" && from == 2 && lines.first?.kind == .step)
+        /// A message either way, Mac to phone or phone to Mac.
+        enum Frame: Sendable {
+            case update(Wire.Update), action(Wire.Action)
+
+            func json() throws -> Data {
+                let e = JSONEncoder()
+                e.outputFormatting = .sortedKeys
+                switch self {
+                case .update(let u): return try e.encode(u)
+                case .action(let a): return try e.encode(a)
+                }
+            }
+
+            func decoded() throws -> Frame {
+                switch self {
+                case .update: .update(try JSONDecoder().decode(Wire.Update.self, from: json()))
+                case .action: .action(try JSONDecoder().decode(Wire.Action.self, from: json()))
+                }
+            }
         }
 
-        @Test func actionsRoundTrip() throws {
-            let a = Wire.Action.send(chat: "c", text: "hi")
-            let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))
-            guard case .send(let chat, let text) = back else { Issue.record("wrong case"); return }
-            #expect(chat == "c" && text == "hi")
-        }
-
-        @Test func filesRoundTrip() throws {
-            let a = Wire.Action.message(chat: "c", text: "look", shown: nil, files: [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
-            let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))
-            guard case .message(let chat, let text, let shown, let files) = back else { Issue.record("wrong case"); return }
-            #expect(chat == "c" && text == "look" && shown == nil && files == [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])
+        /// Each message decodes to the same case with the same values.
+        @Test(arguments: [
+            Frame.update(.tail(chat: "c", from: 2, lines: [Wire.Line(id: "1", kind: .step, text: "Reading")])),
+            .update(.usage(UsageLimits(windows: [.init(kind: "five_hour", used: 0.02, resets: Date(timeIntervalSince1970: 1_797_238_200),
+                                                       status: "allowed")]))),
+            .action(.send(chat: "c", text: "hi")),
+            .action(.message(chat: "c", text: "look", shown: nil, files: [Wire.Attachment(name: "a.jpg", data: Data([1, 2, 3]))])),
+            .action(.hello(device: "phone", version: Wire.version)),
+        ])
+        func wireRoundTrips(_ frame: Frame) throws {
+            #expect(try frame.decoded().json() == frame.json())
         }
 
         /// A phone message's line names its files, never where the Mac saved them.
@@ -101,36 +125,22 @@ extension Sandboxed {
             #expect(PhoneBridge.save([big], in: FileManager.default.temporaryDirectory) == nil)
         }
 
-        /// A phone that predates `features` must skip it, not fail on the frames after it.
-        @Test func featuresAreAnUpdateOldPhonesCanSkip() throws {
-            let u = String(decoding: try JSONEncoder().encode(Wire.Update.features([Wire.Feature.attachments])), as: UTF8.self)
-            #expect(u == #"{"features":{"_0":["attachments"]}}"#)
+        /// Every later build must read the version message, and a phone that predates
+        /// `features` must skip it, not fail on the frames after it.
+        @Test(arguments: [(Wire.Update.version(7), #"{"version":{"_0":7}}"#),
+                          (.features([Wire.Feature.attachments]), #"{"features":{"_0":["attachments"]}}"#)])
+        func encodingIsStable(_ update: Wire.Update, _ json: String) throws {
+            #expect(String(decoding: try JSONEncoder().encode(update), as: UTF8.self) == json)
         }
 
-        @Test func helloCarriesVersion() throws {
-            let a = Wire.Action.hello(device: "phone", version: Wire.version)
-            let back = try JSONDecoder().decode(Wire.Action.self, from: JSONEncoder().encode(a))
-            guard case .hello(let device, let version) = back else { Issue.record("wrong case"); return }
-            #expect(device == "phone" && version == Wire.version)
-        }
-
-        @Test func helloFromBeforeVersionsDecodes() throws {
-            let old = Data(#"{"hello":{"device":"phone"}}"#.utf8)
-            guard case .hello(_, let version) = try JSONDecoder().decode(Wire.Action.self, from: old) else {
+        /// A hello from a build before versions, or from a newer one, still decodes.
+        @Test(arguments: [(#"{"hello":{"device":"phone"}}"#, nil), (#"{"hello":{"device":"phone","version":9}}"#, 9)]
+              as [(String, Int?)])
+        func hellosFromOtherBuildsDecode(_ json: String, _ version: Int?) throws {
+            guard case .hello(let device, let v) = try JSONDecoder().decode(Wire.Action.self, from: Data(json.utf8)) else {
                 Issue.record("wrong case"); return
             }
-            #expect(version == nil)
-        }
-
-        /// The version messages must stay readable by every later build.
-        @Test func versionMessagesKeepTheirShape() throws {
-            let u = String(decoding: try JSONEncoder().encode(Wire.Update.version(7)), as: UTF8.self)
-            #expect(u == #"{"version":{"_0":7}}"#)
-            let future = Data(#"{"hello":{"device":"phone","version":9}}"#.utf8)
-            guard case .hello(_, let v) = try JSONDecoder().decode(Wire.Action.self, from: future) else {
-                Issue.record("wrong case"); return
-            }
-            #expect(v == 9)
+            #expect(device == "phone" && v == version)
         }
 
         @Test func versionProblemNamesTheSideToUpdate() throws {

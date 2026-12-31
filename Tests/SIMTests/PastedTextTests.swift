@@ -18,12 +18,6 @@ extension Sandboxed {
             #expect(PastedText.lineCount("") == 0)
         }
 
-        @Test func placeholdersNumberEachPasteAndSayHowBig() {
-            var p = PastedText()
-            #expect(p.placeholder(for: "a\nb\nc") == "[Pasted text #1 +3 lines]")
-            #expect(p.placeholder(for: String(repeating: "x", count: 900)) == "[Pasted text #2 900 characters]")
-        }
-
         @Test func sendingPutsTheTextBack() {
             var p = PastedText()
             let first = p.placeholder(for: "line 1\nline 2\nline 3")

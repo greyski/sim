@@ -12,23 +12,18 @@ extension Sandboxed {
             return try #require(SessionIndex.readHeader(url, modified: .now))
         }
 
-        /// SIM names sessions after screen names; that name must not replace the buddy's title.
-        @Test func sessionNameIsNotATitle() throws {
-            let b = try header([
-                #"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
-                #"{"type":"custom-title","customTitle":"ScriptGoblin"}"#,
-                #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
-            ])
-            #expect(b.title == "Fix the build script")
-        }
-
-        @Test func personsOwnRenameStillWins() throws {
-            let b = try header([
-                #"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
-                #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
-                #"{"type":"custom-title","customTitle":"Build fixes"}"#,
-            ])
-            #expect(b.title == "Build fixes")
+        /// SIM names sessions after screen names; that name must not replace the buddy's
+        /// title, but the person's own rename still wins.
+        @Test(arguments: [
+            ([#"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
+              #"{"type":"custom-title","customTitle":"ScriptGoblin"}"#,
+              #"{"type":"agent-name","agentName":"ScriptGoblin"}"#], "Fix the build script"),
+            ([#"{"type":"ai-title","aiTitle":"Fix the build script"}"#,
+              #"{"type":"agent-name","agentName":"ScriptGoblin"}"#,
+              #"{"type":"custom-title","customTitle":"Build fixes"}"#], "Build fixes"),
+        ])
+        func sessionTitle(_ records: [String], _ title: String) throws {
+            #expect(try header(records).title == title)
         }
     }
 
@@ -85,26 +80,25 @@ extension Sandboxed {
     /// Casual replies arrive as one message per paragraph, like separate IMs;
     /// formatted replies stay one message.
     @Suite struct ParagraphTests {
-        @Test func formattedRepliesStayWhole() {
-            let report = "## Summary\n\nFixed it.\n\n### Next\n\nShip it."
-            #expect(Lines.paragraphs(report) == [report])
-            for text in ["Intro.\n\n> quoted", "Intro.\n\n| a | b |\n|---|---|\n| 1 | 2 |",
-                         "Intro.\n\n---\n\nAfter.", "Intro.\n\n```swift\nx\n```", "Steps.\n\n1. one\n2. two"] {
-                #expect(Lines.paragraphs(text) == [text])
-            }
+        /// Blank lines split messages, a lead-in stays with what follows, and anything
+        /// formatted stays whole.
+        @Test(arguments: [
+            ("One.\n\nTwo.\nStill two.\n\n\nThree.", ["One.", "Two.\nStill two.", "Three."]),
+            ("Here's why:\n\nIt broke.\n\nDone.", ["Here's why:\n\nIt broke.", "Done."]),
+            ("## Summary\n\nFixed it.\n\n### Next\n\nShip it.", nil),
+            ("Intro.\n\n> quoted", nil),
+            ("Intro.\n\n| a | b |\n|---|---|\n| 1 | 2 |", nil),
+            ("Intro.\n\n---\n\nAfter.", nil),
+            ("Intro.\n\n```swift\nx\n```", nil),
+            ("Steps.\n\n1. one\n2. two", nil),
+        ] as [(String, [String]?)])
+        func paragraphs(_ text: String, _ expected: [String]?) {
+            #expect(Lines.paragraphs(text) == expected ?? [text])
         }
 
         @Test func questionBlocksAloneDontKeepARepliesWhole() {
             #expect(Lines.paragraphs("Hi.\n\nPick one.\n\n```choices\nWhich?\n- A\n- B\n```").count == 3)
             #expect(!Lines.isFormatted("A #hashtag and 3.5 apples.\n\n#nospace"))
-        }
-
-        @Test func blankLinesSplitMessages() {
-            #expect(Lines.paragraphs("One.\n\nTwo.\nStill two.\n\n\nThree.") == ["One.", "Two.\nStill two.", "Three."])
-        }
-
-        @Test func leadInsStayWithWhatFollows() {
-            #expect(Lines.paragraphs("Here's why:\n\nIt broke.\n\nDone.") == ["Here's why:\n\nIt broke.", "Done."])
         }
 
         @Test func choicesBlockBecomesItsOwnCard() throws {
@@ -134,18 +128,17 @@ extension Sandboxed {
     /// Side answers are told to the main agent as notes; a reloaded chat shows them as the
     /// question and answer, not the note.
     @Suite @MainActor struct TriageTests {
-        @Test func noteReadsBackAsQuestionAndAnswer() {
-            let note = Triage.note(asked: "Did you resume the iOS work?", answered: "Yes, the list screen builds.")
-            let lines = Triage.lines(note + "\n\n" + Triage.note(asked: "And the tests?", answered: "All pass.")
-                                     + "\n\nNow add a login screen.")
-            #expect(lines.map(\.kind) == [.me, .agent, .me, .agent, .me])
-            #expect(lines.map(\.text) == ["Did you resume the iOS work?", "Yes, the list screen builds.",
-                                          "And the tests?", "All pass.", "Now add a login screen."])
-        }
-
-        @Test func noteAloneHasNoTrailingMessage() {
-            let lines = Triage.lines(Triage.note(asked: "Q\nwith two lines", answered: "A"))
-            #expect(lines.map(\.text) == ["Q\nwith two lines", "A"])
+        @Test(arguments: [
+            ([("Did you resume the iOS work?", "Yes, the list screen builds."), ("And the tests?", "All pass.")],
+             "Now add a login screen."),
+            ([("Q\nwith two lines", "A")], nil),
+        ] as [([(String, String)], String?)])
+        func notesReadBackAsQuestionAndAnswer(_ notes: [(String, String)], _ message: String?) {
+            let text = (notes.map { Triage.note(asked: $0.0, answered: $0.1) } + [message].compactMap { $0 })
+                .joined(separator: "\n\n")
+            let lines = Triage.lines(text)
+            #expect(lines.map(\.text) == notes.flatMap { [$0.0, $0.1] } + [message].compactMap { $0 })
+            #expect(lines.map(\.kind) == notes.flatMap { _ in [ChatLine.Kind.me, .agent] } + (message == nil ? [] : [.me]))
         }
 
         /// A side helper works beside the main agent in the same folder, so it must
@@ -178,6 +171,8 @@ extension Sandboxed {
             #expect(text.contains("- **Decided** keep the XLT"))
             #expect(Merger.shown(text) == Merger.shown(count: 2, titles: ["Truck trade-in", "Dealer emails"]))
             #expect(Merger.shown(Merger.catchUp([("Solo", d, "x")])) == Merger.shown(count: 1, titles: ["Solo"]))
+            #expect(Handoff.shown(text) == Merger.shown(text))
+            #expect(Handoff.shown("Just a message") == nil)
         }
     }
 }

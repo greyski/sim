@@ -35,7 +35,7 @@ struct SIMPhoneApp: App {
             }
             .animation(.easeInOut(duration: 0.25), value: link.paired)
             .overlay(alignment: .top) { NoticeBanner() }
-            .tint(Art.coral)
+            .tint(Design.brandText)
             // A link can come from anywhere, so it never re-pairs without asking.
             .onOpenURL { incoming = Pairing(url: $0) }
             .confirmationDialog(incoming.map { "Pair with \($0.service)?" } ?? "",

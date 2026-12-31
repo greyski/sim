@@ -1,4 +1,5 @@
 import AppKit
+import SIMCore
 import SwiftUI
 
 /// Classic Mode: an optional retro theme (blue title bars, beige windows, serif chat text).
@@ -27,17 +28,15 @@ final class Classic {
         NSApp?.appearance = on ? NSAppearance(named: .aqua) : nil
     }
 
-    static let beige = Color(hex: 0xECE9D8)
-    static let white = Color.white
-    static let boxBorder = Color(hex: 0x7F9DB9)
-    static let blue = Color(hex: 0x0A246A)
-    static let selection = Color(hex: 0x316AC5)
-    /// Your own screen name; the buddy's is `buddyBlue`.
-    static let meRed = Color(hex: 0xCC0000)
-    static let buddyBlue = Color(hex: 0x0000CC)
-    static let online = Color(hex: 0x1FA824)
-    /// Solid title-bar blue.
-    static let xpBlue = Color(hex: 0x0A5FD8)
+    static let beige = Design.Classic.beige
+    static let white = Design.Classic.white
+    static let boxBorder = Design.Classic.boxBorder
+    static let blue = Design.Classic.blue
+    static let selection = Design.Classic.selection
+    static let meRed = Design.Classic.meRed
+    static let buddyBlue = Design.Classic.buddyBlue
+    static let online = Design.Classic.online
+    static let xpBlue = Design.Classic.xpBlue
 }
 
 extension View {

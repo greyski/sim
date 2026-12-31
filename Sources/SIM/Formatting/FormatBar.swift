@@ -1,4 +1,5 @@
 import AppKit
+import SIMCore
 import SwiftUI
 
 /// The Classic Mode formatting toolbar. Buttons forward to a `FormatController`.

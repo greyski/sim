@@ -1,4 +1,5 @@
 import AppKit
+import SIMCore
 import SwiftUI
 
 /// Classic Mode formatting as a small HTML subset. The `<HTML><BODY>` wrapper

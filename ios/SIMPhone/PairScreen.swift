@@ -12,7 +12,7 @@ struct PairScreen: View {
             Spacer()
             VStack(spacing: 6) {
                 Art.image("mascot-clear")?.resizable().interpolation(.high).scaledToFit().frame(width: 120)
-                Text("SIM").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Art.coral)
+                Text("SIM").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundStyle(Design.brandText)
                 Text("Slop Instant Messenger").font(.subheadline).foregroundStyle(.secondary)
             }
             // Same height either way, so the logo never moves.
@@ -33,7 +33,7 @@ struct PairScreen: View {
             Spacer().frame(height: 40)
         }
         .frame(maxWidth: .infinity)
-        .background(Art.coral.opacity(0.12).ignoresSafeArea())
+        .background(Design.brandText.opacity(0.12).ignoresSafeArea())
         .fullScreenCover(isPresented: $scanning) {
             PairScanner { url in
                 scanning = false

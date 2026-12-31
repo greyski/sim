@@ -1,4 +1,5 @@
 import AppKit
+import SIMCore
 import SwiftUI
 
 /// Applies formatting toolbar actions to the composer and publishes the

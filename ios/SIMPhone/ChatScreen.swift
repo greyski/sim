@@ -183,13 +183,8 @@ private struct ChatHeader: View {
             DoingBubble(chat: chat)
                 .frame(maxWidth: .infinity, alignment: .leading)
             // Beside the bubble rather than over it, so the bubble always ends first.
-            VStack(alignment: .trailing, spacing: 0) {
-                Spacer(minLength: 0)
-                ModelTag(chat: chat)
-                    .offset(y: 2)
-            }
-            .padding(.leading, 6)
-            .frame(maxHeight: .infinity)
+            ModelTag(chat: chat)
+                .padding(.leading, 6)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -220,23 +215,28 @@ private struct DoingBubble: View {
         let text = doing
         ZStack(alignment: .leading) {
             if let text {
-                HStack(spacing: -1) {
-                    BubbleTail()
-                        .fill(.background)
-                        .frame(width: 12, height: 7)
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 7, height: 12)
-                        .zIndex(1)
-                    Text(text)
-                        .id(text)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
+                Text(text)
+                    .id(text)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Design.ink)
+                    .lineLimit(2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 6)
+                    // Tail and body flattened first, so the see-through fill has no seam.
+                    .background {
+                        HStack(spacing: -1) {
+                            BubbleTail()
+                                .fill(Design.band)
+                                .frame(width: 12, height: 7)
+                                .rotationEffect(.degrees(-90))
+                                .frame(width: 7, height: 12)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Design.band)
+                        }
+                        .compositingGroup()
+                        .opacity(Design.seeThrough)
+                    }
                 .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                 .padding(.leading, 6)
                 .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
@@ -269,18 +269,18 @@ private struct ModelTag: View {
             }
         } label: {
             VStack(spacing: 2) {
-                AgentMark(icon: link.agentIcon(buddy?.agent), color: .primary, size: 18)
+                AgentMark(icon: link.agentIcon(buddy?.agent), color: Design.ink, size: 18)
                 HStack(spacing: 3) {
                     Text(buddy?.model ?? "Default")
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                 }
             }
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(.primary)
+            .foregroundStyle(Design.ink)
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Design.band.opacity(Design.seeThrough), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
         }
         .tint(.primary)

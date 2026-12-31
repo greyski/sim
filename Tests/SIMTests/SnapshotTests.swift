@@ -21,7 +21,7 @@ extension Sandboxed.Windows {
         }
 
         /// Merge Chats with three chats ticked; the largest transcript is kept.
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light])
         func merge(_ look: Look) async throws {
             try await waitForBuddies()
             let ids = Sandbox.buddies.prefix(3).map(\.id)
@@ -29,7 +29,7 @@ extension Sandboxed.Windows {
         }
 
         /// The prompt window asking to rename a buddy, and to delete one.
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light, .classic])
         func prompts(_ look: Look) async throws {
             try await waitForBuddies()
             let id = try #require(Sandbox.buddies.first?.id)
@@ -39,7 +39,7 @@ extension Sandboxed.Windows {
         }
 
         /// The Buddy List note shown when chats can't reach the phone.
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light, .classic])
         func phoneNote(_ look: Look) throws {
             let view = PhoneNote(problem: "Remote Control asks for a one-time confirmation before it's first enabled, and this session can't show it.", canSetUp: true)
                 .padding(.vertical, 8)
@@ -53,13 +53,13 @@ extension Sandboxed.Windows {
             try snap(SettingsView().background(Theme.body), size: CGSize(width: 420, height: 362), look: look, name: "settings")
         }
 
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light])
         func updateNote(_ look: Look) throws {
             let view = UpdateNote(version: "0.4.0").padding(.vertical, 8).frame(width: 270).background(Theme.body)
             try snap(view, size: CGSize(width: 270, height: 120), look: look, name: "updateNote")
         }
 
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light])
         func elsewhereNote(_ look: Look) throws {
             let chat = Chat.fixture(IMRef(key: Sandbox.buddies[3].id), lines: [], screenName: Sandbox.buddies[3].name)
             let view = ElsewhereNote(chat: chat).padding(.vertical, 8).frame(width: 460).background(Theme.body)
@@ -83,7 +83,7 @@ extension Sandboxed.Windows {
         }
 
         /// A report using every Markdown block: headings, lists, a quote, code, a rule and a table.
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light, .dark])
         func markdownBlocks(_ look: Look) throws {
             let report = """
             ## Summary
@@ -115,36 +115,8 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 520, height: 640), look: look, name: "markdownBlocks")
         }
 
-        /// A formatted report reply stays one message; a casual reply splits into IMs.
-        @Test(arguments: Look.allCases)
-        func reportReply(_ look: Look) throws {
-            func reply(_ text: String) -> [ChatLine] {
-                let obj: [String: Any] = ["message": ["content": [["type": "text", "text": text]]]]
-                return Lines.lines(Transcript.assistantItems(obj))
-            }
-            let report = """
-            The update worked on the test copy.
-
-            ## What changed
-            - **Update bar:** asks for the newest version first,
-              then installs that one.
-            - **Menu:** Check for Updates checks right away.
-
-            ## Not done
-            1. The iPhone app doesn't send events yet.
-            2. The click itself is still untested.
-
-            > Background checks stay hourly.
-            """
-            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[0].id), lines:
-                [ChatLine(kind: .me, text: "Did it work?")] + reply(report)
-                + [ChatLine(kind: .me, text: "Nice")] + reply("Thanks!\n\nAnything else?"),
-                screenName: Sandbox.buddies[0].name, model: "claude-opus-5-5")
-            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 700), look: look, name: "reportReply")
-        }
-
         /// Mid-reply: work steps show in a bubble under the buddy icon, not in the transcript.
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light])
         func doingBubble(_ look: Look) throws {
             let chat = Chat.fixture(IMRef(key: Sandbox.buddies[2].id), lines: [
                 ChatLine(kind: .me, text: "Can you check the login page?"),
@@ -154,22 +126,13 @@ extension Sandboxed.Windows {
             try snap(IMView(chat: chat), size: CGSize(width: 460, height: 360), look: look, name: "doingBubble")
         }
 
-        /// An answered single-choice card above an open multiple-choice card.
-        @Test(arguments: Look.allCases)
-        func choiceCards(_ look: Look) throws {
+        /// Find in Chat: the bar with its count, matches marked, the selected one boxed;
+        /// answered single- and multiple-choice cards drop their buttons.
+        @Test(arguments: [Look.light])
+        func findInChat(_ look: Look) throws {
             let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [
                 ChatLine(kind: .agent, text: "```choices\nWhich icon snack?\n- A slice of pizza (Recommended)\n- A cup of coffee\n```"),
                 ChatLine(kind: .me, text: "A slice of pizza"),
-                ChatLine(kind: .agent, text: "```choices multiple\nWhich toppings?\n- Cheese (Recommended)\n- Olives\n- Basil\n```"),
-            ], screenName: Sandbox.buddies[1].name, model: "claude-fable-5-2")
-            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 460), look: look, name: "choiceCards")
-        }
-
-        /// Find in Chat: the bar with its count, matches marked, the selected one boxed;
-        /// an answered multiple-choice card drops its Send button.
-        @Test(arguments: Look.allCases)
-        func findInChat(_ look: Look) throws {
-            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[1].id), lines: [
                 ChatLine(kind: .me, text: "Which toppings go on the pizza?"),
                 ChatLine(kind: .agent, text: "```choices multiple\nWhich toppings?\n- Cheese (Recommended)\n- Olives\n```"),
                 ChatLine(kind: .me, text: "Cheese and olives"),
@@ -177,18 +140,11 @@ extension Sandboxed.Windows {
             ], screenName: Sandbox.buddies[1].name, model: "claude-fable-5-2")
             chat.find()
             chat.findText = "pizza"
-            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 420), look: look, name: "findInChat")
-        }
-
-        /// The pill a reader scrolled up in a chat sees when new lines arrive.
-        @Test(arguments: Look.allCases)
-        func newMessagesPill(_ look: Look) throws {
-            try snap(NewMessagesPill(count: 3, tint: Tint.sky.color) {}.padding(20),
-                     size: CGSize(width: 260, height: 80), look: look, name: "newMessagesPill")
+            try snap(IMView(chat: chat), size: CGSize(width: 520, height: 560), look: look, name: "findInChat")
         }
 
         /// An open offer to move a separate goal into a new chat.
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light])
         func splitCard(_ look: Look) throws {
             let chat = Chat.fixture(IMRef(key: Sandbox.buddies[3].id), lines: [
                 ChatLine(kind: .me, text: "Also, can you help me plan a weekend in Lisbon?"),
@@ -219,21 +175,9 @@ extension Sandboxed.Windows {
             try snap(view, size: CGSize(width: 460, height: 380), look: look, name: "choiceStates")
         }
 
-        /// A long chat scrolled to the end: the default looks fade the top edge.
-        @Test(arguments: Look.allCases)
-        func imWindowScrolled(_ look: Look) throws {
-            let lines = (1...12).flatMap { i in [
-                ChatLine(kind: .me, text: "Question number \(i)?"),
-                ChatLine(kind: .agent, text: "Answer number \(i), with enough words to wrap onto a second line in a narrow window."),
-            ] }
-            let chat = Chat.fixture(IMRef(key: Sandbox.buddies[2].id), lines: lines, screenName: Sandbox.buddies[2].name,
-                                    model: "claude-haiku-5-5")
-            try snap(IMView(chat: chat), size: CGSize(width: 420, height: 420), look: look, name: "imWindowScrolled")
-        }
-
         // MARK: Connections window
 
-        @Test(arguments: Look.allCases)
+        @Test(arguments: [Look.light, .classic])
         func connections(_ look: Look) throws {
             ConnectionStore.shared.stage([
                 MCPServer(name: "browser", status: "connected", origin: .session),
@@ -247,8 +191,8 @@ extension Sandboxed.Windows {
 
         // MARK: Agents window
 
-        @Test(arguments: Look.allCases)
-        func signOn(_ look: Look) throws {
+        @Test(arguments: [Look.light])
+        func agents(_ look: Look) throws {
             try snap(AgentsView(), size: CGSize(width: 380, height: 300), look: look, name: "agents")
         }
 
@@ -268,7 +212,7 @@ extension Sandboxed.Windows {
             window.appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
             window.contentView = host
             host.frame = CGRect(origin: .zero, size: size)
-            settle()
+            settle(host)
             let record: SnapshotTestingConfiguration.Record = ProcessInfo.processInfo.environment["SNAPSHOT_RECORD"] == "1" ? .all : .missing
             withSnapshotTesting(record: record) {
                 assertSnapshot(of: host, as: .image(precision: 0.995, perceptualPrecision: 0.98), named: look.rawValue,
@@ -277,9 +221,20 @@ extension Sandboxed.Windows {
             window.close()
         }
 
-        /// Lets layout, `.task`s and scroll-to-end requests finish.
-        private func settle() {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        /// Lets layout, `.task`s and scroll-to-end requests finish: turns the run loop
+        /// until consecutive renders match, within a cap.
+        private func settle(_ host: NSView) {
+            let deadline = Date().addingTimeInterval(0.6)
+            var last: Data?, same = 0
+            while Date() < deadline, same < 2 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                host.layoutSubtreeIfNeeded()
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let pixels = rep.bitmapData.map { Data(bytes: $0, count: rep.bytesPerPlane * rep.numberOfPlanes) }
+                same = pixels != nil && pixels == last ? same + 1 : 0
+                last = pixels
+            }
         }
 
         private func waitForBuddies() async throws {

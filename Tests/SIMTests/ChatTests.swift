@@ -176,7 +176,9 @@ extension Sandboxed {
             #expect(p.isRunning)
         }
     }
+}
 
+extension Sandboxed.Windows {
     /// Open chats are saved as they open and close; quitting keeps the list for next launch.
     @Suite(.serialized) @MainActor struct OpenChatsTests {
         @Test func savedOnOpenClearedOnCloseKeptOnQuit() {

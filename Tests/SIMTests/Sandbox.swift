@@ -8,7 +8,8 @@ import Testing
 @Suite(.sandboxed) enum Sandboxed {}
 
 extension Sandboxed {
-    /// Tests that create or order front real windows run one at a time.
+    /// Tests that create or order front real windows, or change shared state the
+    /// snapshots show (like which buddies are online), run one at a time.
     @Suite(.serialized) enum Windows {}
 }
 

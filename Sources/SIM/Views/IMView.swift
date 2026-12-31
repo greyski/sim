@@ -112,20 +112,11 @@ struct SignedOutNote: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "person.crop.circle.badge.xmark")
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(agent) is signed out.").font(.callout.weight(.semibold))
-                Text("Connect it in Agents to keep chatting. Everything here stays saved.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
+        ChatNote(symbol: "person.crop.circle.badge.xmark", title: "\(agent) is signed out.",
+                 message: "Connect it in Agents to keep chatting. Everything here stays saved.",
+                 ink: Theme.ink, fill: Theme.band) {
             Button("Connect") { openWindow(id: "agents") }
         }
-        .foregroundStyle(Theme.ink)
-        .noteBackground()
         .padding(.horizontal, Classic.shared.on ? 0 : 6)
     }
 }
@@ -138,22 +129,12 @@ struct ElsewhereNote: View {
     @State private var problem: String?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "terminal")
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(chat.screenName) is open somewhere else, like a terminal.").font(.callout.weight(.semibold))
-                Text(problem ?? "Move it here to keep chatting in SIM.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
+        ChatNote(symbol: "terminal", title: "\(chat.screenName) is open somewhere else, like a terminal.",
+                 message: problem ?? "Move it here to keep chatting in SIM.", ink: Theme.ink, fill: Theme.band) {
             if moving { ProgressView().controlSize(.small) }
             Button("Move Here") { confirming = true }
                 .disabled(moving)
         }
-        .foregroundStyle(Theme.ink)
-        .noteBackground()
         .padding(.horizontal, Classic.shared.on ? 0 : 6)
         .confirmationDialog("Move \(chat.screenName) into SIM?", isPresented: $confirming) {
             Button("Move Here") {

@@ -87,24 +87,10 @@ private struct SignedOutNote: View {
     init(chat: String) { self.chat = chat }
 
     var body: some View {
-        let buddy = link.buddy(chat)
-        let tint = buddy?.look ?? Tint.all[0]
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "person.crop.circle.badge.xmark").foregroundStyle(tint.color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(link.agentName(buddy?.agent)) is signed off on your Mac.").font(.footnote.weight(.semibold))
-                Text("Sign on there to keep chatting. Everything here stays saved.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.surface)
-        .overlay(alignment: .top) { Rectangle().fill(tint.border).frame(height: 0.5) }
+        ChatNote(symbol: "person.crop.circle.badge.xmark",
+                 title: "\(link.agentName(link.buddy(chat)?.agent)) is signed off on your Mac.",
+                 message: "Sign on there to keep chatting. Everything here stays saved.") {}
+            .chatNoteInsets()
     }
 }
 
@@ -120,30 +106,17 @@ private struct ElsewhereNote: View {
 
     var body: some View {
         let buddy = link.buddy(chat)
-        let tint = buddy?.look ?? Tint.all[0]
         let name = buddy?.screenName ?? ""
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "terminal").foregroundStyle(tint.color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(name) is open somewhere else, like a terminal.").font(.footnote.weight(.semibold))
-                Text("Move it here to keep chatting from your iPhone.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
+        ChatNote(symbol: "terminal", title: "\(name) is open somewhere else, like a terminal.",
+                 message: "Move it here to keep chatting from your iPhone.") {
             if moving { ProgressView().controlSize(.small) }
             Button("Move Here") { confirming = true }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 .controlSize(.small)
-                .tint(tint.color)
+                .tint((buddy?.look ?? Tint.all[0]).color)
                 .disabled(moving)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.surface)
-        .overlay(alignment: .top) { Rectangle().fill(tint.border).frame(height: 0.5) }
+        .chatNoteInsets()
         .confirmationDialog("Move \(name) here?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Move Here") {
                 moving = true
@@ -160,6 +133,13 @@ private struct ElsewhereNote: View {
             try? await Task.sleep(for: .seconds(30))
             moving = false
         }
+    }
+}
+
+private extension View {
+    /// Lines a `ChatNote` up with the composer's message box below it.
+    func chatNoteInsets() -> some View {
+        padding(.horizontal, 12).padding(.top, 6)
     }
 }
 

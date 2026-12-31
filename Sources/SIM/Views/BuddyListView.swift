@@ -431,13 +431,6 @@ struct NoteCard<Actions: View>: View {
                 .font(.caption)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .noteBackground()
-    }
-}
-
-extension View {
-    /// The padded, softly shaded panel behind a note.
-    func noteBackground() -> some View {
-        padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.7)))
+        .noteBackground(Theme.band)
     }
 }

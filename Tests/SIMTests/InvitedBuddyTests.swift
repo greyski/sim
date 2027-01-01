@@ -46,10 +46,10 @@ extension Sandboxed {
             let m = try #require(BuddyManifest.load(from: try source(name, result: #"{"message": "3 clips saved", "alert": "3 saved"}"#)))
             try InvitedBuddies.install(m, from: try source(name, result: #"{"message": "3 clips saved", "alert": "3 saved"}"#))
             try run(name, "scheduled")
-            try run(name, "manual")
+            try run(name, "test")
 
             let runs = InvitedBuddies.collect(name)
-            #expect(runs.map(\.reason).sorted() == ["manual", "scheduled"])
+            #expect(runs.map(\.reason).sorted() == ["scheduled", "test"])
             #expect(runs.allSatisfy { $0.exit == 0 && $0.result.message == "3 clips saved" })
             #expect(InvitedBuddies.collect(name).isEmpty)
             #expect(InvitedBuddies.runs(name).count == 2)

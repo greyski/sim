@@ -58,7 +58,7 @@ struct BuddyRunResult: Codable, Equatable {
 /// One finished run, as kept in `runs.jsonl`.
 struct BuddyRun: Codable, Equatable {
     var id: String
-    /// "scheduled" or "manual".
+    /// "scheduled", or "test" / "manual" for runs the agent starts.
     var reason: String
     var started: Date
     var ended: Date
@@ -201,7 +201,8 @@ final class InvitedBuddies {
 
     /// What the agent is told when the setup chat opens.
     nonisolated static func setupBrief(_ m: BuddyManifest, in dir: URL) -> String {
-        let run = AgentCLI.quote([dir.appendingPathComponent("run").path]) + " manual"
+        let runner = AgentCLI.quote([dir.appendingPathComponent("run").path])
+        let run = runner + " manual", test = runner + " test"
         return Handoff.message(marker, shown: "Set up \(m.screenName)", body: """
         You are \(m.screenName), a buddy the person invited into SIM: \(m.summary)
 
@@ -209,7 +210,7 @@ final class InvitedBuddies {
         - code/SKILL.md has your instructions. Read it now and follow its Setup section one step at a time, asking the person with choices blocks.
         - The person only sees this chat. Before each step, send one short message saying what you're about to do and what, if anything, they'll need to do; then do it. Never open a window or start something that needs them without saying so first.
         - Save their answers in settings.json. A "schedule" key there, like {"hours": [0, 1, 2], "minute": 0}, sets when SIM runs you; SIM picks up changes within a minute.
-        - To run now (the test run, or when asked): `\(run)`. It prints nothing; the run's files are in the newest runs/<time>/ folder (output.log, result.json).
+        - To run now: `\(run)`; for setup's test run, `\(test)` (a buddy keeps that run small). It prints nothing; the run's files are in the newest runs/<time>/ folder (output.log, result.json).
         - Scheduled runs happen without you, and SIM posts what they report in this chat. When asked about a run, read runs.jsonl and that run's output.log.
         - Never ask for or type passwords or one-time codes; the person signs in themselves.
         """)
@@ -371,11 +372,11 @@ final class InvitedBuddies {
     }
 
     /// The chat lines for a buddy's scheduled runs, for the chat with `sessionId`.
-    /// Manual runs are left out: the agent that started one reports it itself.
+    /// Only scheduled runs: the agent that started any other reports it itself.
     nonisolated static func reports(for sessionId: String) -> [ChatLine] {
         guard let name = loadSessions().first(where: { $0.value == sessionId })?.key else { return [] }
         return runs(name).compactMap { r in
-            guard r.reason != "manual", let text = r.line else { return nil }
+            guard r.reason == "scheduled", let text = r.line else { return nil }
             return ChatLine(kind: .agent, text: text, at: r.ended)
         }
     }
@@ -383,7 +384,7 @@ final class InvitedBuddies {
     /// Posts a collected run in its chat and sends its alert.
     private func report(_ run: BuddyRun, from name: String) {
         Log.info("buddies: \(name) run \(run.id) (\(run.reason)) exit \(run.exit)")
-        guard run.reason != "manual", let sid = sessions[name] else { return }
+        guard run.reason == "scheduled", let sid = sessions[name] else { return }
         if let text = run.line { Chat.live(sid)?.report(ChatLine(kind: .agent, text: text, at: run.ended)) }
         let screenName = ScreenNames.name(for: sid) ?? manifest(name)?.screenName ?? name
         if let q = run.result.question {

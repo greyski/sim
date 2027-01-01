@@ -23,10 +23,6 @@ public enum IconCatalog {
     /// Beside every buddy in the Buddy List, whatever its agent.
     public static let person = "bust_in_silhouette"
 
-    /// The figure beside a buddy in the Buddy List: the robot for a buddy someone
-    /// invited, else the person.
-    public static func rowMark(invited: Bool) -> String { invited ? robot : person }
-
     /// The app bundle's copy (an extension reads its containing app's), or the
     /// repo's when running tests from the package.
     public static let folder: URL? = {

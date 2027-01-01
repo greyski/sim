@@ -267,8 +267,7 @@ private struct BuddyRow: View {
             BuddyRowLabel(name: ScreenNameBook.shared.names[b.id] ?? b.title,
                           color: Classic.shared.on ? Classic.online : (Tints.saved(b.id)?.color ?? Theme.accent),
                           online: p.isOn, lit: p.isOn || p.busy, busy: p.busy, pace: p.pace,
-                          markHelp: Backends.get(b.backend).name,
-                          invited: InvitedBuddies.shared.name(for: b.id) != nil)
+                          markHelp: Backends.get(b.backend).name)
             .padding(.leading, 22)
             .padding(.trailing, 8)
             .padding(.vertical, 2)

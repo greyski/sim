@@ -64,15 +64,13 @@ public struct BuddyRowLabel<Icon: View, Badge: View>: View {
     let font: Font
     let markSize: CGFloat
     let markHelp: String
-    let invited: Bool
     let icon: Icon
     let badge: Badge
 
     /// `online` sets the name's weight; `lit` colors the presence figure (by default, when online).
     public init(name: String, color: Color, online: Bool, lit: Bool? = nil, busy: Bool, pace: Double = Pace.normal,
                 font: Font = .system(size: 13), markSize: CGFloat = 14, markHelp: String = "",
-                invited: Bool = false, @ViewBuilder icon: () -> Icon, @ViewBuilder badge: () -> Badge) {
-        self.invited = invited
+                @ViewBuilder icon: () -> Icon, @ViewBuilder badge: () -> Badge) {
         self.name = name
         self.color = color
         self.online = online
@@ -88,7 +86,7 @@ public struct BuddyRowLabel<Icon: View, Badge: View>: View {
 
     public var body: some View {
         HStack(spacing: 6) {
-            Silhouette(icon: IconCatalog.rowMark(invited: invited), color: lit ? color : Color.gray.opacity(0.5), size: markSize)
+            Silhouette(icon: IconCatalog.person, color: lit ? color : Color.gray.opacity(0.5), size: markSize)
                 .help(markHelp)
             icon
             MarqueeText(text: name, color: color, active: busy, pace: pace)
@@ -104,8 +102,8 @@ public struct BuddyRowLabel<Icon: View, Badge: View>: View {
 
 extension BuddyRowLabel where Icon == EmptyView, Badge == EmptyView {
     public init(name: String, color: Color, online: Bool, lit: Bool? = nil, busy: Bool, pace: Double = Pace.normal,
-                font: Font = .system(size: 13), markSize: CGFloat = 14, markHelp: String = "", invited: Bool = false) {
+                font: Font = .system(size: 13), markSize: CGFloat = 14, markHelp: String = "") {
         self.init(name: name, color: color, online: online, lit: lit, busy: busy, pace: pace, font: font,
-                  markSize: markSize, markHelp: markHelp, invited: invited, icon: { EmptyView() }, badge: { EmptyView() })
+                  markSize: markSize, markHelp: markHelp, icon: { EmptyView() }, badge: { EmptyView() })
     }
 }

@@ -343,7 +343,7 @@ private struct BuddyRow: View {
         let b = buddy
         // Body text, so the presence figure is a little larger than the Mac's.
         BuddyRowLabel(name: b.screenName, color: b.look.color, online: b.online, busy: b.busy,
-                      pace: b.pace ?? Pace.normal, font: .body, markSize: 16, invited: b.invited == true) {
+                      pace: b.pace ?? Pace.normal, font: .body, markSize: 16) {
             BuddyIcon(icon: b.icon, tint: b.look, size: 40)
                 .saturation(b.online ? 1 : 0)
                 .opacity(b.online ? 1 : 0.5)

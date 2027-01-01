@@ -434,8 +434,7 @@ final class PhoneBridge {
                            model: Self.modelLabel(b.id), modelOverride: Models.override(for: b.id),
                            pace: s.paces[b.id], wall: BuddyIcons.wall(for: b.id),
                            elsewhere: s.liveElsewhere.contains(b.id) ? true : nil,
-                           agent: b.backend.rawValue, signedOut: Backends.get(b.backend).signedIn ? nil : true,
-                           invited: InvitedBuddies.shared.name(for: b.id) != nil ? true : nil)
+                           agent: b.backend.rawValue, signedOut: Backends.get(b.backend).signedIn ? nil : true)
             }
         }
     }

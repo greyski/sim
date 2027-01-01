@@ -45,11 +45,32 @@ struct ComposerField: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView v: PastingTextView, context: Context) -> CGSize? {
         let width = proposal.width ?? 200
         let line = v.font?.lineHeight ?? 20
-        let fit = v.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let fit = Self.height(of: v.attributedText, font: v.font, width: width)
         let height = min(max(fit, line * CGFloat(minLines)), line * CGFloat(maxLines))
         let scrolls = fit > height + 0.5
-        if v.isScrollEnabled != scrolls { DispatchQueue.main.async { v.isScrollEnabled = scrolls } }
+        if v.isScrollEnabled != scrolls {
+            DispatchQueue.main.async {
+                v.isScrollEnabled = scrolls
+                if scrolls { v.scrollRangeToVisible(v.selectedRange) }
+            }
+        }
         return CGSize(width: width, height: ceil(height))
+    }
+
+    /// Measured on a copy that never scrolls: a scrolling text view measures
+    /// differently, which would flip scrolling on and off as the text is typed.
+    private static let measurer: UITextView = {
+        let t = UITextView()
+        t.isScrollEnabled = false
+        t.textContainerInset = .zero
+        t.textContainer.lineFragmentPadding = 0
+        return t
+    }()
+
+    private static func height(of text: NSAttributedString?, font: UIFont?, width: CGFloat) -> CGFloat {
+        measurer.font = font
+        measurer.attributedText = text
+        return measurer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }

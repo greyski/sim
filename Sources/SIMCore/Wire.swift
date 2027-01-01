@@ -41,11 +41,14 @@ public enum Wire {
         public var agent: String?
         /// Its agent isn't signed in on the Mac, so the chat is read-only.
         public var signedOut: Bool?
+        /// A buddy the person invited, rather than a chat they started.
+        public var invited: Bool?
 
         public init(id: String, screenName: String, title: String, group: String, online: Bool, busy: Bool,
                     tint: String, icon: String, model: String? = nil, modelOverride: String? = nil,
                     pace: Double? = nil, wall: String? = nil, elsewhere: Bool? = nil,
-                    agent: String? = nil, signedOut: Bool? = nil) {
+                    agent: String? = nil, signedOut: Bool? = nil, invited: Bool? = nil) {
+            self.invited = invited
             self.agent = agent
             self.signedOut = signedOut
             self.wall = wall

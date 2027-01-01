@@ -207,6 +207,7 @@ final class InvitedBuddies {
 
         Your folder is \(dir.path). Work there:
         - code/SKILL.md has your instructions. Read it now and follow its Setup section one step at a time, asking the person with choices blocks.
+        - The person only sees this chat. Before each step, send one short message saying what you're about to do and what, if anything, they'll need to do; then do it. Never open a window or start something that needs them without saying so first.
         - Save their answers in settings.json. A "schedule" key there, like {"hours": [0, 1, 2], "minute": 0}, sets when SIM runs you; SIM picks up changes within a minute.
         - To run now (the test run, or when asked): `\(run)`. It prints nothing; the run's files are in the newest runs/<time>/ folder (output.log, result.json).
         - Scheduled runs happen without you, and SIM posts what they report in this chat. When asked about a run, read runs.jsonl and that run's output.log.

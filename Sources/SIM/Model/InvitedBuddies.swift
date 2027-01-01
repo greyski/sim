@@ -135,6 +135,8 @@ final class InvitedBuddies {
         }
     }
 
+    private static let lastFolderKey = "inviteFolder"
+
     /// Asks for a buddy's folder, then invites it.
     func pickAndInvite() {
         let panel = NSOpenPanel()
@@ -142,7 +144,10 @@ final class InvitedBuddies {
         panel.canChooseFiles = false
         panel.message = "Choose a buddy's folder (it has a \(BuddyManifest.file))."
         panel.prompt = "Invite"
+        // Where the last buddy came from, else where new chats start.
+        panel.directoryURL = Paths.defaults.url(forKey: Self.lastFolderKey) ?? Chat.workingFolder(nil)
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        Paths.defaults.set(url.deletingLastPathComponent(), forKey: Self.lastFolderKey)
         do { try invite(from: url) } catch {
             let alert = NSAlert()
             alert.messageText = "Couldn't invite that buddy"

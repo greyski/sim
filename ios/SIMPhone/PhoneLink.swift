@@ -406,6 +406,12 @@ final class PhoneLink {
     }
 
     /// Empty goes back to the CLI's own default.
+    /// Only for a Mac that sends `yolo` in its settings.
+    func setYolo(_ on: Bool) {
+        settings?.yolo = on
+        if !demo { manage(.setYolo(on: on)) }
+    }
+
     func setDefaultModel(_ alias: String) {
         if demo {
             settings = Wire.Settings(groups: groupNames, defaultModel: alias,

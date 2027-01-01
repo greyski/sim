@@ -284,6 +284,9 @@ struct BuddyListScreen: View {
                         Label("Default Model", systemImage: "cpu")
                     }
                     .pickerStyle(.menu)
+                    if let yolo = link.settings?.yolo {
+                        Toggle("YOLO Mode", systemImage: "dice", isOn: Binding(get: { yolo }, set: { link.setYolo($0) }))
+                    }
                 }
                 if let mac = link.macName, !link.demo {
                     Section(link.viaRelay ? "Paired with \(mac), via relay" : "Paired with \(mac)") {

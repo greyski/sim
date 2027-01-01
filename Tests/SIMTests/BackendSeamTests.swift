@@ -30,7 +30,9 @@ struct FakeBackend: AgentBackend {
     func modelLabel(id: String) -> String { id.capitalized }
     func spinnerVerbs() -> [String]? { nil }
 
-    @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession { FakeSession(record: record) }
+    @MainActor func session(onEvent: @escaping (AgentEvent) -> Void) -> any AgentSession {
+        FakeSession(record: record, onEvent: onEvent)
+    }
     func ask(system: String, input: String, model: HelperModel, timeout: TimeInterval) async -> String? {
         record.asks.withLock { $0.append(input) }
         return "reply"
@@ -82,7 +84,12 @@ final class FakeAuth: AgentAuth {
 
 final class FakeSession: AgentSession {
     let record: FakeBackend.Record
-    init(record: FakeBackend.Record) { self.record = record }
+    /// Plays the agent's side: events sent here reach the chat.
+    let onEvent: (AgentEvent) -> Void
+    init(record: FakeBackend.Record, onEvent: @escaping (AgentEvent) -> Void = { _ in }) {
+        self.record = record
+        self.onEvent = onEvent
+    }
     var isRunning = false
     func start(_ start: SessionStart) throws { isRunning = true }
     func send(_ input: AgentInput) -> String {

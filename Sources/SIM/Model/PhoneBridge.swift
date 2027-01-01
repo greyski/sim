@@ -293,6 +293,9 @@ final class PhoneBridge {
             guard let agent else { return }
             Models.setDefault(alias, for: agent.id)
             queueBuddies()
+        case .setYolo(let on):
+            Paths.defaults.set(on, forKey: Chat.yoloKey)
+            queueBuddies()
         case .pushToken(let token, let sandbox):
             Push.save(token.map { Push.Target(token: $0, sandbox: sandbox) })
         case .ping:
@@ -414,7 +417,7 @@ final class PhoneBridge {
         let alias = Models.fallback(for: agent.id)
         return Wire.Settings(groups: AppState.shared.groups.groups, defaultModel: alias ?? "",
                              defaultModelLabel: alias.map { Models.label($0, on: agent) }, models: agent.models,
-                             agents: Backends.info)
+                             agents: Backends.info, yolo: Chat.yolo)
     }
 
     /// The agent whose models and default the phone's settings show: the one new chats start on.
@@ -454,8 +457,8 @@ final class PhoneBridge {
         }
     }
 
-    /// Sends the profile and buddy list to every phone shortly, once per burst of changes.
-    private func queueBuddies() {
+    /// Sends the profile, settings and buddy list to every phone shortly, once per burst of changes.
+    func queueBuddies() {
         guard !buddiesQueued else { return }
         buddiesQueued = true
         Task { @MainActor in

@@ -267,16 +267,42 @@ final class Chat {
         if set != answered { answered = set }
     }
 
-    /// The question the agent's latest message asks, if the person hasn't replied yet.
-    var openQuestion: String? {
+    /// The agent's latest message, if the person hasn't replied to it yet.
+    private var unanswered: ChatLine? {
         let all = lines + pending
         guard let i = all.lastIndex(where: { $0.kind == .agent }),
               !answered.contains(all[i].id),
               !all[(i + 1)...].contains(where: { $0.kind == .me || $0.kind == .note }) else { return nil }
-        if let c = all[i].choices { return c.question.isEmpty ? "Pick an option." : c.question }
-        if let s = all[i].split { return "Start a new chat for \"\(s.topic)\"?" }
+        return all[i]
+    }
+
+    /// The question the agent's latest message asks, if the person hasn't replied yet.
+    var openQuestion: String? {
+        guard let l = unanswered else { return nil }
+        if let c = l.choices { return c.question.isEmpty ? "Pick an option." : c.question }
+        if let s = l.split { return "Start a new chat for \"\(s.topic)\"?" }
         return nil
     }
+
+    /// Settings: YOLO Mode, where buddies' choice questions answer themselves with
+    /// the recommended option.
+    static let yoloKey = "yoloMode"
+    static var yolo: Bool { Paths.defaults.bool(forKey: yoloKey) }
+
+    /// In YOLO Mode, answers a choice question the turn ended on with its
+    /// recommendation, once its messages have shown and there's been a beat to read them.
+    private func yoloIfAsked() {
+        guard Chat.yolo, unanswered?.choices != nil else { return }
+        Task {
+            while !pending.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+            try? await Task.sleep(for: yoloBeat)
+            guard Chat.yolo, !busy, !closed, let c = unanswered?.choices else { return }
+            send(c.yoloReply, display: "YOLO: picked \(c.answer(picks: Set(c.recommended)))")
+        }
+    }
+
+    /// How long YOLO Mode waits before answering; shorter in tests.
+    @ObservationIgnored var yoloBeat: Duration = .seconds(2)
 
     /// Settings: the folder new chats start in; home when unset or gone.
     static let newChatFolderKey = "newChatFolder"
@@ -711,6 +737,7 @@ final class Chat {
                 if authExpired { agent.auth.reportAuthError() }
             }
             nameNewChat(reply: text)
+            yoloIfAsked()
         case .backgroundTasks(let agents, let total):
             backgroundTasks = total
             if agents != helpers { helpers = agents }

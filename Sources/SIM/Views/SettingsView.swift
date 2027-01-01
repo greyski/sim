@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(BuddyListUI.skipDeleteKey, store: Paths.defaults) private var skipDeleteConfirm = false
     @AppStorage(EventLog.enabledKey, store: Paths.defaults) private var shareDiagnostics = true
     @AppStorage(Chat.newChatFolderKey, store: Paths.defaults) private var newChatFolder = ""
+    @AppStorage(Chat.yoloKey, store: Paths.defaults) private var yolo = false
     private var bridge = PhoneBridge.shared
 
     var body: some View {
@@ -36,6 +37,13 @@ struct SettingsView: View {
                             Button("Choose…", action: chooseFolder)
                         }
                     }
+                }
+                Section {
+                    Toggle("YOLO Mode", isOn: $yolo)
+                        .onChange(of: yolo) { PhoneBridge.shared.queueBuddies() }
+                } footer: {
+                    Text("Buddies never wait on you: each question gets its recommended answer.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("When a Buddy Is Done") {
                     Toggle("Show a notification on this Mac", isOn: $alertOnMac)

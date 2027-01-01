@@ -182,10 +182,13 @@ public enum Wire {
         public var models: [AgentModel]?
         /// The agents the Mac drives, the one new chats start on first; nil from older Macs.
         public var agents: [AgentInfo]?
+        /// YOLO Mode: buddies pick their own recommended option instead of asking; nil from older Macs.
+        public var yolo: Bool?
 
         public init(groups: [String], defaultModel: String? = nil, defaultModelLabel: String? = nil,
-                    models: [AgentModel]? = nil, agents: [AgentInfo]? = nil) {
+                    models: [AgentModel]? = nil, agents: [AgentInfo]? = nil, yolo: Bool? = nil) {
             self.groups = groups
+            self.yolo = yolo
             self.agents = agents
             self.models = models
             self.defaultModel = defaultModel
@@ -261,6 +264,8 @@ public enum Wire {
         case setProfile(icon: String?, wallMotif: String?, wallColor: String?)
         /// Empty goes back to the CLI's own default.
         case setDefaultModel(alias: String)
+        /// For a Mac whose settings include `yolo`.
+        case setYolo(on: Bool)
 
         /// The phone's push token, for a Mac listing `Feature.push`; nil stops pushes.
         /// `sandbox` is true for development builds.

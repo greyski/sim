@@ -40,7 +40,7 @@ extension Sandboxed.Windows {
 
         @Test(arguments: Look.allCases)
         func settings(_ look: Look) throws {
-            try snap(SettingsView().background(Theme.body), size: CGSize(width: 420, height: 362), look: look, name: "settings")
+            try snap(SettingsView().background(Theme.body), size: CGSize(width: 420, height: 470), look: look, name: "settings")
         }
 
         @Test(arguments: [Look.light, .classic])

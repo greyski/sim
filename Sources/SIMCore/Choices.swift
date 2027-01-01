@@ -79,6 +79,18 @@ public struct Choices: Codable, Hashable, Sendable {
         option.replacingOccurrences(of: " (Recommended)", with: "")
     }
 
+    /// The options marked " (Recommended)", else the first.
+    public var recommended: [String] {
+        let marked = options.filter { $0.contains(" (Recommended)") }
+        return marked.isEmpty ? Array(options.prefix(1)) : (multiple ? marked : Array(marked.prefix(1)))
+    }
+
+    /// YOLO Mode's reply: the recommended pick, and a reminder to keep picking them.
+    public var yoloReply: String {
+        "\(answer(picks: Set(recommended)))\n\n(YOLO Mode is on: SIM picked your recommendation for the person. "
+            + "Keep going with your own recommended choices instead of asking.)"
+    }
+
     /// Picks are joined in list order, not click order.
     public func answer(picks: Set<String>) -> String {
         options.filter(picks.contains).map(Choices.answer).joined(separator: ", ")

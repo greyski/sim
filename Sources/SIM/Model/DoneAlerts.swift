@@ -44,6 +44,11 @@ final class DoneAlerts: NSObject {
         }
     }
 
+    /// A message that isn't the end of a turn, like a scheduled run's report.
+    func tell(_ note: PushNote) {
+        if !inFront(note.chat) { post(note) }
+    }
+
     /// Asks once for permission, then posts. Needs a real app bundle.
     private static func notify(_ note: PushNote) {
         guard Bundle.main.bundleIdentifier != nil, Paths.sandbox == nil else { return }
@@ -64,9 +69,9 @@ final class DoneAlerts: NSObject {
     }
 
     /// What a done alert says, with the buddy's icon and color for its picture.
-    static func note(_ sessionId: String, _ name: String, question: String? = nil) -> PushNote {
+    static func note(_ sessionId: String, _ name: String, question: String? = nil, message: String? = nil) -> PushNote {
         PushNote(chat: sessionId, name: name, icon: BuddyIcons.icon(for: sessionId), tint: Tints.saved(sessionId)?.name,
-                 question: question)
+                 question: question, message: message)
     }
 
     private func prepare(_ center: UNUserNotificationCenter) {

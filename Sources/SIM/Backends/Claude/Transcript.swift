@@ -8,10 +8,18 @@ enum Transcript {
         var lines: [ChatLine] = []
         for raw in data.split(separator: UInt8(ascii: "\n")) {
             guard let obj = try? JSONSerialization.jsonObject(with: Data(raw)) as? [String: Any] else { continue }
-            ChatLine.add(Lines.lines(items(obj)), to: &lines)
+            var new = Lines.lines(items(obj))
+            if let t = (obj["timestamp"] as? String).flatMap(stamp.date) { for i in new.indices { new[i].at = t } }
+            ChatLine.add(new, to: &lines)
         }
         return lines
     }
+
+    nonisolated(unsafe) private static let stamp: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
 
     /// One saved entry's items: the person's words or the agent's reply and tool calls.
     static func items(_ obj: [String: Any]) -> [AgentItem] {

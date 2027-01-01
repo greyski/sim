@@ -5,7 +5,7 @@ import Foundation
 /// short line in its place.
 enum Handoff {
     /// Markers of messages whose first line, after the marker, is that short line.
-    nonisolated static let markers = [TopicSplit.marker]
+    nonisolated static let markers = [TopicSplit.marker, InvitedBuddies.marker]
 
     /// `body` goes to the agent after `shown`, the line the transcript keeps.
     nonisolated static func message(_ marker: String, shown: String, body: String) -> String {

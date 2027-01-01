@@ -90,6 +90,8 @@ struct SIMCommands: Commands {
                 .disabled(Backends.forNewChat == nil)
             Button("Buddy List") { openWindow(id: "buddies") }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
+            Button("Invite a Buddy…") { InvitedBuddies.shared.pickAndInvite() }
+                .disabled(Backends.forNewChat == nil)
             Button("Agents…") { openWindow(id: "agents") }
             Button("Pair iPhone…") { openWindow(id: "pair") }
         }
@@ -131,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Backends.all.forEach { $0.auth.check() }
             SpinnerVerbs.loadInBackground()
             PhoneBridge.shared.start()
+            InvitedBuddies.shared.start()
         }
     }
     /// Quitting stops every chat, so confirm while any is working.

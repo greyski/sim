@@ -19,10 +19,13 @@ struct ChatLine: Identifiable, Equatable {
     let split: SplitOffer?
     /// What Find searches: the text as shown.
     let searchable: String
+    /// When it was said, if the history records it; places reports SIM keeps outside the history.
+    var at: Date?
 
-    init(kind: Kind, text: String) {
+    init(kind: Kind, text: String, at: Date? = nil) {
         self.kind = kind
         self.text = text
+        self.at = at
         switch kind {
         case .me:
             body = text
@@ -47,6 +50,21 @@ struct ChatLine: Identifiable, Equatable {
     }
 
     static func == (a: ChatLine, b: ChatLine) -> Bool { a.id == b.id }
+
+    /// Puts each of `extra` (dated, oldest first) before the first dated line that
+    /// came after it; undated lines keep their place.
+    static func merge(_ extra: [ChatLine], into lines: [ChatLine]) -> [ChatLine] {
+        guard !extra.isEmpty else { return lines }
+        var out: [ChatLine] = []
+        var rest = extra[...]
+        for l in lines {
+            if let t = l.at {
+                while let e = rest.first, let et = e.at, et < t { out.append(e); rest = rest.dropFirst() }
+            }
+            out.append(l)
+        }
+        return out + rest
+    }
 
     /// Appends lines. Work steps last only until something else arrives: a reply,
     /// the person's next message, or an interruption.

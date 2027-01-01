@@ -8,14 +8,16 @@ struct IMRef: Hashable {
     var key: String
     /// A new chat's agent; nil takes `Backends.forNewChat`. Saved chats use their own.
     var agent: BackendID?
+    /// A new chat's folder; nil takes the new-chat folder. Saved chats use their own.
+    var cwd: String? = nil
     var sessionId: String? { key.hasPrefix("new:") ? nil : key }
     /// The "Buddy #n" label of a new chat, until it's titled.
     var number: Int? { key.hasPrefix("new:") ? Int(key.split(separator: ":")[1]) : nil }
 
-    @MainActor static func fresh(agent: BackendID? = nil) -> IMRef {
+    @MainActor static func fresh(agent: BackendID? = nil, cwd: String? = nil) -> IMRef {
         let s = AppState.shared
         s.newChats += 1
-        return IMRef(key: "new:\(s.buddies.count + s.newChats):" + UUID().uuidString, agent: agent)
+        return IMRef(key: "new:\(s.buddies.count + s.newChats):" + UUID().uuidString, agent: agent, cwd: cwd)
     }
 }
 
@@ -126,7 +128,7 @@ final class Chat {
         sessionId = ref.sessionId
         let b = ref.sessionId.flatMap { AppState.shared.buddy($0) }
         title = b?.title ?? "Buddy #\(ref.number ?? 1)"
-        cwd = Chat.workingFolder(b?.cwd)
+        cwd = Chat.workingFolder(b?.cwd ?? ref.cwd)
         history = b
         agent = Backends.get(b?.backend ?? ref.agent ?? Backends.forNewChat?.id ?? Backends.all[0].id)
         firstTint = Tints.tint(for: ref.sessionId)
@@ -230,7 +232,16 @@ final class Chat {
     /// A saved chat's lines, read off the main thread.
     static func read(_ b: Buddy) async -> [ChatLine] {
         let store = Backends.get(b.backend).history
-        return await Task.detached(priority: .userInitiated) { store.load(b) }.value
+        return await Task.detached(priority: .userInitiated) {
+            ChatLine.merge(InvitedBuddies.reports(for: b.id), into: store.load(b))
+        }.value
+    }
+
+    /// A line SIM adds from outside the agent, like an invited buddy's run report.
+    /// A chat still loading picks it up from its history instead.
+    func report(_ line: ChatLine) {
+        guard ready, !closed else { return }
+        post(line)
     }
 
     /// Fills `lastModel` so the model tag names a real model before the agent starts.
